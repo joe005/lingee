@@ -1,4 +1,4 @@
-import { assetDeleteReferences, nextAssetIdentity } from './asset-deletion.js';
+import { assetReferences, assetDeleteReferences, removeAssetSpaceReferences, nextAssetIdentity } from './asset-deletion.js';
 import { CAPABILITY_KEY } from '../collab/capability-config.js';
 import { tkGetTasks } from '../tasks-v2/data.js';
 import { localAssetStorageKey, readLocalAssetInstalls, writeLocalAssetInstalls, requiredLocalPackages, localAssetInstallError } from './local-install-state.js';
@@ -317,46 +317,67 @@ function publishPending(id){
     assetReviewClose();renderCards();
   },'审核通过并上架');
 }
+function readSpaceCapabilities(){
+  const capabilities=JSON.parse(localStorage.getItem(CAPABILITY_KEY)||'{}');
+  if(!capabilities||typeof capabilities!=='object'||Array.isArray(capabilities))throw new Error('空间引用读取失败');
+  return capabilities;
+}
+function refreshPlatformAssets(){
+  const savedMeta=JSON.parse(localStorage.getItem(META_KEY)||'{}'),savedVersions=JSON.parse(localStorage.getItem(VERSION_KEY)||'{}');
+  if(!savedMeta||Array.isArray(savedMeta)||typeof savedMeta!=='object'||!savedVersions||Array.isArray(savedVersions)||typeof savedVersions!=='object')throw new Error('资产读取失败');
+  meta=savedMeta;versions=savedVersions;
+}
+function onlineTeamReferences(item){
+  if(item.kind!=='expert')return [];
+  return Object.entries(meta).filter(([teamId,team])=>!retiredSeed(team)&&team.kind==='team'&&team.status==='online'&&assetReferences(item,active(teamId)?.data,'team'));
+}
 function toggleStatus(id){
-  const m=meta[id];if(!canManage(m))return;
-  if(m.kind==='expert'&&m.status==='online'){
-    const teams=Object.entries(meta).filter(([teamId,t])=>!retiredSeed(t)&&t.kind==='team'&&t.status==='online'&&active(teamId)?.data?.members?.includes(m.id));
-    if(teams.length)return assetReviewDialog('无法下架',`<p>仍被以下已上架智能体团队引用：${teams.map(([teamId])=>xesc(label(teamId))).join('、')}</p>`,null,'知道了');
-  }
-  const next=m.status==='offline'?'online':'offline';
-  assetReviewDialog(next==='offline'?'下架资产':'重新上架',`<p>确定${next==='offline'?'下架':'重新上架'}「${xesc(label(id))}」？已安装的本地版本不会被删除。</p>`,()=>{
-    if(!canManage(m))return;
-    const old=clone(m);m.status=next;m.modified=now();if(!persist()){meta[id]=old;return assetReviewDialog('操作失败','<p>浏览器存储不可用，请重试。</p>',null,'关闭');}
-    assetReviewClose();renderCards();
-  },'确认');
+  try{
+    refreshPlatformAssets();
+    const item=meta[id];if(!canManage(item)||item.pendingVersion||!['online','offline'].includes(item.status))return;
+    const teams=onlineTeamReferences(item);
+    if(item.status==='online'&&teams.length)return assetReviewDialog('无法下架',`<p>仍被以下已上架智能体团队引用：${teams.map(([teamId])=>xesc(label(teamId))).join('、')}</p>`,null,'知道了');
+    const next=item.status==='offline'?'online':'offline',account=getLoginAccount(),tenant=previewTenantId();
+    const plan=next==='offline'?removeAssetSpaceReferences(item,readSpaceCapabilities(),CV_WORKSPACES.concat(CV_PROJECTS)):null;
+    const affected=plan?.affected||[];
+    const impact=next==='offline'?`<p>下架后将同步移除 ${affected.length} 个空间或工作区的引用，并清空对应的默认执行方。重新上架不会自动恢复空间引用。</p>${affected.length?`<ul>${affected.map(space=>`<li>${xesc(space.name)}</li>`).join('')}</ul>`:''}<p>已有本地安装继续可用；已启动任务按固定的团队及成员版本快照继续，不中断执行。</p>`:'<p>重新上架后可重新添加到空间，原空间引用不会自动恢复；已有安装及任务快照保持不变。</p>';
+    assetReviewDialog(next==='offline'?'下架资产':'重新上架',`<p>确定${next==='offline'?'下架':'重新上架'}「${xesc(label(id))}」？</p>${impact}`,()=>{
+      try{
+        refreshPlatformAssets();
+        const current=meta[id];
+        if(account!==getLoginAccount()||tenant!==previewTenantId()||!canManage(current)||current.status!==item.status||current.activeVersion!==item.activeVersion||current.pendingVersion){toast('资产状态或权限已变化，请重新确认','warning');return;}
+        if(next==='offline'&&onlineTeamReferences(current).length){toast('智能体的团队引用已变化，请重新确认','warning');return;}
+        const currentPlan=next==='offline'?removeAssetSpaceReferences(current,readSpaceCapabilities(),CV_WORKSPACES.concat(CV_PROJECTS)):null;
+        if(currentPlan&&JSON.stringify(currentPlan.affected)!==JSON.stringify(affected)){toast('空间引用已变化，请重新确认','warning');toggleStatus(id);return;}
+        const old=clone(current);current.status=next;current.modified=now();
+        if(!persist(currentPlan?[{name:CAPABILITY_KEY,value:currentPlan.capabilities}]:[])){meta[id]=old;toast('操作失败，资产状态和空间引用保持不变，请重试','error');return;}
+        assetReviewClose();renderCards();document.dispatchEvent(new Event('lingee:capabilities-changed'));toast(next==='offline'?'已下架并清理空间引用':'已重新上架','success');
+      }catch(_){toast('无法读取资产或空间引用，未执行操作，请刷新后重试','error');}
+    },'确认');
+  }catch(_){toast('无法读取资产或空间引用，未执行操作，请刷新后重试','error');}
 }
 function canDeleteEnterpriseAsset(item){
-  return platformMode()==='tenant'&&canManage(item)&&item.kind==='expert'&&item.status==='offline'&&!item.pendingVersion;
+  return platformMode()==='tenant'&&canManage(item)&&['expert','team'].includes(item.kind)&&item.status==='offline'&&!item.pendingVersion;
 }
 function deletionReferences(item){
   const reviews=JSON.parse(localStorage.getItem(REVIEW_KEY)||'[]');
-  const capabilities=JSON.parse(localStorage.getItem(CAPABILITY_KEY)||'{}');
-  if(!Array.isArray(reviews)||!capabilities||typeof capabilities!=='object'||Array.isArray(capabilities))throw new Error('引用关系读取失败');
+  const capabilities=readSpaceCapabilities();
+  if(!Array.isArray(reviews))throw new Error('引用关系读取失败');
   return assetDeleteReferences({asset:item,meta:Object.fromEntries(Object.entries(meta).filter(([,row])=>!retiredSeed(row))),versions,reviews,capabilities,tasks:tkGetTasks(),spaces:CV_WORKSPACES.concat(CV_PROJECTS)});
 }
 function showDeleteReferences(rows){
-  assetReviewDialog('无法删除',`<p>请先解除以下引用，再删除智能体。</p><ul>${rows.map(row=>`<li>${xesc(row.type)}：${xesc(row.name)}</li>`).join('')}</ul>`,null,'知道了');
+  assetReviewDialog('无法删除',`<p>请先解除以下引用，再删除资产。</p><ul>${rows.map(row=>`<li>${xesc(row.type)}：${xesc(row.name)}</li>`).join('')}</ul>`,null,'知道了');
 }
 async function deleteEnterpriseAsset(id){
   const account=getLoginAccount(),tenant=previewTenantId();
-  const refresh=()=>{
-    const savedMeta=JSON.parse(localStorage.getItem(META_KEY)||'{}'),savedVersions=JSON.parse(localStorage.getItem(VERSION_KEY)||'{}');
-    if(!savedMeta||Array.isArray(savedMeta)||typeof savedMeta!=='object'||!savedVersions||Array.isArray(savedVersions)||typeof savedVersions!=='object')throw new Error('资产读取失败');
-    meta=savedMeta;versions=savedVersions;
-    return meta[id];
-  };
+  const refresh=()=>{refreshPlatformAssets();return meta[id];};
   try{
     let item=refresh();
     if(!canDeleteEnterpriseAsset(item)){toast('资产状态或权限已变化，请刷新后重试','warning');return;}
     let references=deletionReferences(item);
     if(references.length)return showDeleteReferences(references);
-    const name=label(id);
-    const confirmed=await requestDeleteConfirmation(`删除智能体「${name}」？删除后无法重新上架，编码可重新使用。历史记录与本地已安装副本保留。`,{title:'删除智能体'});
+    const name=label(id),kind=item.kind==='team'?'智能体团队':'智能体';
+    const confirmed=await requestDeleteConfirmation(`删除${kind}「${name}」？删除后无法重新上架，编码可重新使用。历史记录与本地已安装副本保留。`,{title:'删除'+kind});
     if(!confirmed)return;
     item=refresh();
     if(account!==getLoginAccount()||tenant!==previewTenantId()||!canDeleteEnterpriseAsset(item)){toast('资产状态或权限已变化，请刷新后重试','warning');return;}
