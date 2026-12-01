@@ -1,9 +1,12 @@
+import { assetDeleteReferences, nextAssetIdentity } from './asset-deletion.js';
+import { CAPABILITY_KEY } from '../collab/capability-config.js';
+import { tkGetTasks } from '../tasks-v2/data.js';
 import { localAssetStorageKey, readLocalAssetInstalls, writeLocalAssetInstalls, requiredLocalPackages, localAssetInstallError } from './local-install-state.js';
 import { setCapabilityCatalog, setPersonalAssets, setCapabilityLocalChecker } from '../collab/capability-config.js';
 import { platformExpertSkills } from './platform-skill-details.js';
 import { platformTeamFields, platformTeamMembers } from './platform-team-details.js';
 import { REVIEW_KEY, countAssetReviews, renderAssetReviewCards, openAssetReview, rejectedReviewEntries, mergeVersionHistory } from './asset-review.js';
-import { cvWorkspace, cvWorkspaceName, cvCanAccessWorkspace, cvCurrentUserName } from '../collab/data.js';
+import { CV_PROJECTS, CV_WORKSPACES, cvWorkspace, cvWorkspaceName, cvCanAccessWorkspace, cvCurrentUserName } from '../collab/data.js';
 import { $, $$ } from '../../core/dom.js';
 import { toast } from '../../core/toast.js';
 import { requestDeleteConfirmation } from '../../core/delete-confirm.js';
@@ -130,10 +133,11 @@ export function isFactoryAdmin(){return identity()?.role==='factory'&&platformMo
 function platformExpertName(){return '智能体';}
 function platformMode(){return $('#view-platform').dataset.platformMode||identity()?.role||'tenant';}
 function previewTenantId(){const user=identity();return user?.role==='tenant'?user.tenantId:'ws-build';}
-function inScope(item){return !!item&&!retiredSeed(item)&&(platformMode()==='factory'?!item.tenantId:item.tenantId===previewTenantId());}
+function inScope(item){return !!item&&item.status!=='deleted'&&!retiredSeed(item)&&(platformMode()==='factory'?!item.tenantId:item.tenantId===previewTenantId());}
 export function canApprovePlatformReview(row){return !!sessionStorage.getItem(LOGIN_KEY)&&!!row&&(isFactoryAdmin()||platformMode()==='tenant'&&row.tenantId===previewTenantId());}
-export function nextReviewVersion(kind,id){return bumpVersion(latest(key(kind,id))?.version);}
-export function currentPublishedVersion(kind,id){return meta[key(kind,id)]?.activeVersion||'';}
+function liveAssetKey(kind,id){return key(kind,nextAssetIdentity(kind,id,meta).id);}
+export function nextReviewVersion(kind,id){return bumpVersion(latest(liveAssetKey(kind,id))?.version);}
+export function currentPublishedVersion(kind,id){return meta[liveAssetKey(kind,id)]?.activeVersion||'';}
 export function canViewPlatformReview(row){return !!sessionStorage.getItem(LOGIN_KEY)&&!!row&&(platformMode()==='factory'||row.tenantId===previewTenantId());}
 function canEdit(){return !!sessionStorage.getItem(LOGIN_KEY)&&(platformMode()==='tenant'||identity()?.role===platformMode());}
 /* 原型企业资产管理面向全员开放；真实产品再接角色权限，仍限定当前企业范围。 */
@@ -241,7 +245,7 @@ function showCard(id){
   const status=visibleStatus(m);
   const canSubmit=canManage(m)&&!!m.pendingVersion;
   const manageActions=canManage(m)&&!m.pendingVersion&&m.activeVersion?`<button type="button" class="platform-link" data-platform-toggle="${xesc(id)}">${m.status==='offline'?'重新上架':'下架'}</button>`:'';
-  assetReviewDialog(`${team?'智能体团队':platformExpertName()}详情`,`<div class="platform-detail-headline"><strong>${xesc(d.name)}</strong><span>V${row.version}</span></div><dl class="platform-info-list"><dt>状态</dt><dd>${status==='draft'?'草稿':status==='review'?'待审核':status==='offline'?'已下架':'已上架'}</dd><dt>当前上架</dt><dd>${m.activeVersion?'V'+xesc(m.activeVersion):'暂无'}</dd>${m.activeVersion?`<dt>可见范围</dt><dd><span>${xesc(visibilityLabel(visibilityOf(m)))}</span>${canEditVisibility(m)?` <button type="button" class="platform-link" data-platform-visibility="${xesc(id)}">修改</button>`:''}</dd>`:''}<dt>最新版本</dt><dd>V${xesc(row.version)}</dd><dt>编码</dt><dd>${xesc(d.id)}</dd><dt>简介</dt><dd>${xesc(d.desc||'暂无')}</dd><dt>更新说明</dt><dd>${xesc(row.note)}</dd><dt>更新时间</dt><dd>${xesc(row.at)}</dd>${team?platformTeamFields(d,resolveMember):`<dt>技能数</dt><dd>${(d.skills||[]).length}</dd>`}</dl>${team?platformTeamMembers(d,resolveMember):platformExpertSkills(d)}<div class="platform-dialog-links"><button type="button" class="platform-link" data-platform-history="${xesc(id)}">查看历史版本</button> <button type="button" class="platform-link" data-platform-export="${xesc(id)}" data-platform-version="${row.version}">导出 ZIP</button> ${manageActions}</div>`,canSubmit?()=>publishPending(id):null,canSubmit?(m.reviewSubmitted?'审核通过':'提交审核'):'关闭');
+  assetReviewDialog(`${team?'智能体团队':platformExpertName()}详情`,`<div class="platform-detail-headline"><strong>${xesc(d.name)}</strong><span>V${row.version}</span></div><dl class="platform-info-list"><dt>状态</dt><dd>${status==='draft'?'草稿':status==='review'?'待审核':status==='offline'?'已下架':'已上架'}</dd><dt>当前上架</dt><dd>${m.activeVersion?'V'+xesc(m.activeVersion):'暂无'}</dd>${m.activeVersion?`<dt>可见范围</dt><dd><span>${xesc(visibilityLabel(visibilityOf(m)))}</span>${canEditVisibility(m)?` <button type="button" class="platform-link" data-platform-visibility="${xesc(id)}">修改</button>`:''}</dd>`:''}<dt>最新版本</dt><dd>V${xesc(row.version)}</dd><dt>编码</dt><dd>${xesc(d.code||d.id)}</dd><dt>简介</dt><dd>${xesc(d.desc||'暂无')}</dd><dt>更新说明</dt><dd>${xesc(row.note)}</dd><dt>更新时间</dt><dd>${xesc(row.at)}</dd>${team?platformTeamFields(d,resolveMember):`<dt>技能数</dt><dd>${(d.skills||[]).length}</dd>`}</dl>${team?platformTeamMembers(d,resolveMember):platformExpertSkills(d)}<div class="platform-dialog-links"><button type="button" class="platform-link" data-platform-history="${xesc(id)}">查看历史版本</button> <button type="button" class="platform-link" data-platform-export="${xesc(id)}" data-platform-version="${row.version}">导出 ZIP</button> ${manageActions}${canDeleteEnterpriseAsset(m)?`<button type="button" class="platform-link platform-delete" data-platform-delete="${xesc(id)}">删除</button>`:''}</div>`,canSubmit?()=>publishPending(id):null,canSubmit?(m.reviewSubmitted?'审核通过':'提交审核'):'关闭');
 }
 function chooseDraftAvatar(id){
   const m=meta[id],row=version(id,m?.pendingVersion);
@@ -326,6 +330,44 @@ function toggleStatus(id){
     assetReviewClose();renderCards();
   },'确认');
 }
+function canDeleteEnterpriseAsset(item){
+  return platformMode()==='tenant'&&canManage(item)&&item.kind==='expert'&&item.status==='offline'&&!item.pendingVersion;
+}
+function deletionReferences(item){
+  const reviews=JSON.parse(localStorage.getItem(REVIEW_KEY)||'[]');
+  const capabilities=JSON.parse(localStorage.getItem(CAPABILITY_KEY)||'{}');
+  if(!Array.isArray(reviews)||!capabilities||typeof capabilities!=='object'||Array.isArray(capabilities))throw new Error('引用关系读取失败');
+  return assetDeleteReferences({asset:item,meta:Object.fromEntries(Object.entries(meta).filter(([,row])=>!retiredSeed(row))),versions,reviews,capabilities,tasks:tkGetTasks(),spaces:CV_WORKSPACES.concat(CV_PROJECTS)});
+}
+function showDeleteReferences(rows){
+  assetReviewDialog('无法删除',`<p>请先解除以下引用，再删除智能体。</p><ul>${rows.map(row=>`<li>${xesc(row.type)}：${xesc(row.name)}</li>`).join('')}</ul>`,null,'知道了');
+}
+async function deleteEnterpriseAsset(id){
+  const account=getLoginAccount(),tenant=previewTenantId();
+  const refresh=()=>{
+    const savedMeta=JSON.parse(localStorage.getItem(META_KEY)||'{}'),savedVersions=JSON.parse(localStorage.getItem(VERSION_KEY)||'{}');
+    if(!savedMeta||Array.isArray(savedMeta)||typeof savedMeta!=='object'||!savedVersions||Array.isArray(savedVersions)||typeof savedVersions!=='object')throw new Error('资产读取失败');
+    meta=savedMeta;versions=savedVersions;
+    return meta[id];
+  };
+  try{
+    let item=refresh();
+    if(!canDeleteEnterpriseAsset(item)){toast('资产状态或权限已变化，请刷新后重试','warning');return;}
+    let references=deletionReferences(item);
+    if(references.length)return showDeleteReferences(references);
+    const name=label(id);
+    const confirmed=await requestDeleteConfirmation(`删除智能体「${name}」？删除后无法重新上架，编码可重新使用。历史记录与本地已安装副本保留。`,{title:'删除智能体'});
+    if(!confirmed)return;
+    item=refresh();
+    if(account!==getLoginAccount()||tenant!==previewTenantId()||!canDeleteEnterpriseAsset(item)){toast('资产状态或权限已变化，请刷新后重试','warning');return;}
+    references=deletionReferences(item);
+    if(references.length)return showDeleteReferences(references);
+    const previous=clone(item);
+    item.status='deleted';item.deletedAt=now();item.deletedBy=cvCurrentUserName();item.modified=item.deletedAt;
+    if(!persist()){meta[id]=previous;toast('删除失败，原资产保持不变，请重试','error');return;}
+    assetReviewClose();renderCards();document.dispatchEvent(new Event('lingee:capabilities-changed'));toast('已删除「'+name+'」','success');
+  }catch(_){toast('无法读取资产或引用关系，未删除，请刷新后重试','error');}
+}
 function cleanName(fileName){return fileName.replace(/\.zip$/i,'').replace(/[-_]v?\d+(?:\.\d+)*$/i,'').replace(/[-_]+/g,' ').trim()||'未命名智能体';}
 function stableId(raw){const base=String(raw).toLowerCase().replace(/\.zip$/,'').replace(/[-_]v?\d+(?:\.\d+)*$/,'');const ascii=base.replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');if(ascii.length>=3)return ascii.slice(0,64);let hash=2166136261;for(const char of base){hash^=char.charCodeAt(0);hash=Math.imul(hash,16777619);}return 'import-'+(hash>>>0).toString(36);}
 function textValue(value){return typeof value==='string'?value:typeof value==='object'&&value?value.zh||value.en||'':'';}
@@ -392,10 +434,11 @@ async function importZip(file){
   if(!canImport()||importIdentity()?.role!==user.role||importIdentity()?.tenantId!==user.tenantId||getLoginAccount()!==account||tab!==kind){assetReviewClose();return;}
   const name=cleanName(file.name),packageId=stableId(name);
   const matching=Object.entries(meta).find(([id,item])=>inScope(item)&&item.kind===kind&&(item.id===name||item.id===packageId||latest(id)?.data?.name===name));
-  const id=matching?matching[1].id:user.role==='tenant'?`tenant-${user.tenantId}-${packageId}`:packageId,itemKey=key(kind,id);
+  const code=matching?(matching[1].code||matching[1].id):user.role==='tenant'?`tenant-${user.tenantId}-${packageId}`:packageId;
+  const {id}=nextAssetIdentity(kind,code,meta),itemKey=key(kind,id);
   if(meta[itemKey]&&!inScope(meta[itemKey]))return assetReviewDialog('无法导入','<p>同编码内容属于其他管理范围，请更换文件名。</p>',null,'关闭');
   if(meta[itemKey]?.reviewSubmitted)return assetReviewDialog('已有待审核版本','<p>请先完成当前版本的审核，再导入新版本。</p>',null,'关闭');
-  const previous=latest(itemKey),data=normalizePackage(kind,id,{name:previous?.data.name||name},file,user.tenantId);
+  const previous=latest(itemKey),data=normalizePackage(kind,id,{name:previous?.data.name||name},file,user.tenantId);data.code=code;
   if(!previous){
     if(kind==='expert'){data.modes=['需求'];data.tags=['演示导入'];}
     else{data.members=Object.entries(meta).filter(([id,item])=>inScope(item)&&item.kind==='expert'&&item.status==='online'&&active(id)).slice(0,2).map(([,item])=>item.id);data.leadId=data.members[0]||'';data.domains=['演示协作'];}
@@ -405,10 +448,12 @@ async function importZip(file){
   function saveDraft(note){
     if(!canImport()||importIdentity()?.role!==user.role||importIdentity()?.tenantId!==user.tenantId||getLoginAccount()!==account)return;
     if(meta[itemKey]?.reviewSubmitted){$('#platformImportError').textContent='已有版本提交审核，请先完成审核';return;}
+    const occupied=Object.values(meta).find(item=>item.kind===kind&&(item.code||item.id)===code&&item.status!=='deleted'&&item.id!==id);
+    if(occupied){$('#platformImportError').textContent='编码已被其他资产占用，请关闭后重新导入';return;}
     const chosen=bumpVersion(latest(itemKey)?.version);
     if(chosen!==next){next=chosen;$('#platformNextVersion').value='V'+chosen;$('#platformImportError').textContent='版本已自动更新，请再次确认';return;}
     const oldMeta=meta[itemKey]?clone(meta[itemKey]):null,oldVersions=versions[itemKey]?clone(versions[itemKey]):null;
-    meta[itemKey]={kind,id,source:user.role==='tenant'?'tenant':'factory',tenantId:user.tenantId,status:oldMeta?.status||'draft',activeVersion:oldMeta?.activeVersion||'',pendingVersion:chosen,reviewSubmitted:false,modified:now(),editor:cvCurrentUserName()};
+    meta[itemKey]={kind,id,code,source:user.role==='tenant'?'tenant':'factory',tenantId:user.tenantId,status:oldMeta?.status||'draft',activeVersion:oldMeta?.activeVersion||'',pendingVersion:chosen,reviewSubmitted:false,modified:now(),editor:cvCurrentUserName()};
     (versions[itemKey]||(versions[itemKey]=[])).push({version:chosen,data,note,at:now(),author:cvCurrentUserName(),operator:cvCurrentUserName(),packageName:file.name,packageBytes:file.size});
     if(!persist()){
       if(oldMeta)meta[itemKey]=oldMeta;else delete meta[itemKey];
@@ -617,7 +662,7 @@ export function initPlatformAdmin(){
   $('#platformDialog').addEventListener('click',event=>{if(event.target===$('#platformDialog'))assetReviewClose();});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#platformDialog').classList.contains('hidden')){event.preventDefault();assetReviewClose();}});
   $('#platformDialogConfirm').addEventListener('click',()=>{if(dialogConfirm)dialogConfirm();else assetReviewClose();});
-  $('#platformDialog').addEventListener('click',event=>{const avatar=event.target.closest('[data-platform-avatar]'),option=event.target.closest('[data-platform-avatar-key]');if(avatar){chooseDraftAvatar(avatar.dataset.platformAvatar);return;}if(option){$('#platformDialogBody').querySelectorAll('[data-platform-avatar-key]').forEach(button=>{button.classList.toggle('on',button===option);button.setAttribute('aria-pressed',String(button===option));});return;}const visibilityButton=event.target.closest('[data-platform-visibility]');if(visibilityButton){editVisibility(visibilityButton.dataset.platformVisibility);return;}const history=event.target.closest('[data-platform-history]'),toggle=event.target.closest('[data-platform-toggle]'),publish=event.target.closest('[data-platform-publish]'),download=event.target.closest('[data-platform-export]');if(history)showHistory(history.dataset.platformHistory);if(toggle)toggleStatus(toggle.dataset.platformToggle);if(publish)publishPending(publish.dataset.platformPublish);if(download)exportVersion(download.dataset.platformExport,download.dataset.platformVersion);});
+  $('#platformDialog').addEventListener('click',event=>{const avatar=event.target.closest('[data-platform-avatar]'),option=event.target.closest('[data-platform-avatar-key]');if(avatar){chooseDraftAvatar(avatar.dataset.platformAvatar);return;}if(option){$('#platformDialogBody').querySelectorAll('[data-platform-avatar-key]').forEach(button=>{button.classList.toggle('on',button===option);button.setAttribute('aria-pressed',String(button===option));});return;}const visibilityButton=event.target.closest('[data-platform-visibility]');if(visibilityButton){editVisibility(visibilityButton.dataset.platformVisibility);return;}const deletion=event.target.closest('[data-platform-delete]');if(deletion){deleteEnterpriseAsset(deletion.dataset.platformDelete);return;}const history=event.target.closest('[data-platform-history]'),toggle=event.target.closest('[data-platform-toggle]'),publish=event.target.closest('[data-platform-publish]'),download=event.target.closest('[data-platform-export]');if(history)showHistory(history.dataset.platformHistory);if(toggle)toggleStatus(toggle.dataset.platformToggle);if(publish)publishPending(publish.dataset.platformPublish);if(download)exportVersion(download.dataset.platformExport,download.dataset.platformVersion);});
   document.addEventListener('click',event=>{
     const uninstall=event.target.closest('#view-collab [data-cloud-uninstall]');
     if(uninstall){event.stopPropagation();uninstallCloudAsset(uninstall.dataset.cloudUninstall);return;}
@@ -716,21 +761,31 @@ export function installCloudAsset(id,options={}){
 }
 
 export function publishedExpertRef(id){
-  const itemKey=key('expert',id),item=meta[itemKey];
-  return item?.status==='online'&&active(itemKey)&&availableToClient(item)?{id}:null;
+  const itemKey=liveAssetKey('expert',id),item=meta[itemKey];
+  return item?.status==='online'&&active(itemKey)&&availableToClient(item)?{id:item.id}:null;
 }
 /* options.auto：空间可见的提交自动审核通过，不需要审核权限；options.publisher：提交人，空间可见内容按提交人所在空间进入添加目录 */
 export function publishReviewedBundle(bundle,note,reviewEntry,visibility,options={}){
   const scope=normalizeVisibility(visibility),publisher=options.publisher||{};
   const requestTenant=reviewEntry?.value?.find(row=>row.status==='approved'&&row.bundle===bundle)?.tenantId||bundle[0]?.data.tenantId;
   if(!options.auto&&!canApprovePlatformReview({tenantId:requestTenant})||bundle.some(item=>item.data.tenantId!==requestTenant))return '当前账号没有审核权限';
+  const identities=new Map(bundle.map(item=>[item.data.id,nextAssetIdentity(item.kind,item.data.id,meta)]));
+  bundle=bundle.map(item=>{
+    const identity=identities.get(item.data.id),data={...clone(item.data),...identity};
+    if(item.kind==='team'){
+      const resolve=id=>identities.get(id)?.id||nextAssetIdentity('expert',id,meta).id;
+      data.members=(data.members||[]).map(resolve);data.leadId=resolve(data.leadId);
+      if(data.stageMembers)data.stageMembers=Object.fromEntries(Object.entries(data.stageMembers).map(([stage,ids])=>[stage,ids.map(resolve)]));
+    }
+    return {...item,data};
+  });
   const oldMeta=clone(meta),oldVersions=clone(versions),numbers={};
   for(const item of bundle){const id=key(item.kind,item.data.id);numbers[id]=bumpVersion(latest(id)?.version);}
   for(const item of bundle){
     const data=clone(item.data),id=key(item.kind,data.id),number=numbers[id];
     if(item.kind==='team')for(const memberId of data.members||[]){const expertId=key('expert',memberId);if(!numbers[expertId]&&!(meta[expertId]?.status==='online'&&active(expertId))){meta=oldMeta;versions=oldVersions;return '引用的成员尚未发布，无法发布智能体团队';}}
     delete data.memberRefs;
-    meta[id]={kind:item.kind,id:data.id,source:'tenant',tenantId:data.tenantId,status:'online',activeVersion:number,pendingVersion:'',modified:now(),editor:options.auto?'自动审核':'平台管理员',scope:scope.scope,publisherId:publisher.id||'',publisherName:publisher.name||''};
+    meta[id]={kind:item.kind,id:data.id,code:data.code,source:'tenant',tenantId:data.tenantId,status:'online',activeVersion:number,pendingVersion:'',modified:now(),editor:options.auto?'自动审核':'平台管理员',scope:scope.scope,publisherId:publisher.id||'',publisherName:publisher.name||''};
     (versions[id]||(versions[id]=[])).push({version:number,data,note,at:now(),author:data.by,operator:cvCurrentUserName()});
   }
   if(!persist([reviewEntry])){meta=oldMeta;versions=oldVersions;return '保存失败，发布内容保持原样，请重试';}

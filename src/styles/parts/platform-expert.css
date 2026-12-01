@@ -251,3 +251,8 @@ body:has(.asset-submit-toast) #toast{max-width:min(960px,calc(100vw - 32px));bor
 #platformDialog .platform-review-members-title{margin:24px 0 0;padding-top:16px;border-top:1px solid var(--divider);color:var(--text);font-size:var(--font-size-16);font-weight:600;line-height:24px}
 #platformDialog .platform-review-definition--member{margin-top:16px}
 #platformDialog .platform-review-definition--member + .platform-review-definition--member{padding-top:16px;border-top:1px solid var(--divider)}
+
+#platformDialog .platform-delete{color:var(--danger);font-weight:500}
+#platformDialog .platform-delete:hover{background:var(--danger-bg)}
+#platformDialog .platform-delete:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+#platformDialogBody li{overflow-wrap:anywhere}

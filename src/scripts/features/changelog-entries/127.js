@@ -1,0 +1,1 @@
+export default {"id":"127","date":"2026-12-01","iconBg":"var(--brand-fill)","iconColor":"var(--brand)","type":"功能","module":"企业资产","author":"wuhc2023","body":"功能·企业资产：企业资产已下架智能体支持删除，删除前检查团队、空间和未结束任务引用，保留历史与本地副本，同编码重新导入使用独立资产标识。"};
