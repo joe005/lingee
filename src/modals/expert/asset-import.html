@@ -29,15 +29,29 @@
           <input id="assetImportFile" type="file" accept=".zip,application/zip" hidden>
           <input id="assetImportFolder" type="file" webkitdirectory hidden>
         </div>
-        <h3 class="asset-import-requirements-title">导入要求</h3>
-        <ul class="asset-import-requirements">
-          <li>选择配置根目录或 .zip 文件</li>
-          <li>每次导入一个资产</li>
-        </ul>
+        <div id="assetImportRequirements">
+          <h3 class="asset-import-requirements-title">导入要求</h3>
+          <ul class="asset-import-requirements">
+            <li>选择配置根目录或 .zip 文件</li>
+            <li>每次导入一个资产</li>
+          </ul>
+        </div>
+        <section class="asset-import-review" id="assetImportReview" hidden aria-labelledby="assetImportReviewTitle" aria-busy="false">
+          <div class="asset-import-status" id="assetImportStatus" data-tone="checking">
+            <span class="asset-import-status-icon" id="assetImportStatusIcon" aria-hidden="true"></span>
+            <div>
+              <h3 id="assetImportReviewTitle" tabindex="-1"></h3>
+              <p id="assetImportReviewSummary" role="status"></p>
+            </div>
+          </div>
+          <progress id="assetImportProgress" aria-label="处理进度" hidden></progress>
+          <ul class="asset-import-changes" id="assetImportChanges"></ul>
+        </section>
       </form>
     </div>
     <div class="sync-modal__footer">
       <button type="button" class="sync-modal__btn sync-modal__btn--ghost" id="assetImportCancel">取消</button>
+      <button type="button" class="sync-modal__btn sync-modal__btn--ghost" id="assetImportBack" hidden>返回</button>
       <button type="submit" class="sync-modal__btn sync-modal__btn--primary" form="assetImportForm" id="assetImportConfirm" disabled>导入</button>
     </div>
   </dialog>

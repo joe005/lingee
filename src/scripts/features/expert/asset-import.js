@@ -6,6 +6,7 @@ import { renderExpertChips } from './chips.js';
 import { EXPERTS, MY_EXPERTS } from './data.js';
 import { assetOwnerKey, layerOf, layerVisible } from './layers.js';
 import { TEAMS } from './store.js';
+import { previewAssetImport } from './asset-import-preview.js';
 
 export function initAssetImport() {
   const dialog=$('#assetImportDialog');
@@ -22,7 +23,16 @@ export function initAssetImport() {
   const remove=$('#assetImportRemove');
   const error=$('#assetImportError');
   const confirm=$('#assetImportConfirm');
-  let trigger,kind,ownerId,selected;
+  const back=$('#assetImportBack');
+  const review=$('#assetImportReview');
+  const requirements=$('#assetImportRequirements');
+  const progress=$('#assetImportProgress');
+  const changes=$('#assetImportChanges');
+  const reviewTitle=$('#assetImportReviewTitle');
+  const summary=$('#assetImportReviewSummary');
+  let trigger,kind,ownerId,selected,phase='selected',inspection;
+
+  const busy=()=>phase==='checking';
 
   const close=()=>dialog.close();
   $('#assetImportCancel').addEventListener('click',close);
@@ -30,7 +40,7 @@ export function initAssetImport() {
   dialog.addEventListener('close',()=>{
     dropZone.classList.remove('is-dragging');
     showSelection(null);
-    trigger.focus({preventScroll:true});
+    trigger?.focus({preventScroll:true});
   });
 
   for(const button of document.querySelectorAll('#view-collab [data-asset-import]')){
@@ -49,6 +59,16 @@ export function initAssetImport() {
 
   function showSelection(item,message=''){
     selected=item;
+    phase='selected';
+    inspection=null;
+    review.hidden=true;
+    review.setAttribute('aria-busy','false');
+    requirements.hidden=false;
+    progress.hidden=true;
+    changes.replaceChildren();
+    back.hidden=true;
+    remove.disabled=false;
+    confirm.textContent='导入';
     selection.hidden=!item;
     sourceChoices.hidden=!!item;
     dropZone.classList.toggle('has-selection',!!item);
@@ -56,6 +76,47 @@ export function initAssetImport() {
     sourceType.textContent=item?.type||'';
     error.textContent=message;
     confirm.disabled=!item?.name;
+  }
+
+  back.addEventListener('click',()=>{showSelection(selected);confirm.focus();});
+
+  function showReview(tone,title,description,rows=[]){
+    requirements.hidden=true;
+    review.hidden=false;
+    review.setAttribute('aria-busy',String(busy()));
+    $('#assetImportStatus').dataset.tone=tone;
+    $('#assetImportStatusIcon').textContent=tone==='success'?'✓':tone==='checking'?'…':'!';
+    reviewTitle.textContent=title;
+    summary.textContent=description;
+    progress.hidden=!busy();
+    remove.disabled=busy();
+    back.hidden=busy();
+    changes.replaceChildren(...rows.map(row=>{
+      const li=document.createElement('li');
+      const label=document.createElement('strong');
+      label.textContent=typeof row==='string'?row:row.title;
+      if(typeof row==='string')li.className='asset-import-issue';
+      li.append(label);
+      if(typeof row!=='string'){
+        const pair=document.createElement('div');
+        pair.className='asset-import-change-pair';
+        for(const text of [row.before,'→',row.after]){
+          const span=document.createElement('span');
+          span.textContent=text;
+          pair.append(span);
+        }
+        li.append(pair);
+      }
+      return li;
+    }));
+    if(!busy())reviewTitle.focus({preventScroll:true});
+  }
+
+  function accountValid(){
+    if(ownerId===assetOwnerKey()&&isPersonalAssets(kind))return true;
+    error.textContent='当前账号或页面已切换，请重新打开导入';
+    confirm.disabled=true;
+    return false;
   }
 
   function selectZip(file){
@@ -76,7 +137,8 @@ export function initAssetImport() {
     selectZip(file);
   });
   folderInput.addEventListener('change',()=>{
-    const file=folderInput.files[0];
+    const files=Array.from(folderInput.files);
+    const file=files[0];
     if(!file)return;
     const [folder,entry]=file.webkitRelativePath?.split('/')||[];
     folderInput.value='';
@@ -85,10 +147,11 @@ export function initAssetImport() {
       remove.focus();
       return;
     }
-    showSelection({label:folder,type:'文件夹',name:folder.trim().slice(0,80)});
+    showSelection({label:folder,type:'文件夹',name:folder.trim().slice(0,80),paths:files.map(entry=>entry.webkitRelativePath)});
     confirm.focus();
   });
   dropZone.addEventListener('dragover',event=>{
+    if(busy())return;
     if(!Array.from(event.dataTransfer.types).includes('Files'))return;
     event.preventDefault();
     event.dataTransfer.dropEffect='copy';
@@ -99,6 +162,7 @@ export function initAssetImport() {
   });
   dropZone.addEventListener('drop',event=>{
     event.preventDefault();
+    if(busy())return;
     dropZone.classList.remove('is-dragging');
     const files=event.dataTransfer.files;
     if(files.length!==1){
@@ -114,26 +178,54 @@ export function initAssetImport() {
     if(confirm.disabled)return;
     const item=selected;
     error.textContent='';
-    if(item.file){
-      confirm.disabled=true;
-      const valid=await isZipArchive(item.file);
-      if(selected!==item||!dialog.open)return;
-      confirm.disabled=!valid;
-      if(!valid){
-        error.textContent='无法读取 ZIP 文件，请检查文件格式或重新选择';
-        remove.focus();
-        return;
-      }
-    }
-    if(ownerId!==assetOwnerKey()||!isPersonalAssets(kind)){
-      error.textContent='当前账号或页面已切换，请重新打开导入';
-      return;
-    }
+    if(!accountValid())return;
     const current=kind==='team'?TEAMS:MY_EXPERTS;
     if(current.some(asset=>asset.ownerId===ownerId&&asset.name===item.name)){
       error.textContent='个人开发中已有同名资产，请另选文件或文件夹';
       return;
     }
+    if(phase==='selected'){
+      phase='checking';
+      confirm.disabled=true;
+      confirm.textContent='检查中…';
+      showReview('checking','正在检查','配置格式、资源与关联关系');
+      try{
+        const [result]=await Promise.all([previewAssetImport(item,kind),new Promise(resolve=>setTimeout(resolve,500))]);
+        if(selected!==item||!dialog.open)return;
+        phase='checked';
+        if(!accountValid()){
+          showReview('danger','无法继续导入','当前账号或页面已切换');
+          return;
+        }
+        inspection=result;
+        if(result.status==='blocked'){
+          phase='blocked';
+          showReview('danger','无法导入',result.summary,result.issues);
+          confirm.textContent='导入';
+          return;
+        }
+        if(result.status==='adapt'){
+          phase='adapt';
+          showReview('warning','需要适配',result.changes.length+' 项配置待调整',result.changes);
+          confirm.textContent='调整并导入';
+          confirm.disabled=false;
+          return;
+        }
+        phase='ready';
+      }catch(_){
+        if(selected!==item||!dialog.open)return;
+        showSelection(item,'无法读取 ZIP 文件，请检查文件格式或重新选择');
+        remove.focus();
+        return;
+      }
+    }
+    if(phase==='adapt'){
+      const detail={kind,name:item.name,ownerId,source:{label:item.label,type:item.type},changes:inspection.changes,skippedFiles:inspection.skippedFiles||[]};
+      dialog.close();
+      document.dispatchEvent(new CustomEvent('lingee:asset-import-chat',{detail}));
+      return;
+    }
+    if(phase!=='ready'||!accountValid())return;
     // 原型按来源名称生成草稿，团队使用当前可见的示例成员。
     const members=kind==='team'
       ? EXPERTS.filter(asset=>layerOf('expert',asset)==='builtin'&&layerVisible('expert',asset))
@@ -142,6 +234,9 @@ export function initAssetImport() {
     const result=savePersonalAsset({kind,name:item.name,desc:'',modes:['需求'],members});
     if(!result.ok){
       error.textContent=result.message;
+      confirm.disabled=false;
+      confirm.textContent='重试导入';
+      showReview('danger','导入失败',result.message,inspection?.changes||[]);
       return;
     }
     const panel=trigger.closest('.cv-panel');
@@ -153,19 +248,4 @@ export function initAssetImport() {
     dialog.close();
     toast('已导入到个人开发','success');
   });
-}
-
-async function isZipArchive(file){
-  try{
-    // 只检查 ZIP 目录结束记录，不解包或读取资产配置。
-    const tail=new DataView(await file.slice(-65557).arrayBuffer());
-    for(let offset=tail.byteLength-22;offset>=0;offset--){
-      if(tail.getUint32(offset,true)!==0x06054b50)continue;
-      const endsAt=offset+22+tail.getUint16(offset+20,true);
-      if(endsAt===tail.byteLength)return tail.getUint16(offset+10,true)>0;
-    }
-  }catch(_){
-    return false;
-  }
-  return false;
 }

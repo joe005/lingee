@@ -17,6 +17,7 @@ import { openChatSession } from './session-open.js';
 import { renderChatTaskSide } from './task-conversation.js';
 import { closeChatDocViewer } from './doc-viewer.js';
 import { chatInput, refreshChatSend } from './send.js';
+import { handleAssetImportMessage, prepareAssetImportDraft, renderAssetImportChat } from './asset-import-chat.js';
 /* 对话：对话式创建 / 编辑智能体与智能体团队（拆自 composer.js） */
 
 function appendAssetCreateAgent(html,editing){
@@ -43,6 +44,7 @@ function ensureBuilderMention(){
   if(!chatInput.querySelector('[data-skill-mention="expert-builder"]'))chatInput.insertAdjacentHTML('afterbegin',builderSkillChip()+' ');
 }
 function renderAssetCreateChat(session){
+  if(session.assetCreate.importSource){renderAssetImportChat(session);return;}
   var draft=session.assetCreate,kindName=draft.kind==='team'?'智能体团队':'智能体';
   if(['draft','scope'].includes(draft.status)){
     draft.question=assetClarifyingQuestion(draft);
@@ -71,6 +73,7 @@ function renderAssetCreateChat(session){
   scrollChatBottom();
 }
 function handleAssetCreateMessage(session,text){
+  if(session.assetCreate.importSource){handleAssetImportMessage(session,text);return;}
   var draft=session.assetCreate;
   if(!applyAssetMessage(draft,text))return;
   if(draft.status==='ready'){
@@ -83,16 +86,18 @@ function handleAssetCreateMessage(session,text){
   }
   saveChatSessions();renderChatSessions();renderAssetCreateChat(session);
 }
-function startAssetCreationChat(kind){
+function startAssetCreationChat(kind,importContext){
   if(kind!=='expert'&&kind!=='team')return;
+  if(importContext&&importContext.ownerId!==assetOwnerKey())return;
   hideAssetEditorPanel();
   closeTaskExceptionHistory();
   set_activeResponseRun(activeResponseRun + 1);
   set_activeSessionTaskId(null);
   setComposerTaskReference(null);
   set_activePick({kind:'expert',id:'software-product-manager',auto:false});
-  var session=createChatSession(kind==='team'?'创建智能体团队':'创建智能体',null);
+  var session=createChatSession(importContext?'导入'+(kind==='team'?'智能体团队':'智能体')+' · '+importContext.name:kind==='team'?'创建智能体团队':'创建智能体',null);
   session.assetCreate=newAssetDraft(kind);
+  if(importContext)prepareAssetImportDraft(session.assetCreate,importContext);
   session.ownerId=assetOwnerKey();
   saveChatSessions();
   renderChatSessions();

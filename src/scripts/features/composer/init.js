@@ -13,7 +13,7 @@ import { refreshSend, sendBtn, setComposerTaskReference } from './messages.js';
 import { closeTaskExceptionHistory } from './task-history.js';
 import { activeResponseRun, activeSessionId, activeSessionTaskId, chatSessions, collapsedChatProjects, conversationTaskId, expandedChatProjects, renderChatSessions, saveChatSessions, set_activeResponseRun } from './sessions.js';
 import { confirmTaskCreate, prepareTaskCreateDraft, renderTaskCreateChat } from './task-create-chat.js';
-import { handleAssetCreateMessage, renderAssetCreateChat } from './asset-chat.js';
+import { handleAssetCreateMessage, renderAssetCreateChat, startAssetCreationChat } from './asset-chat.js';
 import { openChatSession } from './session-open.js';
 import { answerTaskQuestion, renderChatTaskSide, renderConversationTaskReference } from './task-conversation.js';
 import { clearChatTaskSide, confirmChatStage } from './task-stage-confirm.js';
@@ -31,6 +31,9 @@ import { initPreviewRepairChat } from './preview-repair.js';
 function initComposer() {
   initLocalEnvChat();
   initGitInstallChat();
+  document.addEventListener('lingee:asset-import-chat',function(event){
+    startAssetCreationChat(event.detail.kind,event.detail);
+  });
   document.addEventListener('lingee:execution-pick-change',function(event){
     if(event.detail.scope!=='chat') return;
     var session=chatSessions.find(function(row){return row.id===activeSessionId;});
@@ -62,6 +65,8 @@ function initComposer() {
     var assetSession=chatSessions.find(function(row){return row.id===activeSessionId&&row.assetCreate;});
     if(assetSession){
       var draft=assetSession.assetCreate;
+      if(draft.importSource&&event.target.closest('[data-asset-import-retry]')){handleAssetCreateMessage(assetSession,'重试导入');return;}
+      if(draft.importSource&&event.target.closest('[data-asset-import-cancel]')){handleAssetCreateMessage(assetSession,'取消导入');return;}
       var answer=event.target.closest('[data-asset-answer]');
       if(answer){
         var question=draft.question;

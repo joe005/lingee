@@ -277,3 +277,27 @@
 #assetImportDialog .sync-modal__btn--ghost {border-color:transparent;background:transparent;color:var(--text)}
 #assetImportDialog .sync-modal__btn--ghost:hover {background:var(--hover)}
 #assetImportDialog .sync-modal__btn:disabled {opacity:.5;cursor:default}
+#assetImportDialog [hidden] {display:none}
+#assetImportDialog .asset-import-review:not([hidden]) {display:grid;gap:16px;color:var(--text);font-size:var(--font-size-14)}
+#assetImportDialog .asset-import-status {display:flex;align-items:flex-start;gap:12px;padding:16px;border-radius:12px;background:var(--brand-fill)}
+#assetImportDialog .asset-import-status[data-tone="warning"] {background:var(--warning-bg)}
+#assetImportDialog .asset-import-status[data-tone="danger"] {background:var(--danger-bg)}
+#assetImportDialog .asset-import-status[data-tone="success"] {background:var(--success-bg)}
+#assetImportDialog .asset-import-status-icon {display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:50%;color:var(--brand);background:var(--bg);font-weight:600}
+#assetImportDialog [data-tone="warning"] .asset-import-status-icon {color:var(--warning)}
+#assetImportDialog [data-tone="danger"] .asset-import-status-icon {color:var(--danger)}
+#assetImportDialog [data-tone="success"] .asset-import-status-icon {color:var(--success)}
+#assetImportDialog #assetImportReviewTitle {margin:0;font-size:var(--font-size-16);font-weight:600;line-height:var(--line-height-16)}
+#assetImportDialog #assetImportReviewTitle:focus-visible {outline:2px solid var(--focus-ring);outline-offset:4px;border-radius:4px}
+#assetImportDialog #assetImportReviewSummary {margin:4px 0 0;line-height:var(--line-height-14)}
+#assetImportDialog #assetImportProgress {width:100%;height:8px;accent-color:var(--brand)}
+#assetImportDialog .asset-import-changes {display:grid;gap:0;padding:0;margin:0;list-style:none}
+#assetImportDialog .asset-import-changes:empty {display:none}
+#assetImportDialog .asset-import-changes li {display:grid;gap:8px;padding:16px 0;line-height:var(--line-height-14);overflow-wrap:anywhere}
+#assetImportDialog .asset-import-changes li+li {border-top:1px solid var(--divider)}
+#assetImportDialog .asset-import-changes strong {font-weight:500}
+#assetImportDialog .asset-import-changes .asset-import-issue {padding:0 0 8px;color:var(--text-secondary)}
+#assetImportDialog .asset-import-issue strong {font-weight:400}
+#assetImportDialog .asset-import-change-pair {display:grid;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);align-items:start;gap:8px;color:var(--text-secondary);font-size:var(--font-size-12);line-height:var(--line-height-12)}
+#assetImportDialog .asset-import-change-pair span:last-child {color:var(--text)}
+#assetImportDialog .sync-modal__close:disabled {opacity:.5;cursor:default}
