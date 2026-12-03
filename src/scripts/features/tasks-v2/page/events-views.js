@@ -15,6 +15,23 @@ export function closeViewMenu() {
   els.tkViewMenu.classList.add('hidden');
   els.tkViewAdd.setAttribute('aria-expanded', 'false');
 }
+/* 页签高亮不等整页重建；连续点击只渲染最后一次 */
+var viewTabRenderScheduled = false;
+function setActiveViewTab(selector, value) {
+  $$(selector, els.tkViewTabs).forEach(function (tab) {
+    var active = tab.getAttribute(selector.slice(1, -1)) === value;
+    tab.classList.toggle('active', active);
+    tab.setAttribute('aria-selected', String(active));
+  });
+}
+function scheduleViewTabRender() {
+  if (viewTabRenderScheduled) return;
+  viewTabRenderScheduled = true;
+  requestAnimationFrame(function () {
+    viewTabRenderScheduled = false;
+    render();
+  });
+}
 export function bindViewEvents() {
   /* 筛选面板 */
   els.tkFilterBtn.addEventListener('click', function (e) {
@@ -102,7 +119,9 @@ export function bindViewEvents() {
       state.listStatusTab = statusTab.getAttribute('data-list-status');
       state.selectedIds.clear();
       closeDrawer();
-      render();
+      /* 先切换页签高亮，列表放到下一帧渲染，点击后立即有反馈 */
+      setActiveViewTab('[data-list-status]', state.listStatusTab);
+      scheduleViewTabRender();
       return;
     }
     var delBtn = e.target.closest('[data-del-view]');
@@ -140,7 +159,8 @@ export function bindViewEvents() {
         $$('[data-layout]', els.tkLayoutToggle).forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-layout') === state.layout); });
       }
       updateFilterButton();
-      render();
+      setActiveViewTab('[data-view-id]', viewId);
+      scheduleViewTabRender();
     }
   });
   els.tkViewTabs.addEventListener('keydown', function (e) {

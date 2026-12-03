@@ -136,10 +136,10 @@ export function listStatusPool(ignoreProjectContext) {
   return tasks;
 }
 
-export function filterListStatus(tasks) {
+export function filterListStatus(tasks, statusGroups) {
   if (!pageState.projectListMode) {
     var key = state.listStatusTab === 'running' ? 'in_progress' : state.listStatusTab;
-    return getGroupedTasks(tasks, 'status').find(function (group) { return group.key === key; })?.tasks || [];
+    return (statusGroups || getGroupedTasks(tasks, 'status')).find(function (group) { return group.key === key; })?.tasks || [];
   }
   var tab = LIST_STATUS_TABS.find(function (item) { return item.id === state.listStatusTab; }) || LIST_STATUS_TABS[0];
   return tasks.filter(tab.match);

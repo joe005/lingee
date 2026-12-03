@@ -23,12 +23,13 @@ import { LIST_STATUS_TABS, els, state } from './state.js';
 import { escapeHtml, fmtDate, statusSvg } from './utils.js';
 /* 任务页 · 渲染：视图标签栏、看板、列表、筛选 Chip（拆分自 tasks-v2/index.js，逻辑未改） */
 /* ---------- 渲染：视图标签栏 ---------- */
-export function renderViewBar() {
+export function renderViewBar(visibleTasks, statusGroups) {
   var listMode = state.layout === 'list' && !pageState.projectListMode;
   var viewAction = els.tkViewAdd.closest('.tk-view-action');
   if (viewAction) viewAction.hidden = listMode;
   if (listMode) {
-    var groups = getGroupedTasks(getFilteredTasks(), 'status');
+    /* 状态分组由 renderPage 算好传入；单独刷新页签栏时再自行计算 */
+    var groups = statusGroups || getGroupedTasks(visibleTasks || getFilteredTasks(), 'status');
     els.tkViewTabs.innerHTML = LIST_STATUS_TABS.map(function (tab) {
       var groupKey = tab.id === 'running' ? 'in_progress' : tab.id;
       var count = groups.find(function (group) { return group.key === groupKey; })?.tasks.length || 0;
@@ -42,8 +43,8 @@ export function renderViewBar() {
 }
 
 /* ---------- 渲染：看板 ---------- */
-export function renderBoard() {
-  var tasks = getFilteredTasks();
+export function renderBoard(tasks) {
+  tasks = tasks || getFilteredTasks();
   if (tasks.length === 0) { showEmpty(); return; }
   showBoardOrList();
   var groups = getGroupedTasks(tasks);
@@ -160,9 +161,9 @@ export function visibleListColumnCount() {
 export function applyListFieldSettings() {
   applyTaskListFieldSettings(els.tkListHead, els.tkListBody, state.listFieldOrder, latestListFieldVisibility());
 }
-export function renderList(tasks) {
+export function renderList(tasks, statusGroups) {
   tasks = tasks || getFilteredTasks();
-  if (!pageState.projectListMode) tasks = filterListStatus(tasks);
+  if (!pageState.projectListMode) tasks = filterListStatus(tasks, statusGroups);
   if (tasks.length === 0 && state.viewMode === 'split') {
     showBoardOrList();
     els.tkListBody.innerHTML = '<tr class="tk-row-create"><td colspan="' + visibleListColumnCount() + '">没有匹配的任务</td></tr>';

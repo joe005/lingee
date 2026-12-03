@@ -60,14 +60,16 @@ function renderPage() {
   });
   renderDisplayControls();
   updateFilterButton();
-  renderViewBar();
+  /* 筛选与状态分组只算一次，页签计数、列表、全选框和菜单徽标共用同一份结果 */
+  var visibleTasks = getFilteredTasks();
+  var statusGroups = getGroupedTasks(visibleTasks, 'status');
+  renderViewBar(visibleTasks, statusGroups);
   if (split) {
-    var visibleTasks = getFilteredTasks();
-    if (!pageState.projectListMode) visibleTasks = filterListStatus(visibleTasks);
-    if (!visibleTasks.some(function (t) { return t.id === state.drawerTaskId; })) {
-      state.drawerTaskId = visibleTasks.length ? visibleTasks[0].id : null;
+    var splitTasks = pageState.projectListMode ? visibleTasks : filterListStatus(visibleTasks, statusGroups);
+    if (!splitTasks.some(function (t) { return t.id === state.drawerTaskId; })) {
+      state.drawerTaskId = splitTasks.length ? splitTasks[0].id : null;
     }
-    renderList(visibleTasks);
+    renderList(splitTasks, statusGroups);
     if (state.drawerTaskId) {
       els.tkSplitEmpty.classList.add('hidden');
       if (els.tkDrawer.getAttribute('data-task-id') !== String(state.drawerTaskId) || els.tkDrawer.classList.contains('hidden') || !els.tkDrawer.classList.contains('show')) openDrawer(state.drawerTaskId);
@@ -77,13 +79,13 @@ function renderPage() {
     }
   } else {
     els.tkSplitEmpty.classList.add('hidden');
-    if (state.layout === 'board') renderBoard(); else renderList();
+    if (state.layout === 'board') renderBoard(visibleTasks); else renderList(visibleTasks, statusGroups);
   }
   applyListFieldSettings();
-  renderFilterChips(); updateBulkBar(); updateCheckAll();
+  renderFilterChips(); updateBulkBar(); updateCheckAll(visibleTasks);
   syncDrawerClickaway();
   persistViewState();
-  updateCollabReviewBadge();
+  updateCollabReviewBadge(visibleTasks, statusGroups);
 }
 
 /* 项目详情复用视图、筛选与布局控制器，离开后恢复任务页布局。 */
@@ -249,20 +251,25 @@ export function saveInlineTask() {
     toast('创建成功', 'success');
   }, 400);
 }
-function updateCheckAll() {
+function updateCheckAll(tasks) {
   if (els.tkCheckAll) {
-    var tasks = getFilteredTasks();
+    tasks = tasks || getFilteredTasks();
     els.tkCheckAll.checked = tasks.length > 0 && tasks.every(function (t) { return state.selectedIds.has(t.id); });
   }
 }
 /* 菜单徽标跟随当前视图的待我处理计数，包含管理员可见的人工待办。 */
-export function updateCollabReviewBadge() {
+export function updateCollabReviewBadge(visibleTasks, statusGroups) {
   var badge = document.getElementById('collabReviewBadge');
   if (!badge) return;
+  /* 未传入时自行计算，供任务页初始化单独调用 */
+  var needsCount = function () {
+    var groups = statusGroups || getGroupedTasks(visibleTasks || getFilteredTasks(), 'status');
+    return groups.find(function (group) { return group.key === 'needs'; })?.tasks.length || 0;
+  };
   var count;
   if (state.layout === 'board' && !pageState.projectListMode) {
-    count = getGroupedTasks(getFilteredTasks(), 'status').find(function (group) { return group.key === 'needs'; })?.tasks.length || 0;
-  } else count = pageState.projectListMode ? listStatusPool().filter(taskNeedsMyAction).length : getGroupedTasks(getFilteredTasks(), 'status').find(function (group) { return group.key === 'needs'; })?.tasks.length || 0;
+    count = needsCount();
+  } else count = pageState.projectListMode ? listStatusPool().filter(taskNeedsMyAction).length : needsCount();
   badge.textContent = String(count);
   badge.style.display = count > 0 ? '' : 'none';
   badge.setAttribute('data-tooltip', count + ' 个任务需要处理');
