@@ -1,8 +1,8 @@
-/* 协作开发空间「加入审核」记录：
-   与企业资产的整体数据审核（上架审核）分离。当开发智能体或团队设置为「指定空间可见」时，
-   会在每个被指定且尚未添加该资产的空间下生成一条待审核的加入申请；
-   空间管理员在「设置 › 智能体/智能体团队 › 待审核」中点「通过」即自动添加到当前空间，
-   点「拒绝」则不添加（该资产仍保留在当前空间的「添加」列表中，可后续手动添加）。 */
+/* 协作开发空间「加入/更新审核」记录：
+   与企业资产的整体数据审核（上架审核）分离。
+   - 新加入（action: 'join'）：资产指定某尚未添加它的空间时生成，空间管理员通过后自动添加到当前空间；
+   - 版本更新（action: 'update'）：作者更新配置重新提交新版本，且该空间已添加旧版本时生成，
+     空间管理员通过后自动用新版本覆盖当前空间固定版本，拒绝则保留原版本不覆盖。 */
 export const SPACE_JOIN_REVIEW_KEY = 'lingee.space-join-reviews.v1';
 
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -27,7 +27,11 @@ function writeSpaceJoinReviews(rows) {
   }
 }
 
-/* 为指定空间生成待审核的加入申请；已添加或已有待审核申请的空间不重复生成。 */
+/* 为指定空间生成待审核申请：
+   - spaceVersion(spaceKey, assetKey) 返回当前空间已固定的版本号（未添加时返回 ''）；
+   - 未添加：生成/更新 action='join' 申请；
+   - 已添加且版本低于当前新版本：当 allowUpdate=true 时生成/更新 action='update' 申请（记录 fromVersion）；
+   - 已添加且版本一致，或 allowUpdate=false：跳过，不重复生成。 */
 export function enqueueSpaceJoinReviews({
   assetKey,
   kind,
@@ -37,7 +41,8 @@ export function enqueueSpaceJoinReviews({
   spaces = [],
   submitter = '',
   note = '',
-  isAlreadyInSpace = () => false,
+  spaceVersion = () => '',
+  allowUpdate = false,
 }) {
   if (!assetKey || !Array.isArray(spaces) || !spaces.length) return true;
   const rows = readSpaceJoinReviews();
@@ -46,17 +51,19 @@ export function enqueueSpaceJoinReviews({
   let changed = false;
   spaces.forEach((spaceKey, index) => {
     if (!spaceKey) return;
-    if (isAlreadyInSpace(spaceKey, assetKey)) return;
+    const currentVer = spaceVersion(spaceKey, assetKey) || '';
+    if (currentVer && (!allowUpdate || (version && currentVer === version))) return;
+    const action = currentVer ? 'update' : 'join';
     const existing = rows.find(row => row.spaceKey === spaceKey && row.assetKey === assetKey && row.status === 'pending');
     if (existing) {
-      if (version && existing.version !== version) {
-        existing.version = version;
-        existing.assetName = assetName || existing.assetName;
-        existing.submitter = submitter || existing.submitter;
-        existing.note = note || existing.note;
-        existing.at = at;
-        changed = true;
-      }
+      existing.action = action;
+      existing.fromVersion = currentVer;
+      existing.version = version || existing.version;
+      existing.assetName = assetName || existing.assetName;
+      existing.submitter = submitter || existing.submitter;
+      existing.note = note || existing.note;
+      existing.at = at;
+      changed = true;
       return;
     }
     rows.push({
@@ -66,6 +73,8 @@ export function enqueueSpaceJoinReviews({
       kind,
       assetId,
       assetName: assetName || assetId,
+      action,
+      fromVersion: currentVer,
       version,
       submitter,
       note,
@@ -88,12 +97,12 @@ export function syncSpaceJoinReviewsForAsset(assetKey, allowedSpaces = null) {
   return next.length === rows.length ? true : writeSpaceJoinReviews(next);
 }
 
-/* 资产下架或删除时，清理所有关联的待审核加入申请 */
+/* 资产下架或删除时，清理所有关联的待审核加入/更新申请 */
 export function clearSpaceJoinReviewsForAsset(assetKey) {
   return syncSpaceJoinReviewsForAsset(assetKey, []);
 }
 
-/* 空间手动通过「添加」弹窗加入某资产后，自动消解该空间对应的待审核申请 */
+/* 空间手动通过「添加」弹窗加入某资产后，自动消解该空间对应的新加入待审核申请 */
 export function autoResolvePendingJoinForSpace(spaceKey, assetKeys = [], reviewer = '') {
   if (!spaceKey || !assetKeys.length) return true;
   const keySet = new Set(assetKeys);

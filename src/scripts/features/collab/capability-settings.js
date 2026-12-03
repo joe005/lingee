@@ -1,7 +1,7 @@
 import { isLocalAssetInstalled } from '../expert/local-install-state.js';
 import { setWorkspaceCapabilityRenderer, setWorkspaceAssetControls, setWorkspaceMoreInstall, setWorkspaceAssetVisibility, assetTagsHtml } from './expert-market.js';
 import '../../../styles/parts/collab/capability-settings.css';
-import { getSettingsScope, visibleSpaceItems } from './space-switch.js';
+import { getSettingsScope, visibleSpaceItems, spaceRelationLabel } from './space-switch.js';
 import { tkScopeProjects, tkGetTasks, tkCurrentStageHandlerId, tkCurrentUserId, tkCanViewTask, tkProjectById } from '../tasks-v2/data.js';
 import { wsById } from '../../core/workspace-tree.js';
 import { wsHost } from './data.js';
@@ -109,7 +109,13 @@ export function initCapabilitySettings() {
   },true);
   setVisibilitySpaceProvider(({ all = false } = {}) => {
     if (!all) {
-      return visibleSpaceItems().map(([p, wsId, name]) => ({ id: spaceKeyOf(p, wsId), name, projectId: p.id, wsId }));
+      return visibleSpaceItems().map(([p, wsId, name]) => ({
+        id: spaceKeyOf(p, wsId),
+        name,
+        projectId: p.id,
+        wsId,
+        relation: spaceRelationLabel(p, wsId) || '我加入的',
+      }));
     }
     const items = [], seen = new Set();
     const push = (p, wsId, name) => {

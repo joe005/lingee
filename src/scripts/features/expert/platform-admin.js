@@ -162,16 +162,42 @@ function refreshAccess(){
    指定空间可见提交后自动审核通过并上架，仅对指定空间可见，并向尚未添加的指定空间发送加入审核，
    由空间管理员在「设置 › 智能体/智能体团队 › 待审核」审核通过后自动添加到当前空间。 */
 const visibilityOf=item=>normalizeVisibility({scope:item?.scope,spaces:item?.spaces});
-function isAssetInSpace(spaceKey,assetKey){
-  if(!spaceKey||!assetKey)return false;
+function spaceAssetVersion(spaceKey,assetKey){
+  if(!spaceKey||!assetKey)return '';
   try{
     const caps=JSON.parse(localStorage.getItem(CAPABILITY_KEY)||'{}');
     const sep=spaceKey.indexOf(':');
     const projectId=sep>=0?spaceKey.slice(0,sep):spaceKey;
     const wsId=sep>=0?spaceKey.slice(sep+1):'';
     const record=caps[JSON.stringify([projectId,wsId])];
-    return Array.isArray(record?.entries)&&record.entries.some(entry=>entry.key===assetKey);
-  }catch(_){return false;}
+    const hit=Array.isArray(record?.entries)?record.entries.find(entry=>entry.key===assetKey):null;
+    return hit?(hit.version||'1.0.0'):'';
+  }catch(_){return '';}
+}
+export function publishedAssetVisibility(kind,assetId){
+  const itemKey=liveAssetKey(kind,assetId),item=meta[itemKey];
+  if(!item||item.status!=='online'||!item.activeVersion)return null;
+  return {...visibilityOf(item),key:itemKey,version:item.activeVersion};
+}
+/* 配置无改动、仅追加提交给其他空间：不递增版本号，合并可见空间列表并仅向新空间发送加入审核 */
+export function appendAssetSpaces(kind,assetId,newSpaces,{note='',publisher={}}={}){
+  const itemKey=liveAssetKey(kind,assetId),m=meta[itemKey];
+  if(!m||m.status!=='online'||!m.activeVersion)return '当前资产尚未上架，无法追加空间';
+  const current=visibilityOf(m);
+  if(current.scope!=='workspace')return '当前资产已是全员可见，无需追加空间';
+  const merged=[...new Set([...current.spaces,...(newSpaces||[]).filter(Boolean)])];
+  const added=merged.filter(id=>!current.spaces.includes(id));
+  if(!added.length)return '请选择新的空间或切换为全员可见';
+  const nextVisibility={scope:'workspace',spaces:merged};
+  if(m.kind==='team'){
+    const gaps=teamVisibilityGaps(active(itemKey)?.data?.members,nextVisibility);
+    if(gaps.length)return `以下成员的可见范围未覆盖新选空间，请先调整：${gaps.join('、')}`;
+  }
+  const old=clone(m);m.spaces=merged;m.modified=now();
+  if(!persist()){meta[itemKey]=old;return '保存失败，请重试';}
+  enqueueSpaceJoinReviews({assetKey:itemKey,kind:m.kind,assetId:m.id,assetName:label(itemKey),version:m.activeVersion,spaces:added,submitter:publisher.name||cvCurrentUserName(),note:note||'申请加入当前空间',spaceVersion:spaceAssetVersion,allowUpdate:false});
+  renderCards();document.dispatchEvent(new Event('lingee:capabilities-changed'));
+  return '';
 }
 /* 全员可见的团队只能引用全员可见的成员；指定空间团队引用的成员须覆盖团队所选空间 */
 export function teamVisibilityGaps(memberIds,visibility,pendingIds=[]){
@@ -198,7 +224,7 @@ function editVisibility(id){
     if(!persist()){meta[id]=old;return visibilityError(body,'保存失败，请重试');}
     if(value.scope==='workspace'&&value.spaces.length){
       syncSpaceJoinReviewsForAsset(id,value.spaces);
-      enqueueSpaceJoinReviews({assetKey:id,kind:m.kind,assetId:m.id,assetName:label(id),version:m.activeVersion,spaces:value.spaces,submitter:cvCurrentUserName(),note:active(id)?.note||'可见范围调整指定加入',isAlreadyInSpace:isAssetInSpace});
+      enqueueSpaceJoinReviews({assetKey:id,kind:m.kind,assetId:m.id,assetName:label(id),version:m.activeVersion,spaces:value.spaces,submitter:cvCurrentUserName(),note:active(id)?.note||'可见范围调整指定加入',spaceVersion:spaceAssetVersion,allowUpdate:false});
     }else{
       clearSpaceJoinReviewsForAsset(id);
     }
@@ -337,7 +363,7 @@ function publishPending(id){
     if(!persist()){meta[id]=old;return assetReviewDialog('上架失败','<p>浏览器存储不可用，请重试。</p>',null,'关闭');}
     if(visibility.scope==='workspace'&&visibility.spaces.length){
       syncSpaceJoinReviewsForAsset(id,visibility.spaces);
-      enqueueSpaceJoinReviews({assetKey:id,kind:m.kind,assetId:m.id,assetName:row.data.name,version:row.version,spaces:visibility.spaces,submitter:cvCurrentUserName(),note:row.note,isAlreadyInSpace:isAssetInSpace});
+      enqueueSpaceJoinReviews({assetKey:id,kind:m.kind,assetId:m.id,assetName:row.data.name,version:row.version,spaces:visibility.spaces,submitter:cvCurrentUserName(),note:row.note,spaceVersion:spaceAssetVersion,allowUpdate:true});
     }else{
       clearSpaceJoinReviewsForAsset(id);
     }
@@ -844,7 +870,7 @@ export function publishReviewedBundle(bundle,note,reviewEntry,visibility,options
     const id=key(item.kind,item.data.id);
     if(scope.scope==='workspace'&&scope.spaces.length){
       syncSpaceJoinReviewsForAsset(id,scope.spaces);
-      enqueueSpaceJoinReviews({assetKey:id,kind:item.kind,assetId:item.data.id,assetName:item.data.name,version:numbers[id],spaces:scope.spaces,submitter:publisher.name||cvCurrentUserName(),note,isAlreadyInSpace:isAssetInSpace});
+      enqueueSpaceJoinReviews({assetKey:id,kind:item.kind,assetId:item.data.id,assetName:item.data.name,version:numbers[id],spaces:scope.spaces,submitter:publisher.name||cvCurrentUserName(),note,spaceVersion:spaceAssetVersion,allowUpdate:true});
     }else{
       clearSpaceJoinReviewsForAsset(id);
     }

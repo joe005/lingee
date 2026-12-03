@@ -49,13 +49,14 @@ function spaceIcon(p, wsId, name, size) {
   return '<span class="cv-space-icon cv-space-icon--' + ICON_COLORS[h % ICON_COLORS.length] + (size ? ' cv-space-icon--' + size : '') + '" aria-hidden="true">' + esc(Array.from(String(name || '空').trim())[0] || '空') + '</span>';
 }
 /* 我创建的：空间（或 Build 新建的空间）的创建人或负责人是我；其余为我加入的 */
-function relationLabel(p, wsId) {
+export function spaceRelationLabel(p, wsId) {
   var me = mgrCurrentPersonId();
   if (!me) return '';
   var ws = wsId ? (p.workspaces || []).find(function (w) { return w.id === wsId; }) : null;
   var mine = ws ? (ws.createdBy === me || wsOwnerId(p, ws) === me) : (p.createdBy === me || !!p.owner && p.owner === mgrPersonName(me));
   return mine ? '我创建的' : '我加入的';
 }
+function relationLabel(p, wsId) { return spaceRelationLabel(p, wsId); }
 function findItem(scope) { return scope && visibleSpaceItems().find(function (it) { return it[0].id === scope.project && it[1] === (scope.ws || ''); }); }
 /* 设置页当前空间：选过的仍可访问就用它，否则用默认空间，再否则第一个可访问的空间 */
 export function getSettingsScope() {

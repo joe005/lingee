@@ -6,7 +6,7 @@ import { EX, xesc, xav } from './data.js';
 import { CV_WORKSPACES, cvCanAccessWorkspace, cvWorkspace, cvWorkspaceName, cvCurrentUserName } from '../collab/data.js';
 import { getPlatformIdentity } from '../login.js';
 import { assetOwnerKey } from './layers.js';
-import { teamVisibilityGaps, reviewedExpertVisibilityGaps } from './platform-admin.js';
+import { teamVisibilityGaps, reviewedExpertVisibilityGaps, publishedAssetVisibility, appendAssetSpaces } from './platform-admin.js';
 import { normalizeVisibility, visibilityDetailLabel, visibilityFieldHtml, bindVisibilityField, validateVisibilityField } from './visibility.js';
 import { getLoginPersonId } from '../login.js';
 import { REVIEW_KEY, readAssetReviews as reviews, reviewSourceSnapshot, reviewedAsset, hasPersonalReviewChanges } from './review-state.js';
@@ -29,11 +29,11 @@ function readNote(){
 }
 const bindNoteCount=()=>$('#assetReviewNote').addEventListener('input',event=>{$('#assetReviewNoteCount').textContent=event.target.value.length+'/100';});
 const reviewTime=()=>new Date().toLocaleString('zh-CN',{hour12:false});
-/* 可见范围：全员可见进入租户管理员审核；指定空间可见自动审核通过并上架，向指定空间发送加入审核，
-   由空间管理员在「设置 › 智能体/智能体团队 › 待审核」审核通过后自动添加到当前空间。
-   重新提交带出上次的选择 */
+/* 可见范围：全员可见进入租户管理员审核；指定空间可见自动审核通过并上架，向指定空间发送加入/更新审核，
+   由空间管理员在「设置 › 智能体/智能体团队 › 待审核」审核通过后自动加入或覆盖更新到当前空间。
+   个人提交时按「我创建的 / 我加入的」分组展示空间，重新提交带出上次的选择；已上架为指定空间时已提交空间锁定不可取消。 */
 const lastVisibility=(kind,sourceId,tenant)=>reviews().findLast(row=>row.kind===kind&&row.sourceId===sourceId&&row.tenantId===tenant&&row.visibility)?.visibility;
-const visibilityField=(kind,sourceId,tenant)=>visibilityFieldHtml(lastVisibility(kind,sourceId,tenant));
+const visibilityField=(kind,sourceId,tenant,options={})=>visibilityFieldHtml(options.initialVisibility||lastVisibility(kind,sourceId,tenant),'可见范围',{groupByRelation:true,lockedSpaces:options.lockedSpaces||[]});
 const readVisibility=()=>validateVisibilityField($('#platformDialogBody'));
 /* 审核单最终的可见范围：审核通过时写入；旧数据只有 scope 字符串 */
 const approvedVisibility=row=>row.approvedVisibility||(row.scope?normalizeVisibility({scope:row.scope,spaces:row.spaces}):null);
@@ -135,23 +135,47 @@ function submitToTenant(kind,item,tenant){
     delete data.memberRefs;
   }
   bundle.push({kind,data});
-  assetReviewDialog('提交审核',`${visibilityField(kind,item.id,tenant)}${noteField}`,()=>{
+  const latestApproved=reviews().findLast(row=>row.kind===kind&&row.sourceId===item.id&&row.tenantId===tenant&&row.status==='approved');
+  const publishedVis=publishedAssetVisibility(kind,data.id);
+  const isAppendOnly=!!publishedVis&&publishedVis.scope==='workspace'&&!!latestApproved&&!hasPersonalReviewChanges(kind,item,latestApproved);
+  const lockedSpaces=publishedVis?.scope==='workspace'?publishedVis.spaces:[];
+  const initialVisibility=publishedVis?.scope==='workspace'?{scope:'workspace',spaces:publishedVis.spaces}:undefined;
+  assetReviewDialog('提交审核',`${visibilityField(kind,item.id,tenant,{initialVisibility,lockedSpaces})}${noteField}`,()=>{
     if(!reviewTenants().some(workspace=>workspace.id===tenant)||item.ownerId&&item.ownerId!==assetOwnerKey()){$('#assetReviewError').textContent='当前账号已无提交权限，请重新登录后重试';return;}
     const visibility=readVisibility();if(!visibility)return;
     const note=readNote();if(!note)return;
     const rows=reviews();if(rows.some(row=>row.kind===kind&&row.sourceId===item.id&&row.tenantId===tenant&&row.status==='pending')){$('#assetReviewError').textContent='该内容已有待审核版本';return;}
-    if(kind==='team'&&visibility.scope==='workspace'){
-      const gaps=teamVisibilityGaps(data.members,visibility,bundle.filter(entry=>entry.kind==='expert').map(entry=>entry.data.id));
+    /* 配置无改动、仅追加提交给其他空间：不递增版本号，合并空间并只给新空间发加入申请 */
+    if(isAppendOnly&&visibility.scope==='workspace'){
+      const newSpaces=visibility.spaces.filter(id=>!lockedSpaces.includes(id));
+      if(!newSpaces.length){$('#assetReviewError').textContent='请选择新的空间或切换为全员可见';return;}
+      const error=appendAssetSpaces(kind,data.id,newSpaces,{note,publisher:{id:getLoginPersonId(),name:cvCurrentUserName()}});
+      if(error){$('#assetReviewError').textContent=error;return;}
+      if(latestApproved){
+        latestApproved.visibility={scope:'workspace',spaces:[...new Set([...lockedSpaces,...newSpaces])]};
+        latestApproved.approvedVisibility={scope:'workspace',spaces:[...new Set([...lockedSpaces,...newSpaces])]};
+        store(rows);
+      }
+      assetReviewClose();
+      document.dispatchEvent(new Event('lingee:cloud-assets-changed'));
+      $('#expertModal')?.classList.remove('show');$('#teamModal')?.classList.remove('show');
+      toast('<span class="asset-submit-toast"><strong>已提交到新空间</strong><span>「'+xesc(item.name)+'」已向新增的 '+newSpaces.length+' 个空间发送加入申请，原空间不受影响。</span></span>','success');
+      return;
+    }
+    const mergedVisibility=visibility.scope==='workspace'&&lockedSpaces.length?{scope:'workspace',spaces:[...new Set([...lockedSpaces,...visibility.spaces])]}:visibility;
+    if(kind==='team'&&mergedVisibility.scope==='workspace'){
+      const gaps=teamVisibilityGaps(data.members,mergedVisibility,bundle.filter(entry=>entry.kind==='expert').map(entry=>entry.data.id));
       if(gaps.length){$('#assetReviewError').textContent=`以下成员的可见范围未覆盖所选空间，请先调整成员范围：${gaps.join('、')}`;return;}
     }
-    rows.push({id:'review-'+Date.now(),kind,sourceId:item.id,name:item.name,tenantId:tenant,tenantName,author:cvCurrentUserName(),authorId:getLoginPersonId(),ownerId:assetOwnerKey(),status:'pending',note,visibility,bundle,sourceSnapshot,at:reviewTime()});
-    const auto=visibility.scope==='workspace';
+    rows.push({id:'review-'+Date.now(),kind,sourceId:item.id,name:item.name,tenantId:tenant,tenantName,author:cvCurrentUserName(),authorId:getLoginPersonId(),ownerId:assetOwnerKey(),status:'pending',note,visibility:mergedVisibility,bundle,sourceSnapshot,at:reviewTime()});
+    const auto=mergedVisibility.scope==='workspace';
     if(auto){const error=autoApprove(rows,rows.at(-1));if(error){$('#assetReviewError').textContent=error;return;}}
     else if(!store(rows)){$('#assetReviewError').textContent='保存失败，请重试';return;}
     assetReviewClose();
     document.dispatchEvent(new Event('lingee:cloud-assets-changed'));   /* 卡片上的发布去向随之刷新 */
     $('#expertModal')?.classList.remove('show');$('#teamModal')?.classList.remove('show');
-    toast(auto?'<span class="asset-submit-toast"><strong>已发布为指定空间可见</strong><span>「'+xesc(item.name)+'」已向所选空间发送加入申请，空间管理员在「设置 › 智能体/智能体团队」审核通过后自动加入。</span></span>':'<span class="asset-submit-toast"><strong>提交成功！</strong><span>「'+xesc(item.name)+'」已提交到 '+xesc(tenantName)+'，待企业管理员审核。审核通过前，内容不会出现在“更多”中，个人开发版本仍可继续使用。</span></span>','success');
+    const isUpdate=!!publishedVis&&auto;
+    toast(auto?(isUpdate?'<span class="asset-submit-toast"><strong>已发布新版本</strong><span>「'+xesc(item.name)+'」已向已添加空间发送版本更新审核，向未添加空间发送加入申请。</span></span>':'<span class="asset-submit-toast"><strong>已发布为指定空间可见</strong><span>「'+xesc(item.name)+'」已向所选空间发送加入申请，空间管理员在「设置 › 智能体/智能体团队」审核通过后自动加入。</span></span>'):'<span class="asset-submit-toast"><strong>提交成功！</strong><span>「'+xesc(item.name)+'」已提交到 '+xesc(tenantName)+'，待企业管理员审核。审核通过前，内容不会出现在“更多”中，个人开发版本仍可继续使用。</span></span>','success');
   },'提交',{style:'submit'});
   bindVisibilityField($('#platformDialogBody'));
   bindNoteCount();

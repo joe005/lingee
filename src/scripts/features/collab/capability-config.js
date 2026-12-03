@@ -68,10 +68,11 @@ export function capabilitySave(p, ws, config) {
     const catalog = capabilityCatalog(p), entries = [];
     const sharedKeys = new Set(officialEntries(catalog).map(row => row.key));
     const existing = config.preserveVersions ? capabilityList(p,ws).entries.filter(row => !row.official) : [];
+    const upgradeSet = new Set(Array.isArray(config.upgradeKeys) ? config.upgradeKeys : []);
     for (const key of [...new Set(config.keys || [])]) {
       /* 官方条目默认共享，不写入空间清单 */
       if (sharedKeys.has(key)) continue;
-      const pinned = existing.find(r => r.key === key);
+      const pinned = !upgradeSet.has(key) && existing.find(r => r.key === key);
       if (pinned) { entries.push(clone(pinned)); continue; }
       const row = catalog.find(r => r.key === key);
       if (!row) return '资产已下架或无权使用，请刷新后重新配置';

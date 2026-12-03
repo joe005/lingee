@@ -1,7 +1,7 @@
 /* 企业自建智能体与团队的可见范围，两级：
    全员可见＝提交后由租户管理员审核，通过后企业内全员可在「更多」中安装，各空间也可添加；
    指定空间可见＝提交后自动审核通过并上架，默认不出现在「更多」里；仅对指定的空间可见，
-   并向指定空间发送加入审核，空间管理员在「设置 › 智能体/智能体团队 › 待审核」通过后自动添加到当前空间。
+   并向指定空间发送加入/更新审核，空间管理员在「设置 › 智能体/智能体团队 › 待审核」通过后自动加入或覆盖更新到当前空间。
    兼容旧数据：{scope:'workspace', spaces:[]} 表示历史「空间可见（全部空间）」，仍对所有空间可见且不批量触发加入审核。 */
 import { xesc } from './data.js';
 
@@ -92,47 +92,66 @@ export function visibilityCovers(member, team) {
   return t.spaces.every(id => memberSet.has(id));
 }
 
-function renderSpaceOptions(spaces, selectedSet, query = '') {
+function renderSpaceItem(item, selectedSet, lockedSet) {
+  const locked = lockedSet.has(item.id);
+  const checked = locked || selectedSet.has(item.id) ? ' checked' : '';
+  const disabled = locked ? ' disabled' : '';
+  const relationAttr = item.relation ? ` data-space-relation="${xesc(item.relation)}"` : '';
+  return `<label class="asset-visibility-space-item${locked ? ' is-locked' : ''}"${relationAttr}><input type="checkbox" name="assetVisibilitySpace" value="${xesc(item.id)}"${checked}${disabled}><span title="${xesc(item.name)}">${xesc(item.name)}</span>${locked ? '<small class="asset-visibility-locked-tag">已提交</small>' : ''}</label>`;
+}
+
+function renderSpaceOptions(spaces, selectedSet, lockedSet, query = '', groupByRelation = false) {
   const kw = query.trim().toLocaleLowerCase();
   const list = spaces.filter(item => !kw || item.name.toLocaleLowerCase().includes(kw));
   if (!spaces.length) return '<div class="asset-visibility-empty">暂无可选空间</div>';
   if (!list.length) return '<div class="asset-visibility-empty">没有匹配的空间</div>';
-  return list.map(item => {
-    const checked = selectedSet.has(item.id) ? ' checked' : '';
-    return `<label class="asset-visibility-space-item"><input type="checkbox" name="assetVisibilitySpace" value="${xesc(item.id)}"${checked}><span title="${xesc(item.name)}">${xesc(item.name)}</span></label>`;
-  }).join('');
+  if (groupByRelation && list.some(item => item.relation)) {
+    const groups = ['我创建的', '我加入的'];
+    const html = groups.map(label => {
+      const items = list.filter(item => (item.relation || '我加入的') === label);
+      if (!items.length) return '';
+      return `<div class="asset-visibility-group" role="group" aria-label="${label}"><div class="asset-visibility-group-head"><strong>${label}</strong><span>${items.length}</span></div>${items.map(item => renderSpaceItem(item, selectedSet, lockedSet)).join('')}</div>`;
+    }).join('');
+    if (html) return html;
+  }
+  return list.map(item => renderSpaceItem(item, selectedSet, lockedSet)).join('');
 }
 
 export function visibilityFieldHtml(value, legend = '可见范围', options = {}) {
   const v = normalizeVisibility(value);
   const allSpaces = visibilitySpaces({ all: !!options.allSpaces });
   const knownIds = new Set(allSpaces.map(item => item.id));
-  /* 保留已选但可能不在当前列表里的旧空间 ID，避免静默丢失 */
-  const extraSpaces = v.spaces.filter(id => !knownIds.has(id)).map(id => ({ id, name: visibilitySpaceName(id) }));
+  const lockedSet = new Set(Array.isArray(options.lockedSpaces) ? options.lockedSpaces.filter(Boolean) : []);
+  const selectedSet = new Set([...v.spaces, ...lockedSet]);
+  /* 保留已选/已提交但可能不在当前列表里的空间 ID，避免静默丢失 */
+  const extraSpaces = [...selectedSet].filter(id => !knownIds.has(id)).map(id => ({ id, name: visibilitySpaceName(id), relation: options.groupByRelation ? '我加入的' : '' }));
   const merged = allSpaces.concat(extraSpaces);
-  const selectedSet = new Set(v.spaces);
   const radio = scope => `<label class="asset-visibility-radio"><input type="radio" name="assetVisibility" value="${scope}"${v.scope === scope ? ' checked' : ''}><span>${VISIBILITY_LABELS[scope]}</span></label>`;
   const hidden = v.scope !== 'workspace' ? ' hidden' : '';
-  return `<fieldset class="asset-visibility" data-visibility-all="${options.allSpaces ? '1' : '0'}"><legend>${xesc(legend)}</legend><div class="asset-visibility-radios">${radio('tenant')}${radio('workspace')}</div><div class="asset-visibility-spaces" data-visibility-spaces${hidden}><input type="search" class="asset-visibility-search" data-visibility-search placeholder="搜索空间" autocomplete="off"><div class="asset-visibility-space-list" data-visibility-space-list>${renderSpaceOptions(merged, selectedSet)}</div></div><div class="platform-dialog-error" data-visibility-error></div></fieldset>`;
+  const groupFlag = options.groupByRelation ? '1' : '0';
+  return `<fieldset class="asset-visibility" data-visibility-all="${options.allSpaces ? '1' : '0'}" data-visibility-grouped="${groupFlag}"><legend>${xesc(legend)}</legend><div class="asset-visibility-radios">${radio('tenant')}${radio('workspace')}</div><div class="asset-visibility-spaces" data-visibility-spaces${hidden}><input type="search" class="asset-visibility-search" data-visibility-search placeholder="搜索空间" autocomplete="off"><div class="asset-visibility-space-list" data-visibility-space-list>${renderSpaceOptions(merged, selectedSet, lockedSet, '', !!options.groupByRelation)}</div></div><div class="platform-dialog-error" data-visibility-error></div></fieldset>`;
 }
 
 export function bindVisibilityField(root) {
   const fieldset = root?.querySelector('.asset-visibility');
   if (!fieldset) return;
   const all = fieldset.dataset.visibilityAll === '1';
+  const grouped = fieldset.dataset.visibilityGrouped === '1';
   const box = fieldset.querySelector('[data-visibility-spaces]');
   const search = fieldset.querySelector('[data-visibility-search]');
   const listEl = fieldset.querySelector('[data-visibility-space-list]');
+  const locked = new Set([...fieldset.querySelectorAll('input[name=assetVisibilitySpace]:disabled')].map(el => el.value));
   const selected = new Set([...fieldset.querySelectorAll('input[name=assetVisibilitySpace]:checked')].map(el => el.value));
   const initialOptions = [...fieldset.querySelectorAll('input[name=assetVisibilitySpace]')].map(el => ({
     id: el.value,
     name: el.nextElementSibling?.textContent || el.value,
+    relation: el.closest('[data-space-relation]')?.dataset.spaceRelation || '',
   }));
   const allSpaces = initialOptions.length ? initialOptions : visibilitySpaces({ all });
 
   const rerender = () => {
     if (!listEl) return;
-    listEl.innerHTML = renderSpaceOptions(allSpaces, selected, search?.value || '');
+    listEl.innerHTML = renderSpaceOptions(allSpaces, selected, locked, search?.value || '', grouped);
   };
 
   fieldset.addEventListener('change', event => {
@@ -143,6 +162,10 @@ export function bindVisibilityField(root) {
       return;
     }
     if (target?.name === 'assetVisibilitySpace') {
+      if (locked.has(target.value)) {
+        target.checked = true;
+        return;
+      }
       if (target.checked) selected.add(target.value);
       else selected.delete(target.value);
       visibilityError(root, '');
@@ -150,8 +173,9 @@ export function bindVisibilityField(root) {
   });
 
   search?.addEventListener('input', rerender);
-  /* 把已选状态挂在 fieldset 上，确保搜索过滤隐藏某些选项后，readVisibilityField 仍读到完整已选集合 */
+  /* 把已选与锁定状态挂在 fieldset 上，确保搜索过滤隐藏某些选项后，readVisibilityField 仍读到完整集合 */
   fieldset._selectedSpaces = selected;
+  fieldset._lockedSpaces = locked;
 }
 
 export function readVisibilityField(root) {
