@@ -20,7 +20,8 @@ import { cvRenderExperts } from '../collab/experts.js';
 import { renderExpertGrid } from './library.js';
 import { bumpVersion, compareVersions, normalizeVersion } from './versioning.js';
 import { setCloudAssetProviders } from '../collab/expert-market.js';
-import { normalizeVisibility, visibilityLabel, visibilityFieldHtml, readVisibilityField, visibilityError, visibilityCovers, sameVisibility } from './visibility.js';
+import { normalizeVisibility, visibilityLabel, visibilityDetailLabel, visibilityTooltip, visibilityFieldHtml, bindVisibilityField, validateVisibilityField, visibilityError, visibilityCovers, sameVisibility } from './visibility.js';
+import { enqueueSpaceJoinReviews, syncSpaceJoinReviewsForAsset, clearSpaceJoinReviewsForAsset } from './space-join-review.js';
 
 /* 同一浏览器内模拟平台发布和客户端安装；ZIP 本体不会写入 localStorage。 */
 const META_KEY='lingee.platform.meta.v1';
@@ -158,33 +159,52 @@ function refreshAccess(){
   renderCards();
 }
 /* 可见范围（企业自建内容）见 visibility.js：全员可见经租户管理员审核后全员可在「更多」中安装；
-   空间可见提交后自动审核通过，不指定空间，任一空间的管理员在「设置 › 智能体」中添加后，该空间成员才能看到并使用。 */
-const visibilityOf=item=>normalizeVisibility({scope:item?.scope});
-/* 全员可见的团队只能引用全员可见的成员；返回不满足的成员名称（pendingIds 为随团队一起发布的成员） */
+   指定空间可见提交后自动审核通过并上架，仅对指定空间可见，并向尚未添加的指定空间发送加入审核，
+   由空间管理员在「设置 › 智能体/智能体团队 › 待审核」审核通过后自动添加到当前空间。 */
+const visibilityOf=item=>normalizeVisibility({scope:item?.scope,spaces:item?.spaces});
+function isAssetInSpace(spaceKey,assetKey){
+  if(!spaceKey||!assetKey)return false;
+  try{
+    const caps=JSON.parse(localStorage.getItem(CAPABILITY_KEY)||'{}');
+    const sep=spaceKey.indexOf(':');
+    const projectId=sep>=0?spaceKey.slice(0,sep):spaceKey;
+    const wsId=sep>=0?spaceKey.slice(sep+1):'';
+    const record=caps[JSON.stringify([projectId,wsId])];
+    return Array.isArray(record?.entries)&&record.entries.some(entry=>entry.key===assetKey);
+  }catch(_){return false;}
+}
+/* 全员可见的团队只能引用全员可见的成员；指定空间团队引用的成员须覆盖团队所选空间 */
 export function teamVisibilityGaps(memberIds,visibility,pendingIds=[]){
   return (memberIds||[]).filter(memberId=>!pendingIds.includes(memberId)).map(memberId=>key('expert',memberId)).filter(expertId=>meta[expertId]&&!visibilityCovers(visibilityOf(meta[expertId]),visibility)).map(label);
 }
-/* 成员改为空间可见时，引用它的已上架全员可见团队名称 */
+/* 成员缩小可见范围时，引用它且不再被覆盖的已上架团队名称 */
 export function reviewedExpertVisibilityGaps(expertDataId,visibility){return meta[key('expert',expertDataId)]?expertVisibilityGaps(key('expert',expertDataId),visibility):[];}
 function expertVisibilityGaps(expertId,visibility){
   const memberId=meta[expertId]?.id;
   return Object.entries(meta).filter(([teamId,t])=>!retiredSeed(t)&&t.kind==='team'&&t.status==='online'&&active(teamId)?.data?.members?.includes(memberId)&&!visibilityCovers(visibility,visibilityOf(t))).map(([teamId])=>label(teamId));
 }
 /* 智能体管理中的内容都按企业自建管理可见范围（2026-11-25）：平台初始数据也显示并可修改，默认全员可见；
-   改为空间可见后不再默认对所有空间共享，只有空间在「设置 › 智能体」中添加后才能使用 */
+   改为指定空间可见后不再默认对所有空间共享，向指定空间发送加入审核，审核通过后自动添加到空间 */
 const canEditVisibility=m=>!!m?.activeVersion&&!retiredSeed(m)&&canManage(m);
 function editVisibility(id){
   const m=meta[id];if(!canEditVisibility(m))return;
-  assetReviewDialog(`可见范围设置（${label(id)}）`,visibilityFieldHtml(visibilityOf(m)),()=>{
+  assetReviewDialog(`可见范围设置（${label(id)}）`,visibilityFieldHtml(visibilityOf(m),'可见范围',{allSpaces:true}),()=>{
     if(!canEditVisibility(m))return;
-    const body=$('#platformDialogBody'),value=readVisibilityField(body);
+    const body=$('#platformDialogBody'),value=validateVisibilityField(body);if(!value)return;
     const gaps=m.kind==='team'?teamVisibilityGaps(active(id)?.data?.members,value):expertVisibilityGaps(id,value);
-    if(gaps.length)return visibilityError(body,m.kind==='team'?`以下成员为空间可见，请先改为全员可见：${gaps.join('、')}`:`以下全员可见的团队引用了它：${gaps.join('、')}，请先调整团队`);
+    if(gaps.length)return visibilityError(body,m.kind==='team'?`以下成员的可见范围未覆盖所选范围，请先调整：${gaps.join('、')}`:`以下团队引用了它且范围未被覆盖：${gaps.join('、')}，请先调整团队`);
     if(sameVisibility(value,visibilityOf(m))){assetReviewClose();return;}
-    const old=clone(m);m.scope=value.scope;delete m.spaces;m.modified=now();
+    const old=clone(m);m.scope=value.scope;m.spaces=value.scope==='workspace'?value.spaces:[];m.modified=now();
     if(!persist()){meta[id]=old;return visibilityError(body,'保存失败，请重试');}
+    if(value.scope==='workspace'&&value.spaces.length){
+      syncSpaceJoinReviewsForAsset(id,value.spaces);
+      enqueueSpaceJoinReviews({assetKey:id,kind:m.kind,assetId:m.id,assetName:label(id),version:m.activeVersion,spaces:value.spaces,submitter:cvCurrentUserName(),note:active(id)?.note||'可见范围调整指定加入',isAlreadyInSpace:isAssetInSpace});
+    }else{
+      clearSpaceJoinReviewsForAsset(id);
+    }
     assetReviewClose();renderCards();document.dispatchEvent(new Event('lingee:capabilities-changed'));toast('可见范围已保存','success');
   },'保存');
+  bindVisibilityField($('#platformDialogBody'));
 }
 export function assetReviewDialog(title,body,onConfirm,confirmText='确认',options={}){
   $('#assetRejectButton')?.remove();$('#platformDialog .platform-dialog-actions > .platform-dialog-links')?.remove();
@@ -232,7 +252,8 @@ function renderCards(){
     const face=team?`<span class="platform-faces">${(d.members||[]).slice(0,4).map(memberId=>{const expert=latest(key('expert',memberId))?.data;return expert?`<img src="${xav(expert.k)}" alt="">`:'';}).join('')}</span>`:`<img class="x-av" src="${xav(d.k)}" alt="">`;
     const source=xesc(m.tenantId?cvWorkspaceName(m.tenantId):'原厂'),tags=(team?d.domains:d.tags)||[],updated=String(row.at||'').replace(/:\d{2}$/,'');
     const status=visibleStatus(m);
-    return `<button type="button" class="app-card x-card platform-card" data-platform-card="${xesc(id)}"><div class="card-top">${face}<div class="card-titles"><div class="card-title-row"><span class="card-title">${xesc(d.name)}</span></div><div class="x-sub">${team?(d.members||[]).length+' 个智能体':(d.skills||[]).length+' 个技能'}</div></div><span class="platform-card-version">V${row.version}${m.pendingVersion&&m.reviewSubmitted?' 待审核':''}</span></div><div class="card-desc">${xesc(d.desc||'暂无简介')}</div><div class="card-tags">${tags.slice(0,3).map(value=>`<span class="ptag">${xesc(value)}</span>`).join('')}</div><div class="platform-card-meta"><span class="platform-card-status ${status}">${status==='draft'?'草稿':status==='review'?'待审核':status==='offline'?'已下架':'已上架'}</span>${m.activeVersion?`<span class="platform-card-scope">${xesc(visibilityLabel(visibilityOf(m)))}</span>`:''}<time title="${xesc(row.at)}">${xesc(updated)}</time></div></button>`;
+    const vis=visibilityOf(m),visTip=visibilityTooltip(vis);
+    return `<button type="button" class="app-card x-card platform-card" data-platform-card="${xesc(id)}"><div class="card-top">${face}<div class="card-titles"><div class="card-title-row"><span class="card-title">${xesc(d.name)}</span></div><div class="x-sub">${team?(d.members||[]).length+' 个智能体':(d.skills||[]).length+' 个技能'}</div></div><span class="platform-card-version">V${row.version}${m.pendingVersion&&m.reviewSubmitted?' 待审核':''}</span></div><div class="card-desc">${xesc(d.desc||'暂无简介')}</div><div class="card-tags">${tags.slice(0,3).map(value=>`<span class="ptag">${xesc(value)}</span>`).join('')}</div><div class="platform-card-meta"><span class="platform-card-status ${status}">${status==='draft'?'草稿':status==='review'?'待审核':status==='offline'?'已下架':'已上架'}</span>${m.activeVersion?`<span class="platform-card-scope"${visTip?` title="${xesc(visTip)}"`:''}>${xesc(visibilityLabel(vis))}</span>`:''}<time title="${xesc(row.at)}">${xesc(updated)}</time></div></button>`;
   }).join('');
   const reviewStatuses=statusTab==='all'?['pending','rejected']:statusTab==='review'?['pending']:statusTab==='draft'?['rejected']:[];
   const reviewCards=reviewStatuses.length?renderAssetReviewCards(kw,{kind:tab,statuses:reviewStatuses,tenantId}):'';
@@ -245,7 +266,7 @@ function showCard(id){
   const status=visibleStatus(m);
   const canSubmit=canManage(m)&&!!m.pendingVersion;
   const manageActions=canManage(m)&&!m.pendingVersion&&m.activeVersion?`<button type="button" class="platform-link" data-platform-toggle="${xesc(id)}">${m.status==='offline'?'重新上架':'下架'}</button>`:'';
-  assetReviewDialog(`${team?'智能体团队':platformExpertName()}详情`,`<div class="platform-detail-headline"><strong>${xesc(d.name)}</strong><span>V${row.version}</span></div><dl class="platform-info-list"><dt>状态</dt><dd>${status==='draft'?'草稿':status==='review'?'待审核':status==='offline'?'已下架':'已上架'}</dd><dt>当前上架</dt><dd>${m.activeVersion?'V'+xesc(m.activeVersion):'暂无'}</dd>${m.activeVersion?`<dt>可见范围</dt><dd><span>${xesc(visibilityLabel(visibilityOf(m)))}</span>${canEditVisibility(m)?` <button type="button" class="platform-link" data-platform-visibility="${xesc(id)}">修改</button>`:''}</dd>`:''}<dt>最新版本</dt><dd>V${xesc(row.version)}</dd><dt>编码</dt><dd>${xesc(d.code||d.id)}</dd><dt>简介</dt><dd>${xesc(d.desc||'暂无')}</dd><dt>更新说明</dt><dd>${xesc(row.note)}</dd><dt>更新时间</dt><dd>${xesc(row.at)}</dd>${team?platformTeamFields(d,resolveMember):`<dt>技能数</dt><dd>${(d.skills||[]).length}</dd>`}</dl>${team?platformTeamMembers(d,resolveMember):platformExpertSkills(d)}<div class="platform-dialog-links"><button type="button" class="platform-link" data-platform-history="${xesc(id)}">查看历史版本</button> <button type="button" class="platform-link" data-platform-export="${xesc(id)}" data-platform-version="${row.version}">导出 ZIP</button> ${manageActions}${canDeleteEnterpriseAsset(m)?`<button type="button" class="platform-link platform-delete" data-platform-delete="${xesc(id)}">删除</button>`:''}</div>`,canSubmit?()=>publishPending(id):null,canSubmit?(m.reviewSubmitted?'审核通过':'提交审核'):'关闭');
+  assetReviewDialog(`${team?'智能体团队':platformExpertName()}详情`,`<div class="platform-detail-headline"><strong>${xesc(d.name)}</strong><span>V${row.version}</span></div><dl class="platform-info-list"><dt>状态</dt><dd>${status==='draft'?'草稿':status==='review'?'待审核':status==='offline'?'已下架':'已上架'}</dd><dt>当前上架</dt><dd>${m.activeVersion?'V'+xesc(m.activeVersion):'暂无'}</dd>${m.activeVersion?`<dt>可见范围</dt><dd><span>${xesc(visibilityDetailLabel(visibilityOf(m)))}</span>${canEditVisibility(m)?` <button type="button" class="platform-link" data-platform-visibility="${xesc(id)}">修改</button>`:''}</dd>`:''}<dt>最新版本</dt><dd>V${xesc(row.version)}</dd><dt>编码</dt><dd>${xesc(d.code||d.id)}</dd><dt>简介</dt><dd>${xesc(d.desc||'暂无')}</dd><dt>更新说明</dt><dd>${xesc(row.note)}</dd><dt>更新时间</dt><dd>${xesc(row.at)}</dd>${team?platformTeamFields(d,resolveMember):`<dt>技能数</dt><dd>${(d.skills||[]).length}</dd>`}</dl>${team?platformTeamMembers(d,resolveMember):platformExpertSkills(d)}<div class="platform-dialog-links"><button type="button" class="platform-link" data-platform-history="${xesc(id)}">查看历史版本</button> <button type="button" class="platform-link" data-platform-export="${xesc(id)}" data-platform-version="${row.version}">导出 ZIP</button> ${manageActions}${canDeleteEnterpriseAsset(m)?`<button type="button" class="platform-link platform-delete" data-platform-delete="${xesc(id)}">删除</button>`:''}</div>`,canSubmit?()=>publishPending(id):null,canSubmit?(m.reviewSubmitted?'审核通过':'提交审核'):'关闭');
 }
 function chooseDraftAvatar(id){
   const m=meta[id],row=version(id,m?.pendingVersion);
@@ -307,15 +328,22 @@ function publishPending(id){
     },'确认提交');
   }
   if(m.kind==='team')for(const memberId of row.data.members||[]){const expertId=key('expert',memberId);if(meta[expertId]?.status!=='online'||!active(expertId))return assetReviewDialog('无法上架',`<p>引用的成员 ${xesc(memberId)} 尚未上架。</p>`,null,'知道了');}
-  assetReviewDialog(`审核 V${row.version}`,`<p>将「${xesc(row.data.name)}」V${row.version} 上架。客户端卡片会自动提示可升级到这个版本。</p><p class="platform-dialog-note">更新说明：${xesc(row.note)}</p>${visibilityFieldHtml(visibilityOf(m))}`,()=>{
+  assetReviewDialog(`审核 V${row.version}`,`<p>将「${xesc(row.data.name)}」V${row.version} 上架。客户端卡片会自动提示可升级到这个版本。</p><p class="platform-dialog-note">更新说明：${xesc(row.note)}</p>${visibilityFieldHtml(visibilityOf(m),'可见范围',{allSpaces:true})}`,()=>{
     if(!canManage(m))return;
-    const visibility=readVisibilityField($('#platformDialogBody'));
+    const visibility=validateVisibilityField($('#platformDialogBody'));if(!visibility)return;
     const gaps=m.kind==='team'?teamVisibilityGaps(row.data.members,visibility):expertVisibilityGaps(id,visibility);
-    if(gaps.length)return visibilityError($('#platformDialogBody'),m.kind==='team'?`以下成员为空间可见，请先改为全员可见：${gaps.join('、')}`:`以下全员可见的团队引用了它：${gaps.join('、')}`);
-    const old=clone(m);m.activeVersion=row.version;m.pendingVersion='';m.reviewSubmitted=false;m.status='online';m.modified=now();m.scope=visibility.scope;delete m.spaces;
+    if(gaps.length)return visibilityError($('#platformDialogBody'),m.kind==='team'?`以下成员的可见范围未覆盖所选范围，请先调整：${gaps.join('、')}`:`以下团队引用了它且范围未被覆盖：${gaps.join('、')}`);
+    const old=clone(m);m.activeVersion=row.version;m.pendingVersion='';m.reviewSubmitted=false;m.status='online';m.modified=now();m.scope=visibility.scope;m.spaces=visibility.scope==='workspace'?visibility.spaces:[];
     if(!persist()){meta[id]=old;return assetReviewDialog('上架失败','<p>浏览器存储不可用，请重试。</p>',null,'关闭');}
+    if(visibility.scope==='workspace'&&visibility.spaces.length){
+      syncSpaceJoinReviewsForAsset(id,visibility.spaces);
+      enqueueSpaceJoinReviews({assetKey:id,kind:m.kind,assetId:m.id,assetName:row.data.name,version:row.version,spaces:visibility.spaces,submitter:cvCurrentUserName(),note:row.note,isAlreadyInSpace:isAssetInSpace});
+    }else{
+      clearSpaceJoinReviewsForAsset(id);
+    }
     assetReviewClose();renderCards();
   },'审核通过并上架');
+  bindVisibilityField($('#platformDialogBody'));
 }
 function readSpaceCapabilities(){
   const capabilities=JSON.parse(localStorage.getItem(CAPABILITY_KEY)||'{}');
@@ -351,6 +379,7 @@ function toggleStatus(id){
         if(currentPlan&&JSON.stringify(currentPlan.affected)!==JSON.stringify(affected)){toast('空间引用已变化，请重新确认','warning');toggleStatus(id);return;}
         const old=clone(current);current.status=next;current.modified=now();
         if(!persist(currentPlan?[{name:CAPABILITY_KEY,value:currentPlan.capabilities}]:[])){meta[id]=old;toast('操作失败，资产状态和空间引用保持不变，请重试','error');return;}
+        if(next==='offline')clearSpaceJoinReviewsForAsset(id);
         assetReviewClose();renderCards();document.dispatchEvent(new Event('lingee:capabilities-changed'));toast(next==='offline'?'已下架并清理空间引用':'已重新上架','success');
       }catch(_){toast('无法读取资产或空间引用，未执行操作，请刷新后重试','error');}
     },'确认');
@@ -386,6 +415,7 @@ async function deleteEnterpriseAsset(id){
     const previous=clone(item);
     item.status='deleted';item.deletedAt=now();item.deletedBy=cvCurrentUserName();item.modified=item.deletedAt;
     if(!persist()){meta[id]=previous;toast('删除失败，原资产保持不变，请重试','error');return;}
+    clearSpaceJoinReviewsForAsset(id);
     assetReviewClose();renderCards();document.dispatchEvent(new Event('lingee:capabilities-changed'));toast('已删除「'+name+'」','success');
   }catch(_){toast('无法读取资产或引用关系，未删除，请刷新后重试','error');}
 }
@@ -712,7 +742,7 @@ export function cloudCatalog(tenantId){
       const aTime=Date.parse(a.modified)||0,bTime=Date.parse(b.modified)||0;
       return bTime-aTime||String(bId).localeCompare(String(aId));
     })
-    .map(([id,item])=>({key:id,kind:item.kind,data:clone(active(id).data),version:active(id).version,note:active(id).note,modified:item.modified||'',installed:installed[id]||'',scope:item.scope==='workspace'?'workspace':'tenant',publisherId:item.publisherId||'',publisherName:item.publisherName||'',sharedOfficial:!item.tenantId&&item.scope!=='workspace'}));
+    .map(([id,item])=>({key:id,kind:item.kind,data:clone(active(id).data),version:active(id).version,note:active(id).note,modified:item.modified||'',installed:installed[id]||'',scope:item.scope==='workspace'?'workspace':'tenant',spaces:Array.isArray(item.spaces)?clone(item.spaces):[],publisherId:item.publisherId||'',publisherName:item.publisherName||'',sharedOfficial:!item.tenantId&&item.scope!=='workspace'}));
 }
 function cloudInstallRows(id,reinstall=false){
   const rows=new Map();
@@ -806,9 +836,18 @@ export function publishReviewedBundle(bundle,note,reviewEntry,visibility,options
     const data=clone(item.data),id=key(item.kind,data.id),number=numbers[id];
     if(item.kind==='team')for(const memberId of data.members||[]){const expertId=key('expert',memberId);if(!numbers[expertId]&&!(meta[expertId]?.status==='online'&&active(expertId))){meta=oldMeta;versions=oldVersions;return '引用的成员尚未发布，无法发布智能体团队';}}
     delete data.memberRefs;
-    meta[id]={kind:item.kind,id:data.id,code:data.code,source:'tenant',tenantId:data.tenantId,status:'online',activeVersion:number,pendingVersion:'',modified:now(),editor:options.auto?'自动审核':'平台管理员',scope:scope.scope,publisherId:publisher.id||'',publisherName:publisher.name||''};
+    meta[id]={kind:item.kind,id:data.id,code:data.code,source:'tenant',tenantId:data.tenantId,status:'online',activeVersion:number,pendingVersion:'',modified:now(),editor:options.auto?'自动审核':'平台管理员',scope:scope.scope,spaces:scope.scope==='workspace'?scope.spaces:[],publisherId:publisher.id||'',publisherName:publisher.name||''};
     (versions[id]||(versions[id]=[])).push({version:number,data,note,at:now(),author:data.by,operator:cvCurrentUserName()});
   }
   if(!persist([reviewEntry])){meta=oldMeta;versions=oldVersions;return '保存失败，发布内容保持原样，请重试';}
+  for(const item of bundle){
+    const id=key(item.kind,item.data.id);
+    if(scope.scope==='workspace'&&scope.spaces.length){
+      syncSpaceJoinReviewsForAsset(id,scope.spaces);
+      enqueueSpaceJoinReviews({assetKey:id,kind:item.kind,assetId:item.data.id,assetName:item.data.name,version:numbers[id],spaces:scope.spaces,submitter:publisher.name||cvCurrentUserName(),note,isAlreadyInSpace:isAssetInSpace});
+    }else{
+      clearSpaceJoinReviewsForAsset(id);
+    }
+  }
   renderCards();return '';
 }

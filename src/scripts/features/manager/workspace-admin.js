@@ -176,8 +176,8 @@ function wizardMembersHtml() {
 }
 /* 智能体团队优先：选中团队后，团队依赖的智能体自动带出（智能体一步里勾选且锁定），创建时一并添加 */
 function teamDeps() {
-  var experts = recruitCatalog(wiz.p, 'expert'), deps = {};
-  recruitCatalog(wiz.p, 'team').filter(function (t) { return wiz.teams.indexOf(t.key) >= 0; }).forEach(function (t) {
+  var experts = recruitCatalog(wiz.p, 'expert', '', null, { forNewSpace: true }), deps = {};
+  recruitCatalog(wiz.p, 'team', '', null, { forNewSpace: true }).filter(function (t) { return wiz.teams.indexOf(t.key) >= 0; }).forEach(function (t) {
     (t.data.members || []).forEach(function (id) {
       var row = experts.find(function (e) { return e.data.id === id; });
       if (row) (deps[row.key] = deps[row.key] || []).push(t.data.name);
@@ -186,12 +186,12 @@ function teamDeps() {
   return deps;
 }
 function teamMemberNames(team) {
-  var experts = recruitCatalog(wiz.p, 'expert');
+  var experts = recruitCatalog(wiz.p, 'expert', '', null, { forNewSpace: true });
   return (team.data.members || []).map(function (id) { var row = experts.find(function (e) { return e.data.id === id; }); return row ? row.data.name : ''; }).filter(Boolean);
 }
 function wizardAssetRows(kind) {
   var picked = kind === 'team' ? wiz.teams : wiz.experts, deps = kind === 'expert' ? teamDeps() : {};
-  var rows = recruitCatalog(wiz.p, kind, wiz.assetQuery);
+  var rows = recruitCatalog(wiz.p, kind, wiz.assetQuery, null, { forNewSpace: true });
   var label = kind === 'team' ? '开发智能体团队' : '开发智能体';
   if (!rows.length) return '<p class="mgr-ws-empty">' + (wiz.assetQuery.trim() ? '没有匹配的' + label + '。' : '暂无可添加的企业自建' + label + (kind === 'team' ? '，可先选择下方的开发智能体，或在「开发智能体团队 › 更多」中添加后再分配。' : '。')) + '</p>';
   return rows.map(function (r) {

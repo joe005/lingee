@@ -86,3 +86,12 @@
 /* 弹窗搜索框：焦点只体现在外层胶囊描边上，里面的输入框不再单独出现聚焦框 */
 :is(#cvRecruitOverlay, #cvMemberAddOverlay) .cv-recruit-search input[type="search"]:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 :is(#cvRecruitOverlay, #cvMemberAddOverlay) .cv-recruit-search:focus-within { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-fill); }
+
+/* 设置 › 智能体/智能体团队 › 待审核加入申请 */
+#view-collab .cv-recruit-tab-count--alert { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: 999px; background: var(--danger-bg); color: var(--danger); font-size: var(--font-size-12); font-weight: 500; line-height: 18px; text-align: center; }
+#view-collab .cv-recruit-review-actions { display: flex; flex: none; align-items: center; gap: 8px; align-self: center; }
+#view-collab .cv-recruit-review-actions .ld-set-btn { min-height: 32px; padding: 0 12px; font-size: var(--font-size-14); }
+@media (max-width: 600px) {
+  #view-collab .cv-recruit-row--pending { flex-wrap: wrap; padding-bottom: 12px; }
+  #view-collab .cv-recruit-review-actions { width: 100%; justify-content: flex-end; padding: 0 16px; }
+}

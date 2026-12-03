@@ -7,7 +7,7 @@ import { CV_WORKSPACES, cvCanAccessWorkspace, cvWorkspace, cvWorkspaceName, cvCu
 import { getPlatformIdentity } from '../login.js';
 import { assetOwnerKey } from './layers.js';
 import { teamVisibilityGaps, reviewedExpertVisibilityGaps } from './platform-admin.js';
-import { normalizeVisibility, visibilityLabel, visibilityFieldHtml, readVisibilityField } from './visibility.js';
+import { normalizeVisibility, visibilityDetailLabel, visibilityFieldHtml, bindVisibilityField, validateVisibilityField } from './visibility.js';
 import { getLoginPersonId } from '../login.js';
 import { REVIEW_KEY, readAssetReviews as reviews, reviewSourceSnapshot, reviewedAsset, hasPersonalReviewChanges } from './review-state.js';
 import { assetReviewDialog, assetReviewClose, canViewPlatformReview, canApprovePlatformReview, nextReviewVersion, currentPublishedVersion, reviewVersionHistory, exportReviewSnapshot, publishedExpertRef, publishReviewedBundle } from './platform-admin.js';
@@ -29,16 +29,17 @@ function readNote(){
 }
 const bindNoteCount=()=>$('#assetReviewNote').addEventListener('input',event=>{$('#assetReviewNoteCount').textContent=event.target.value.length+'/100';});
 const reviewTime=()=>new Date().toLocaleString('zh-CN',{hour12:false});
-/* 可见范围：全员可见进入租户管理员审核；空间可见自动审核通过，由空间管理员在「设置 › 智能体」中添加后才能看到并使用。
+/* 可见范围：全员可见进入租户管理员审核；指定空间可见自动审核通过并上架，向指定空间发送加入审核，
+   由空间管理员在「设置 › 智能体/智能体团队 › 待审核」审核通过后自动添加到当前空间。
    重新提交带出上次的选择 */
 const lastVisibility=(kind,sourceId,tenant)=>reviews().findLast(row=>row.kind===kind&&row.sourceId===sourceId&&row.tenantId===tenant&&row.visibility)?.visibility;
 const visibilityField=(kind,sourceId,tenant)=>visibilityFieldHtml(lastVisibility(kind,sourceId,tenant));
-const readVisibility=()=>readVisibilityField($('#platformDialogBody'));
+const readVisibility=()=>validateVisibilityField($('#platformDialogBody'));
 /* 审核单最终的可见范围：审核通过时写入；旧数据只有 scope 字符串 */
-const approvedVisibility=row=>row.approvedVisibility||(row.scope?normalizeVisibility({scope:row.scope}):null);
+const approvedVisibility=row=>row.approvedVisibility||(row.scope?normalizeVisibility({scope:row.scope,spaces:row.spaces}):null);
 /* 待审核单当前的可见范围：审核人改过用审核人的，否则用提交时的选择 */
 const pendingVisibility=row=>normalizeVisibility(row.reviewVisibility||row.visibility);
-const visibilityText=value=>`<span>${xesc(visibilityLabel(value))}</span>`;
+const visibilityText=value=>`<span>${xesc(visibilityDetailLabel(value))}</span>`;
 const publisherOf=row=>({id:row.authorId||'',name:row.author||''});
 /* 空间可见：写入审核记录后直接自动审核通过并发布；返回错误信息 */
 function autoApprove(rows,request){
@@ -76,7 +77,7 @@ function submitMembersDialog(team,blocked,tenant){
     if(!reviewTenants().some(workspace=>workspace.id===tenant)){$('#assetReviewError').textContent='当前账号已无提交权限，请重新登录后重试';return;}
     const ids=[...document.querySelectorAll('#platformDialogBody .asset-member-check [type=checkbox]:checked')].map(box=>box.value);
     if(!ids.length){$('#assetReviewError').textContent='请至少选择一位成员';return;}
-    const visibility=readVisibility();
+    const visibility=readVisibility();if(!visibility)return;
     const note=readNote();if(!note)return;
     const rows=reviews(),at=reviewTime(),stampId=Date.now();
     const submitted=ids.map(id=>EX[id]).filter(member=>member&&!rows.some(row=>row.kind==='expert'&&row.sourceId===member.id&&row.tenantId===tenant&&row.status==='pending'));
@@ -87,8 +88,9 @@ function submitMembersDialog(team,blocked,tenant){
     }else if(!store(rows)){$('#assetReviewError').textContent='保存失败，请重试';return;}
     assetReviewClose();
     document.dispatchEvent(new Event('lingee:cloud-assets-changed'));
-    toast(auto?`<span class="asset-submit-toast"><strong>已发布 ${submitted.length} 位成员</strong><span>可以继续提交「${xesc(team.name)}」。</span></span>`:`<span class="asset-submit-toast"><strong>已提交 ${submitted.length} 位成员审核</strong><span>成员审核通过后，再提交「${xesc(team.name)}」。</span></span>`,'success');
+    toast(auto?`<span class="asset-submit-toast"><strong>已发布 ${submitted.length} 位成员</strong><span>已向所选空间发送加入申请，可以继续提交「${xesc(team.name)}」。</span></span>`:`<span class="asset-submit-toast"><strong>已提交 ${submitted.length} 位成员审核</strong><span>成员审核通过后，再提交「${xesc(team.name)}」。</span></span>`,'success');
   },'提交所选成员',{style:'submit'});
+  bindVisibilityField($('#platformDialogBody'));
   bindNoteCount();
 }
 function reviewTenants(){
@@ -135,9 +137,13 @@ function submitToTenant(kind,item,tenant){
   bundle.push({kind,data});
   assetReviewDialog('提交审核',`${visibilityField(kind,item.id,tenant)}${noteField}`,()=>{
     if(!reviewTenants().some(workspace=>workspace.id===tenant)||item.ownerId&&item.ownerId!==assetOwnerKey()){$('#assetReviewError').textContent='当前账号已无提交权限，请重新登录后重试';return;}
-    const visibility=readVisibility();
+    const visibility=readVisibility();if(!visibility)return;
     const note=readNote();if(!note)return;
     const rows=reviews();if(rows.some(row=>row.kind===kind&&row.sourceId===item.id&&row.tenantId===tenant&&row.status==='pending')){$('#assetReviewError').textContent='该内容已有待审核版本';return;}
+    if(kind==='team'&&visibility.scope==='workspace'){
+      const gaps=teamVisibilityGaps(data.members,visibility,bundle.filter(entry=>entry.kind==='expert').map(entry=>entry.data.id));
+      if(gaps.length){$('#assetReviewError').textContent=`以下成员的可见范围未覆盖所选空间，请先调整成员范围：${gaps.join('、')}`;return;}
+    }
     rows.push({id:'review-'+Date.now(),kind,sourceId:item.id,name:item.name,tenantId:tenant,tenantName,author:cvCurrentUserName(),authorId:getLoginPersonId(),ownerId:assetOwnerKey(),status:'pending',note,visibility,bundle,sourceSnapshot,at:reviewTime()});
     const auto=visibility.scope==='workspace';
     if(auto){const error=autoApprove(rows,rows.at(-1));if(error){$('#assetReviewError').textContent=error;return;}}
@@ -145,8 +151,9 @@ function submitToTenant(kind,item,tenant){
     assetReviewClose();
     document.dispatchEvent(new Event('lingee:cloud-assets-changed'));   /* 卡片上的发布去向随之刷新 */
     $('#expertModal')?.classList.remove('show');$('#teamModal')?.classList.remove('show');
-    toast(auto?'<span class="asset-submit-toast"><strong>已发布为空间可见</strong><span>「'+xesc(item.name)+'」不会出现在“更多”中，空间管理员在「设置 › 智能体」中添加后，该空间成员才能使用。</span></span>':'<span class="asset-submit-toast"><strong>提交成功！</strong><span>「'+xesc(item.name)+'」已提交到 '+xesc(tenantName)+'，待企业管理员审核。审核通过前，内容不会出现在“更多”中，个人开发版本仍可继续使用。</span></span>','success');
+    toast(auto?'<span class="asset-submit-toast"><strong>已发布为指定空间可见</strong><span>「'+xesc(item.name)+'」已向所选空间发送加入申请，空间管理员在「设置 › 智能体/智能体团队」审核通过后自动加入。</span></span>':'<span class="asset-submit-toast"><strong>提交成功！</strong><span>「'+xesc(item.name)+'」已提交到 '+xesc(tenantName)+'，待企业管理员审核。审核通过前，内容不会出现在“更多”中，个人开发版本仍可继续使用。</span></span>','success');
   },'提交',{style:'submit'});
+  bindVisibilityField($('#platformDialogBody'));
   bindNoteCount();
 }
 function matchingReviews({kind='',statuses=[],tenantId='',keyword=''}={}){
@@ -200,7 +207,7 @@ export function openAssetReview(id,onChange){
     }
     const visibility=pendingVisibility(request),team=request.bundle.find(item=>item.kind==='team');
     const gaps=team?teamVisibilityGaps(team.data.members,visibility,request.bundle.filter(item=>item.kind==='expert').map(item=>item.data.id)):reviewedExpertVisibilityGaps(request.bundle[0]?.data.id,visibility);
-    if(gaps.length){$('#assetReviewError').textContent=team?`以下成员为空间可见，请先改为全员可见：${gaps.join('、')}`:`以下全员可见的团队引用了它：${gaps.join('、')}`;return;}
+    if(gaps.length){$('#assetReviewError').textContent=team?`以下成员的可见范围未覆盖团队范围，请先调整：${gaps.join('、')}`:`以下团队引用了它且范围未被覆盖：${gaps.join('、')}`;return;}
     request.status='approved';request.reviewer=cvCurrentUserName();request.approvedVisibility=visibility;
     const target=reviewedAsset(request);if(target)request.version=nextReviewVersion(request.kind,target.id);
     const error=publishReviewedBundle(request.bundle,request.note,{name:REVIEW_KEY,value:rows},visibility,{publisher:publisherOf(request)});
@@ -225,13 +232,14 @@ export function openAssetReview(id,onChange){
     /* 与已上架资产一致：点「修改」打开可见范围设置，保存后回到审核详情 */
     $('#platformDialogBody [data-review-visibility]')?.addEventListener('click',()=>{
       if(!canApprovePlatformReview(row))return;
-      assetReviewDialog(`可见范围设置（${row.name}）`,visibilityFieldHtml(pendingVisibility(row)),()=>{
-        const value=readVisibility();
+      assetReviewDialog(`可见范围设置（${row.name}）`,visibilityFieldHtml(pendingVisibility(row),'可见范围',{allSpaces:true}),()=>{
+        const value=validateVisibilityField($('#platformDialogBody'));if(!value)return;
         const rows=reviews(),request=rows.find(item=>item.id===id);if(!request||request.status!=='pending'||!canApprovePlatformReview(request))return;
         request.reviewVisibility=value;
         if(!store(rows)){$('#platformDialogBody [data-visibility-error]').textContent='保存失败，请重试';return;}
         openAssetReview(id,onChange);
       },'保存');
+      bindVisibilityField($('#platformDialogBody'));
     });
     const button=document.createElement('button');button.type='button';button.className='platform-btn';button.id='assetRejectButton';button.textContent='驳回';
     $('#platformDialogConfirm').before(button);

@@ -3,6 +3,8 @@ import { $ } from '../../core/dom.js';
 import { initWorkspaceAdmin } from '../manager/workspace-admin.js';
 import { getSettingsScope } from './space-switch.js';
 import { settingsRepoPending } from './basic-settings.js';
+import { capabilityContext } from './capability-settings.js';
+import { pendingJoinReviewCount } from './recruitment-settings.js';
 import { ldMine } from './local-dev/core.js';
 import { ldGitInstallHtml } from './local-dev/git-install.js';
 /* 协作开发 · 设置：通用、仓库、成员、我的空间及 Git 账号。
@@ -40,6 +42,12 @@ function renderRepoDot() {
   document.querySelectorAll('[data-cv-repo-dot]').forEach(function (dot) { dot.hidden = !pending; });
   $('#cvSpaceSwitch')?.classList.toggle('is-repo-pending', pending);
 }
+/* 当前空间有待审核的智能体/团队加入申请：智能体分类显示红点 */
+function renderAgentsDot() {
+  var ctx = capabilityContext();
+  var pending = !!ctx.editable && pendingJoinReviewCount(ctx.p, ctx.ws) > 0;
+  document.querySelectorAll('[data-cv-agents-dot]').forEach(function (dot) { dot.hidden = !pending; });
+}
 function mount() {
   var basic = $('#cvBasicSettingsHost');
   if (!basic) return;
@@ -63,7 +71,7 @@ function mount() {
   mountedManagement = management;
   document.dispatchEvent(new CustomEvent('lingee:settings-category', { detail: { tab: currentTab } }));
   if (!personal) renderBasicSettings(basic, currentTab);
-  renderGitBanner(); renderRepoDot();
+  renderGitBanner(); renderRepoDot(); renderAgentsDot();
 }
 
 export function initCollabWorkspaceSettings() {
@@ -81,6 +89,9 @@ export function initCollabWorkspaceSettings() {
   document.addEventListener('lingee:open-space-settings', function (e) { currentTab = (e.detail && e.detail.tab) || 'general'; mount(); });
   syncAdminTab();
   document.addEventListener('lingee:local-dev-changed', function () { if (visible()) { renderGitBanner(); renderRepoDot(); } });
+  document.addEventListener('lingee:space-join-reviews-changed', function () { if (visible()) renderAgentsDot(); });
+  document.addEventListener('lingee:capabilities-changed', function () { if (visible()) renderAgentsDot(); });
+  document.addEventListener('lingee:cloud-assets-changed', function () { if (visible()) renderAgentsDot(); });
   document.addEventListener('lingee:mgr-projects-changed', function () {
     if (visible() && mountedManagement !== canViewWorkspaceSettings()) mount();
   });

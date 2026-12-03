@@ -4,6 +4,9 @@ import '../../../styles/parts/collab/capability-settings.css';
 import { getSettingsScope, visibleSpaceItems } from './space-switch.js';
 import { tkScopeProjects, tkGetTasks, tkCurrentStageHandlerId, tkCurrentUserId, tkCanViewTask, tkProjectById } from '../tasks-v2/data.js';
 import { wsById } from '../../core/workspace-tree.js';
+import { wsHost } from './data.js';
+import { ldIsDevProject } from './local-dev.js';
+import { setVisibilitySpaceProvider, spaceKeyOf } from '../expert/visibility.js';
 import { basicEditable } from './basic-settings-data.js';
 import { capabilityList, capabilityMigrate, capabilityOptions, capabilityTaskEntry } from './capability-config.js';
 import { assetSourceBadge, layerOf, layerVisible } from '../expert/layers.js';
@@ -104,6 +107,25 @@ export function initCapabilitySettings() {
     const row=capabilityList(p,wsId).entries.find(row=>row.key===button.dataset.workspaceInstall);
     if(row)document.dispatchEvent(new CustomEvent('lingee:install-workspace-asset',{detail:{entry:row}}));
   },true);
+  setVisibilitySpaceProvider(({ all = false } = {}) => {
+    if (!all) {
+      return visibleSpaceItems().map(([p, wsId, name]) => ({ id: spaceKeyOf(p, wsId), name, projectId: p.id, wsId }));
+    }
+    const items = [], seen = new Set();
+    const push = (p, wsId, name) => {
+      const id = spaceKeyOf(p, wsId);
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      items.push({ id, name, projectId: p.id, wsId });
+    };
+    tkScopeProjects().filter(ldIsDevProject).forEach(p => {
+      push(p, '', p.name);
+      (p.workspaces || []).filter(w => w.status !== 'archived').forEach(w => push(p, w.id, w.name));
+    });
+    const host = wsHost();
+    (host?.workspaces || []).filter(w => w.status !== 'archived').forEach(w => push(host, w.id, w.name));
+    return items;
+  });
   setWorkspaceCapabilityRenderer(renderWorkspaceCapabilities);
   setWorkspaceAssetControls(workspaceCapabilityControls,workspaceCapabilityExtras,workspaceCatalogRows);
   setWorkspaceAssetVisibility(workspaceCapabilityVisible);
