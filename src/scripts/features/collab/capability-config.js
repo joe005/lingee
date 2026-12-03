@@ -1,8 +1,20 @@
+import { visibilityVisibleInSpace, spaceKeyOf } from '../expert/visibility-scope.js';
 import { wsPath } from '../../core/workspace-tree.js';
 /* 工作区安装清单独立于个人安装；只接收上架目录，保存版本与成员快照。 */
 export const CAPABILITY_KEY = 'lingee-workspace-capabilities-v1';
 let catalogProvider = () => [];
-export function setCapabilityCatalog(provider) { catalogProvider = provider; }
+let readSnapshot = null;
+/* 只在一次同步渲染内复用读取结果；退出即丢弃，下一次操作重新读取权限和版本。 */
+export function withCapabilityReadSnapshot(callback) {
+  if (readSnapshot) return callback();
+  readSnapshot = {storage:null,catalogs:new Map(),lists:new Map()};
+  try { return callback(); } finally { readSnapshot = null; }
+}
+function invalidateReadSnapshot() {
+  if (!readSnapshot) return;
+  readSnapshot.storage = null; readSnapshot.catalogs.clear(); readSnapshot.lists.clear();
+}
+export function setCapabilityCatalog(provider) { catalogProvider = provider; invalidateReadSnapshot(); }
 /* 个人自建资产由 expert 区域注册：避免本模块顶层依赖头像等静态资源，Node 直跑的命令行测试才可加载 */
 let personalProvider = () => ({experts: [], teams: [], lookup: () => null});
 export function setPersonalAssets(provider) { personalProvider = provider; }
@@ -11,8 +23,19 @@ export function setCapabilityLocalChecker(checker) { localInstallChecker = check
 export function capabilityLocalInstallError(entry,userId) { return localInstallChecker(entry,userId); }
 const clone = value => structuredClone(value);
 const keyOf = (p, ws) => JSON.stringify([p.id, ws || '']);
-function read() { try { const value = JSON.parse(localStorage.getItem(CAPABILITY_KEY) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch (_) { return {}; } }
-export function capabilityCatalog(p) { if (!p) return []; return catalogProvider(p).filter(row => ['expert','team'].includes(row.kind)); }
+function readStoredCapabilities() { try { const value = JSON.parse(localStorage.getItem(CAPABILITY_KEY) || '{}'); return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch (_) { return {}; } }
+function read() {
+  if (!readSnapshot) return readStoredCapabilities();
+  return readSnapshot.storage ||= readStoredCapabilities();
+}
+export function capabilityCatalog(p) {
+  if (!p) return [];
+  const scope = JSON.stringify([p.id,p.tenantId || p.workspace || '']);
+  if (readSnapshot?.catalogs.has(scope)) return readSnapshot.catalogs.get(scope);
+  const rows = catalogProvider(p).filter(row => ['expert','team'].includes(row.kind));
+  readSnapshot?.catalogs.set(scope,rows);
+  return rows;
+}
 /* 兼容旧版显式继承记录：按原有效清单固化一次；新工作区始终独立、初始为空。 */
 function materializeLegacy(p, all) {
   let changed = false;
@@ -50,6 +73,12 @@ function officialEntries(catalog) {
   }).filter(Boolean);
 }
 export function capabilityList(p, ws = '') {
+  if (!readSnapshot || !p) return readCapabilityList(p,ws);
+  const scope = JSON.stringify([p.id,p.tenantId || p.workspace || '',ws]);
+  if (!readSnapshot.lists.has(scope)) readSnapshot.lists.set(scope,readCapabilityList(p,ws));
+  return readSnapshot.lists.get(scope);
+}
+function readCapabilityList(p, ws = '') {
   if (!p || ws && !(p.workspaces || []).some(w => w.id === ws)) return {entries:[],defaultKey:'',source:null};
   const own = clone(capabilityOwn(p,ws));
   const official = officialEntries(capabilityCatalog(p));
@@ -75,17 +104,47 @@ export function capabilitySave(p, ws, config) {
       const pinned = !upgradeSet.has(key) && existing.find(r => r.key === key);
       if (pinned) { entries.push(clone(pinned)); continue; }
       const row = catalog.find(r => r.key === key);
-      if (!row) return '资产已下架或无权使用，请刷新后重新配置';
+      if (!row||!visibilityVisibleInSpace(row,spaceKeyOf(p,ws))) return '资产已下架或无权使用，请刷新后重新配置';
       const experts = row.kind === 'team' ? (row.data.members || []).map(id => catalog.find(r => r.kind === 'expert' && r.data.id === id)) : [row];
-      if (experts.some(r => !r)) return '团队存在未上架或无权使用的成员，不能安装';
+      if (experts.some(r => !r||!visibilityVisibleInSpace(r,spaceKeyOf(p,ws)))) return '团队存在未上架或无权使用的成员，不能安装';
       entries.push({...clone(row), experts:experts.map(r => ({id:r.data.id,version:r.version,data:clone(r.data)}))});
     }
     if (entries.length && config.defaultKey && !entries.some(r => r.key === config.defaultKey) && !sharedKeys.has(config.defaultKey)) return '请从已安装的智能体或团队中指定默认执行方';
     all[keyOf(p,ws)] = {mode:'independent',entries,defaultKey:entries.length ? config.defaultKey : ''};
   }
   try { localStorage.setItem(CAPABILITY_KEY, JSON.stringify(all)); } catch (_) { return '保存失败，原配置已保留，请重试'; }
+  invalidateReadSnapshot();
   document.dispatchEvent(new Event('lingee:capabilities-changed'));
   return '';
+}
+/* 企业管理员调整范围：先生成空间清单变更，由调用方与范围一起保存；不写本机安装。 */
+export function capabilityScopePlan(all, assetKey, previous, next, catalog) {
+  const capabilities = clone(all), addedSpaces = [], removedSpaces = [];
+  if (next.scope !== 'workspace') return {capabilities, addedSpaces, removedSpaces};
+  const allowed = new Set(next.spaces);
+  for (const [storageKey, record] of Object.entries(capabilities)) {
+    const [projectId, wsId] = JSON.parse(storageKey);
+    const space = wsId ? projectId + ':' + wsId : projectId;
+    if (allowed.has(space) || !record.entries?.some(row => row.key === assetKey)) continue;
+    record.entries = record.entries.filter(row => row.key !== assetKey);
+    if (record.defaultKey === assetKey) record.defaultKey = '';
+    removedSpaces.push(space);
+  }
+  const newSpaces = next.spaces.filter(space => previous.scope !== 'workspace' || !previous.spaces.includes(space));
+  for (const space of newSpaces) {
+    const split = space.indexOf(':');
+    const storageKey = JSON.stringify([split < 0 ? space : space.slice(0,split), split < 0 ? '' : space.slice(split+1)]);
+    const record = capabilities[storageKey] || {mode:'independent',entries:[],defaultKey:''};
+    if (record.entries?.some(row => row.key === assetKey)) continue;
+    const row = catalog.find(item => item.key === assetKey);
+    if (!row || !visibilityVisibleInSpace(row,space)) throw new Error('资产已下架或当前范围不可用');
+    const experts = row.kind === 'team' ? (row.data.members || []).map(id => catalog.find(item => item.kind === 'expert' && item.data.id === id)) : [row];
+    if (experts.some(item => !item || !visibilityVisibleInSpace(item,space))) throw new Error('团队存在未上架或范围不足的成员');
+    const entry = {...clone(row),experts:experts.map(item => ({id:item.data.id,version:item.version,data:clone(item.data)}))};
+    capabilities[storageKey] = {...record,mode:'independent',entries:[...(record.entries || []),entry]};
+    addedSpaces.push(space);
+  }
+  return {capabilities, addedSpaces, removedSpaces};
 }
 export function capabilityDefault(p, ws = '') {
   const list = capabilityList(p,ws);
@@ -122,6 +181,11 @@ export function capabilityOptions(p, ws = '') {
     options.push({kind: 'team', key, version: '个人', data: clone(team), experts: members.map(id => ({id, version: '个人', data: clone(personal.lookup(id))})), personal: true});
   }
   return options;
+}
+/* 可见范围限制新的分发，不远程禁用本机已安装的空间快照。 */
+export function capabilityCanInstall(entry, p, ws = '') {
+  const catalog = capabilityCatalog(p).filter(row=>visibilityVisibleInSpace(row,spaceKeyOf(p,ws)));
+  return catalog.some(r => r.key === entry.key) && (entry.experts || []).every(e => catalog.some(r => r.kind === 'expert' && r.data.id === e.id));
 }
 function capabilityAvailable(entry, p) {
   const catalog = capabilityCatalog(p);

@@ -12,6 +12,7 @@ import { applyListFieldSettings, latestListFieldVisibility, renderBoard, renderF
 import { LIST_FIELDS, drawerCanView, els, persistViewState, state } from './state.js';
 import { closeDrawer, openDrawer } from './subtasks.js';
 import { canCreateSpaceHere } from './space-filter.js';
+import { withCapabilityReadSnapshot } from '../../collab/capability-config.js';
 /* 任务页 · 空状态、布局切换、批量栏、全选、项目内列表模式、显示设置选项（拆分自 tasks-v2/index.js，逻辑未改） */
 /* ---------- 渲染：空状态 / 布局切换 / 批量栏 / 全选 ---------- */
 export function showEmpty() {
@@ -32,6 +33,9 @@ function updateBulkBar() {
   els.tkBulkBar.classList.remove('hidden'); els.tkBulkCount.textContent = count;
 }
 export function render() {
+  return withCapabilityReadSnapshot(renderPage);
+}
+function renderPage() {
   tkSyncPeople();
   state.selectedIds.forEach(function (id) {
     var task = tkGetTasks().find(function (item) { return item.id === id; });

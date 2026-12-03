@@ -32,7 +32,7 @@ export function detailIdentityHtml(kind,item,face){
 }
 /* 个人开发资产的详情底栏：右侧「取消 / 提交审核」，不再展示提交状态说明卡；
    待审核时按钮显示「已提交审核」并禁用，已驳回可重新提交；
-   审核通过后若有本地更新、已下架或当前仅指定空间可见（可追加其他空间/升级全员可见）仍保留「提交审核」，仅已上架且全员可见且无更新时只留「取消」 */
+   审核通过后仅有本地更新或已下架时保留「提交审核」，已上架且无更新时只留「取消」 */
 export function detailReviewHtml(kind,item){
   if(layerOf(kind,item)!=='personal')return '';
   const review=latestPersonalReview(kind,item);
@@ -40,8 +40,7 @@ export function detailReviewHtml(kind,item){
   const changed=!!review&&hasPersonalReviewChanges(kind,item,review);
   const asset=approved&&review?reviewedAsset(review):null;
   const pubStatus=asset?assetPublicationStatus(kind,asset.id,review.version):'';
-  const scope=(review?.approvedVisibility||review?.visibility)?.scope||review?.scope||'tenant';
-  const hideSubmit=approved&&!changed&&pubStatus!=='offline'&&scope==='tenant';
+  const hideSubmit=approved&&!changed&&pubStatus!=='offline';
   const close=kind==='expert'?'data-x-close':'data-team-detail-close';
   const submit=hideSubmit?'':'<button type="button" class="asset-detail-foot-btn primary" '+(kind==='expert'?'data-x-submit':'data-team-detail-submit')+'="'+xesc(item.id)+'"'+(pending?' disabled':'')+'>'+(pending?'已提交审核':status==='rejected'?'重新提交审核':'提交审核')+'</button>';
   return '<div class="asset-detail-foot"><button type="button" class="asset-detail-foot-btn" '+close+'>取消</button>'+submit+'</div>';

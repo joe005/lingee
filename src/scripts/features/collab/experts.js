@@ -6,6 +6,7 @@ import { EXPERTS, skillInfo, xav, xesc } from '../expert/data.js';
 import { assetCardActionsHtml } from '../expert/card-actions.js';
 import { routeOf, routeTagHtml } from '../expert/asset-routes.js';
 import { personalReviewBadge } from '../expert/detail-presentation.js';
+import { withCapabilityReadSnapshot } from './capability-config.js';
 /* 协作开发：专家管理分组卡片
    拆分自 src/scripts/main.js，逻辑逐行保留；副作用集中在下方 init* 函数里，
    由 main.js 按拆分前的原始顺序调用。 */
@@ -40,6 +41,9 @@ function cvBuildExpertCard(e){
     +layerActions('expert',e)+'</div>';
 }
 function cvRenderExperts(){
+  return withCapabilityReadSnapshot(renderExpertCards);
+}
+function renderExpertCards(){
   if ($('#cvExpertSections') && renderWorkspaceCapabilities($('#cvExpertSections'))) return;
   var box=$('#cvExpertSections'); if(!box) return;
   /* 浏览器自动填充会往搜索框里塞账号，渲染时以 JS 里的关键词为准回写，别让框里显示的和实际筛选的不一致 */

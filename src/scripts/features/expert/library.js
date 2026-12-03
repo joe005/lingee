@@ -12,6 +12,7 @@ import { knSecHtml, resetKnDetail, saveKnDetail } from './knowledge.js';
 import { TEAMS, teamDomains } from './store.js';
 import { openTeamModal } from './team-modal.js';
 import { assetCardActionsHtml } from './card-actions.js';
+import { withCapabilityReadSnapshot } from '../collab/capability-config.js';
 /* 专家库视图与专家详情弹窗
    拆分自 src/scripts/main.js，逻辑逐行保留；副作用集中在下方 init* 函数里，
    由 main.js 按拆分前的原始顺序调用。 */
@@ -33,6 +34,9 @@ function tierHtml(e){
   return '<section class="x-sec"><div class="x-sec-t">模型级别</div><div class="x-chips"><span class="ptag ptag-tier">'+xesc(t.label)+'</span></div></section>';
 }
 function renderExpertGrid(){
+  return withCapabilityReadSnapshot(renderExpertGridCards);
+}
+function renderExpertGridCards(){
   if (expertGrid && renderWorkspaceCapabilities(expertGrid)) return;
   if(!expertGrid) return;
   var si=$('#expertSearchInput');

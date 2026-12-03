@@ -1,5 +1,5 @@
 import { isLocalAssetInstalled } from '../expert/local-install-state.js';
-import { setWorkspaceCapabilityRenderer, setWorkspaceAssetControls, setWorkspaceMoreInstall, setWorkspaceAssetVisibility, assetTagsHtml } from './expert-market.js';
+import { setWorkspaceCapabilityRenderer, setWorkspaceAssetControls, setWorkspaceMoreInstall, setWorkspaceAssetVisibility, assetTagsHtml, assetPublishedVisibility } from './expert-market.js';
 import '../../../styles/parts/collab/capability-settings.css';
 import { getSettingsScope, visibleSpaceItems, spaceRelationLabel } from './space-switch.js';
 import { tkScopeProjects, tkGetTasks, tkCurrentStageHandlerId, tkCurrentUserId, tkCanViewTask, tkProjectById } from '../tasks-v2/data.js';
@@ -8,7 +8,7 @@ import { wsHost } from './data.js';
 import { ldIsDevProject } from './local-dev.js';
 import { setVisibilitySpaceProvider, spaceKeyOf } from '../expert/visibility.js';
 import { basicEditable } from './basic-settings-data.js';
-import { capabilityList, capabilityMigrate, capabilityOptions, capabilityTaskEntry } from './capability-config.js';
+import { capabilityList, capabilityMigrate, capabilityOptions, capabilityTaskEntry, capabilityCanInstall } from './capability-config.js';
 import { assetSourceBadge, layerOf, layerVisible } from '../expert/layers.js';
 import { xav, xesc } from '../expert/data.js';
 
@@ -22,7 +22,7 @@ export function capabilityContext(scope = getSettingsScope()) {
 /* 来源只标「空间」，不重复空间名称。 */
 function originHtml() { return '<span class="cv-workspace-origin">空间</span>'; }
 /* 金蝶官方预置出厂的资产随产品自带，不属于工作区分配，不显示「工作区」标记 */
-function originFor(kind,data) { return layerOf(kind,data || {}) === 'builtin' ? '' : originHtml(); }
+function originFor(kind,data) { return layerOf(kind,data || {}) === 'builtin' || assetPublishedVisibility(kind,data?.id)?.scope === 'tenant' ? '' : originHtml(); }
 /* 与「更多」里其他未安装卡片统一为右上角「+」图标按钮，按空间固定版本安装到当前用户本机 */
 function installButton(row,p,wsId) {
   const name = xesc(row.data?.name || '');
@@ -34,7 +34,7 @@ const TASK_NEED = '<span class="asset-task-need" title="你负责的待开始任
 function spaceRows(kind) {
   const rows = [];
   visibleSpaceItems().forEach(([p,wsId]) => capabilityOptions(p,wsId || '').forEach(row => {
-    if (!row.personal && (!kind || row.kind === kind)) rows.push({row,p,wsId:wsId || ''});
+    if (!row.personal && capabilityCanInstall(row,p,wsId||'') && (!kind || row.kind === kind)) rows.push({row,p,wsId:wsId || ''});
   }));
   return rows;
 }
@@ -46,7 +46,7 @@ export function taskNeededAssets() {
     if (!['planned','backlog'].includes(task.status) || tkCurrentStageHandlerId(task) !== me || !tkCanViewTask(task)) return;
     if (!task.teamId && !task.expertId) return;
     const p = tkProjectById(task.project), row = p && capabilityTaskEntry(task,p);
-    if (!row || row.personal || isLocalAssetInstalled(row) || need.has(row.key)) return;
+    if (!row || row.personal || !capabilityCanInstall(row,p,task.workspaceId||'') || isLocalAssetInstalled(row) || need.has(row.key)) return;
     need.set(row.key,{row,p,wsId:task.workspaceId || ''});
   });
   return need;

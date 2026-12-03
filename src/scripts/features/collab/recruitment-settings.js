@@ -40,16 +40,30 @@ export function recruitAssets(expected, keys) {
   const context = sameScope(expected);
   if (!context?.editable) return '当前空间或权限已变化，请重新操作';
   const list = capabilityList(context.p,context.ws?.id);
-  const all = [...new Set(list.entries.map(row => row.key).concat(keys))];
-  if (!keys.length) return '请先选择要添加的开发智能体或团队';
+  const catalog = capabilityCatalog(context.p);
   const spaceKey = spaceKeyOf(context.p, context.ws);
-  const allowed = new Set(capabilityCatalog(context.p).filter(row => recruitable(row) && visibleToSpace(row, spaceKey)).map(row => row.key));
+  const allowed = new Set(catalog.filter(row => recruitable(row) && visibleToSpace(row, spaceKey)).map(row => row.key));
+  /* 添加团队时先加入成员智能体，再添加团队（空间管理员添加团队也走此逻辑） */
+  const memberKeys = [];
+  for (const key of keys) {
+    const row = catalog.find(r => r.key === key && r.kind === 'team');
+    if (!row?.data?.members) continue;
+    for (const memberId of row.data.members) {
+      const memberKey = 'expert:' + memberId;
+      if (!list.entries.some(r => r.key === memberKey) && !memberKeys.includes(memberKey) && allowed.has(memberKey))
+        memberKeys.push(memberKey);
+    }
+  }
+  const allKeys = [...memberKeys, ...keys];
+  if (!keys.length) return '请先选择要添加的开发智能体或团队';
   if (keys.some(key => !allowed.has(key) && !list.entries.some(row => row.key === key))) return '所选资产不属于空间可添加的范围，请刷新后重新选择';
+  const all = [...new Set(list.entries.map(row => row.key).concat(allKeys))];
   const error = capabilitySave(context.p,context.ws?.id || '',{keys:all,defaultKey:list.defaultKey || all[0],preserveVersions:true});
-  if (!error) autoResolvePendingJoinForSpace(spaceKey, keys, cvCurrentUserName());
+  if (!error) autoResolvePendingJoinForSpace(spaceKey, allKeys, cvCurrentUserName());
   return error;
 }
-/* 当前空间下有效的待审核申请（新加入：尚未添加；版本更新：已添加且空间版本低于当前上架版本） */
+/* 当前空间下有效的待审核申请：只有「新加入」一种（新版本发布不生成待审项，已添加空间由发布自动覆盖更新；
+   存量旧「版本更新」申请升级后不再显示） */
 export function validPendingJoinReviews(p, ws) {
   if (!p) return [];
   const spaceKey = spaceKeyOf(p, ws);
@@ -58,32 +72,13 @@ export function validPendingJoinReviews(p, ws) {
   return pendingSpaceJoinReviews(spaceKey)
     .filter(req => {
       const cat = catalog.get(req.assetKey);
-      if (!cat) return false;
-      const cur = installedMap.get(req.assetKey);
-      if (req.action === 'update') return !!cur && cur.version !== cat.version;
-      return !cur;
+      if (!cat || req.action === 'update') return false;
+      return !installedMap.get(req.assetKey);
     })
     .map(req => ({ req, catalogRow: catalog.get(req.assetKey), currentRow: installedMap.get(req.assetKey) || null }));
 }
 export function pendingJoinReviewCount(p, ws) {
   return validPendingJoinReviews(p, ws).length;
-}
-/* 覆盖更新当前空间中已添加的某个资产版本（不改变同空间其他资产的固定版本） */
-export function upgradeRecruitedAsset(expected, key) {
-  const context = sameScope(expected);
-  if (!context?.editable) return '当前空间或权限已变化，请重新操作';
-  const list = capabilityList(context.p, context.ws?.id);
-  const keys = list.entries.map(row => row.key);
-  if (!keys.includes(key)) keys.push(key);
-  const spaceKey = spaceKeyOf(context.p, context.ws);
-  const allowed = new Set(capabilityCatalog(context.p).filter(row => recruitable(row) && visibleToSpace(row, spaceKey)).map(row => row.key));
-  if (!allowed.has(key)) return '所选资产不属于空间可用范围，请刷新后重试';
-  return capabilitySave(context.p, context.ws?.id || '', {
-    keys,
-    defaultKey: list.defaultKey || keys[0],
-    preserveVersions: true,
-    upgradeKeys: [key],
-  });
 }
 /* 头像：智能体用自己的头像；团队叠放前三位成员，超过时显示「+N」 */
 function memberNames(row) { return (row.data.members || []).map(id => EX[id]?.name).filter(Boolean); }
@@ -102,20 +97,17 @@ function recruitRow(row,editable,scope) {
   return '<li class="cv-recruit-row" data-workspace-asset="'+xesc(row.key)+'"><button type="button" class="cv-recruit-open" data-recruit-detail="'+xesc(row.data.id || '')+'" data-recruit-kind="'+row.kind+'">'+faceHtml(row)
     +'<span class="cv-recruit-copy"><span class="cv-recruit-name"><strong title="'+xesc(name)+'">'+xesc(name)+'</strong>'+builtin+'</span><span class="cv-recruit-desc" title="'+xesc(desc)+'">'+xesc(desc)+'</span>'+tagsHtml(row)+'</span></button>'+remove+'</li>';
 }
-function pendingJoinRow({ req, catalogRow, currentRow }, editable, scope) {
+function pendingJoinRow({ req, catalogRow }, editable, scope) {
   const name = catalogRow.data.name || req.assetName || '';
   const kindText = req.kind === 'team' ? '智能体团队' : '智能体';
-  const isUpdate = req.action === 'update' && !!currentRow;
   const targetVer = catalogRow.version || req.version || '1.0.0';
-  const verBadge = isUpdate
-    ? '<span class="cv-recruit-badge cv-recruit-badge--update">更新 V'+xesc(currentRow.version || req.fromVersion || '1.0.0')+' → V'+xesc(targetVer)+'</span>'
-    : '<span class="cv-recruit-badge">V'+xesc(targetVer)+'</span>';
+  const verBadge = '<span class="cv-recruit-badge">V'+xesc(targetVer)+'</span>';
   const metaParts = [req.submitter ? '提交人：' + req.submitter : '', req.at || '', req.note || ''].filter(Boolean);
-  const metaLine = metaParts.join(' · ') || (isUpdate ? '申请更新版本' : '申请加入当前空间');
+  const metaLine = metaParts.join(' · ') || '申请加入当前空间';
   const actions = editable
     ? '<div class="cv-recruit-review-actions"><button type="button" class="ld-set-btn" data-join-reject="'+xesc(req.id)+'" data-recruit-scope="'+xesc(scope)+'">拒绝</button><button type="button" class="ld-set-btn ld-set-btn--primary" data-join-approve="'+xesc(req.id)+'" data-recruit-scope="'+xesc(scope)+'">通过</button></div>'
     : '';
-  return '<li class="cv-recruit-row cv-recruit-row--pending" data-join-review="'+xesc(req.id)+'"><button type="button" class="cv-recruit-open" data-recruit-detail="'+xesc(catalogRow.data.id || '')+'" data-recruit-kind="'+req.kind+'">'+faceHtml(catalogRow)
+  return '<li class="cv-recruit-row cv-recruit-row--pending" data-join-review="'+xesc(req.id)+'"><button type="button" class="cv-recruit-open" data-join-detail="'+xesc(req.id)+'" data-recruit-scope="'+xesc(scope)+'">'+faceHtml(catalogRow)
     +'<span class="cv-recruit-copy"><span class="cv-recruit-name"><strong title="'+xesc(name)+'">'+xesc(name)+'</strong><span class="cv-recruit-badge">'+kindText+'</span>'+verBadge+'</span><span class="cv-recruit-desc" title="'+xesc(metaLine)+'">'+xesc(metaLine)+'</span>'+tagsHtml(catalogRow)+'</span></button>'+actions+'</li>';
 }
 const KIND_LABEL = { expert: '智能体', team: '智能体团队', pending: '待审核' };
@@ -178,8 +170,14 @@ export function initRecruitmentSettings() {
     image.src = xav();
   }, true);
   document.addEventListener('click',async event=>{
-    const button=event.target.closest('[data-recruit-tab],[data-recruit-open],[data-recruit-remove],[data-recruit-close],[data-recruit-detail],[data-join-approve],[data-join-reject]');
+    const button=event.target.closest('[data-recruit-tab],[data-recruit-open],[data-recruit-remove],[data-recruit-close],[data-recruit-detail],[data-join-detail],[data-join-approve],[data-join-reject]');
     if (!button) return;
+    if (button.hasAttribute('data-join-detail')) {
+      const current=sameScope(button.dataset.recruitScope);
+      const item=current?.editable&&validPendingJoinReviews(current.p,current.ws).find(entry=>entry.req.id===button.dataset.joinDetail);
+      if(!item){toast('该申请已失效或已被处理','warning');renderRecruitmentSettings(host);return;}
+      document.dispatchEvent(new CustomEvent('lingee:open-cloud-asset-detail',{detail:{kind:item.catalogRow.kind,id:item.catalogRow.data.id}}));return;
+    }
     if (button.hasAttribute('data-recruit-detail')) { document.dispatchEvent(new CustomEvent('lingee:open-asset-detail',{detail:{kind:button.dataset.recruitKind,id:button.dataset.recruitDetail}})); return; }
     if (button.hasAttribute('data-recruit-close')) { closeDialog(); return; }
     if (button.hasAttribute('data-recruit-tab')) { kind=button.dataset.recruitTab; renderRecruitmentSettings(host); return; }
@@ -197,13 +195,10 @@ export function initRecruitmentSettings() {
       if (!latest?.editable) { toast('当前空间或权限已变化，请重新操作', 'warning'); return; }
       const item = validPendingJoinReviews(latest.p, latest.ws).find(entry => entry.req.id === reviewId);
       if (!item) { toast('该申请已失效或已被处理', 'warning'); renderRecruitmentSettings(host); return; }
-      const isUpdate = item.req.action === 'update' && !!item.currentRow;
-      const error = isUpdate
-        ? upgradeRecruitedAsset(expected, item.req.assetKey)
-        : recruitAssets(expected, [item.req.assetKey]);
+      const error = recruitAssets(expected, [item.req.assetKey]);
       if (error) { toast(error, 'warning'); return; }
       resolveSpaceJoinReview(reviewId, 'approved', cvCurrentUserName());
-      toast(isUpdate ? '已通过并更新到 V' + (item.catalogRow.version || item.req.version || '') : '已通过并添加到当前空间', 'success');
+      toast('已通过并添加到当前空间', 'success');
       return;
     }
     if (button.hasAttribute('data-join-reject')) {
@@ -213,14 +208,13 @@ export function initRecruitmentSettings() {
       const item = validPendingJoinReviews(latest.p, latest.ws).find(entry => entry.req.id === reviewId);
       if (!item) { toast('该申请已失效或已被处理', 'warning'); renderRecruitmentSettings(host); return; }
       const name = item.catalogRow.data.name || item.req.assetName || '';
-      const isUpdate = item.req.action === 'update' && !!item.currentRow;
-      const message = isUpdate
-        ? '确定拒绝将「'+name+'」更新到 V'+(item.catalogRow.version || item.req.version || '')+' 吗？拒绝后当前空间将继续保留 V'+(item.currentRow.version || item.req.fromVersion || '')+'，不会覆盖更新。'
-        : '确定拒绝「'+name+'」加入「'+(latest.ws?.name || latest.p.name)+'」吗？拒绝后不会添加到本空间，后续仍可在「添加」中手动选择。';
-      if (!await requestDeleteConfirmation(message,{title:isUpdate?'拒绝更新':'拒绝加入',confirmLabel:'拒绝',tone:'warning'})) return;
-      if (!sameScope(expected)?.editable) { toast('当前空间或权限已变化，请重新操作', 'warning'); return; }
+      const message = '确定拒绝「'+name+'」加入「'+(latest.ws?.name || latest.p.name)+'」吗？拒绝后不会添加到本空间，后续仍可在「添加」中手动选择。';
+      if (!await requestDeleteConfirmation(message,{title:'拒绝加入',confirmLabel:'拒绝',tone:'warning'})) return;
+      const current=sameScope(expected);
+      if (!current?.editable) { toast('当前空间或权限已变化，请重新操作', 'warning'); return; }
+      if(!validPendingJoinReviews(current.p,current.ws).some(entry=>entry.req.id===reviewId)){toast('该申请已失效或已被处理','warning');renderRecruitmentSettings(host);return;}
       resolveSpaceJoinReview(reviewId, 'rejected', cvCurrentUserName());
-      toast(isUpdate ? '已拒绝更新，保留原版本' : '已拒绝加入', 'success');
+      toast('已拒绝加入', 'success');
       return;
     }
     const expected=button.dataset.recruitScope,key=button.dataset.recruitRemove;

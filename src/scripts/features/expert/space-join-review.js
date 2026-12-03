@@ -1,8 +1,7 @@
-/* 协作开发空间「加入/更新审核」记录：
+/* 协作开发空间「加入审核」记录：
    与企业资产的整体数据审核（上架审核）分离。
-   - 新加入（action: 'join'）：资产指定某尚未添加它的空间时生成，空间管理员通过后自动添加到当前空间；
-   - 版本更新（action: 'update'）：作者更新配置重新提交新版本，且该空间已添加旧版本时生成，
-     空间管理员通过后自动用新版本覆盖当前空间固定版本，拒绝则保留原版本不覆盖。 */
+   - 新加入（action: 'join'）：作者提交到尚未添加它的空间时生成，空间管理员通过后加入；企业管理员新增范围直接加入，不生成申请；
+   - 新版本发布不生成待审项：已添加空间由发布流程自动覆盖更新固定版本（见 platform-admin 的 autoUpgradeRecruitedAssets）。 */
 export const SPACE_JOIN_REVIEW_KEY = 'lingee.space-join-reviews.v1';
 
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -30,8 +29,7 @@ function writeSpaceJoinReviews(rows) {
 /* 为指定空间生成待审核申请：
    - spaceVersion(spaceKey, assetKey) 返回当前空间已固定的版本号（未添加时返回 ''）；
    - 未添加：生成/更新 action='join' 申请；
-   - 已添加且版本低于当前新版本：当 allowUpdate=true 时生成/更新 action='update' 申请（记录 fromVersion）；
-   - 已添加且版本一致，或 allowUpdate=false：跳过，不重复生成。 */
+   - 已添加：跳过，不生成申请，由发布流程自动覆盖更新。 */
 export function enqueueSpaceJoinReviews({
   assetKey,
   kind,
@@ -42,7 +40,6 @@ export function enqueueSpaceJoinReviews({
   submitter = '',
   note = '',
   spaceVersion = () => '',
-  allowUpdate = false,
 }) {
   if (!assetKey || !Array.isArray(spaces) || !spaces.length) return true;
   const rows = readSpaceJoinReviews();
@@ -52,12 +49,11 @@ export function enqueueSpaceJoinReviews({
   spaces.forEach((spaceKey, index) => {
     if (!spaceKey) return;
     const currentVer = spaceVersion(spaceKey, assetKey) || '';
-    if (currentVer && (!allowUpdate || (version && currentVer === version))) return;
-    const action = currentVer ? 'update' : 'join';
-    const existing = rows.find(row => row.spaceKey === spaceKey && row.assetKey === assetKey && row.status === 'pending');
+    if (currentVer) return;
+    const existing = rows.findLast(row => row.spaceKey === spaceKey && row.assetKey === assetKey && row.status === 'pending');
     if (existing) {
-      existing.action = action;
-      existing.fromVersion = currentVer;
+      existing.action = 'join';
+      existing.fromVersion = '';
       existing.version = version || existing.version;
       existing.assetName = assetName || existing.assetName;
       existing.submitter = submitter || existing.submitter;
@@ -67,14 +63,14 @@ export function enqueueSpaceJoinReviews({
       return;
     }
     rows.push({
-      id: `sjr-${stamp}-${index}`,
+      id: `sjr-${stamp}-${encodeURIComponent(assetKey)}-${index}`,
       spaceKey,
       assetKey,
       kind,
       assetId,
       assetName: assetName || assetId,
-      action,
-      fromVersion: currentVer,
+      action: 'join',
+      fromVersion: '',
       version,
       submitter,
       note,
@@ -122,10 +118,12 @@ export function autoResolvePendingJoinForSpace(spaceKey, assetKeys = [], reviewe
 
 export function pendingSpaceJoinReviews(spaceKey) {
   if (!spaceKey) return [];
+  const seen = new Set();
   return readSpaceJoinReviews()
     .filter(row => row.spaceKey === spaceKey && row.status === 'pending')
     .map(clone)
-    .reverse();
+    .reverse()
+    .filter(row=>{if(seen.has(row.assetKey))return false;seen.add(row.assetKey);return true;});
 }
 
 export function resolveSpaceJoinReview(reviewId, decision, reviewer = '') {
@@ -133,8 +131,12 @@ export function resolveSpaceJoinReview(reviewId, decision, reviewer = '') {
   const rows = readSpaceJoinReviews();
   const target = rows.find(row => row.id === reviewId && row.status === 'pending');
   if (!target) return false;
-  target.status = decision;
-  target.reviewedAt = nowText();
-  target.reviewer = reviewer;
+  const at = nowText();
+  for (const row of rows) {
+    if (row.spaceKey !== target.spaceKey || row.assetKey !== target.assetKey || row.status !== 'pending') continue;
+    row.status = decision;
+    row.reviewedAt = at;
+    row.reviewer = reviewer;
+  }
   return writeSpaceJoinReviews(rows);
 }

@@ -2,20 +2,16 @@
    全员可见＝提交后由租户管理员审核，通过后企业内全员可在「更多」中安装，各空间也可添加；
    指定空间可见＝提交后自动审核通过并上架，默认不出现在「更多」里；仅对指定的空间可见，
    并向指定空间发送加入/更新审核，空间管理员在「设置 › 智能体/智能体团队 › 待审核」通过后自动加入或覆盖更新到当前空间。
-   兼容旧数据：{scope:'workspace', spaces:[]} 表示历史「空间可见（全部空间）」，仍对所有空间可见且不批量触发加入审核。 */
+   存量旧「空间可见（未指定空间）」资产保持空间可见类型，空间列表为空，由管理员分配空间。 */
 import { xesc } from './data.js';
+import { normalizeVisibility } from './visibility-scope.js';
+export { normalizeVisibility, spaceKeyOf, visibilityVisibleInSpace } from './visibility-scope.js';
 
 export const VISIBILITY_LABELS = { tenant: '全员可见', workspace: '指定空间可见' };
 
 let spaceProvider = () => [];
 export function setVisibilitySpaceProvider(provider) {
   spaceProvider = typeof provider === 'function' ? provider : () => [];
-}
-
-export function spaceKeyOf(p, ws) {
-  if (!p) return '';
-  const wsId = typeof ws === 'string' ? ws : (ws?.id || '');
-  return `${p.id}:${wsId}`;
 }
 
 export function visibilitySpaces(options = {}) {
@@ -29,38 +25,22 @@ export function visibilitySpaceName(id) {
   return hit ? hit.name : id;
 }
 
-export function normalizeVisibility(value) {
-  const scope = value?.scope === 'workspace' ? 'workspace' : 'tenant';
-  if (scope !== 'workspace') return { scope: 'tenant', spaces: [] };
-  const spaces = Array.isArray(value?.spaces)
-    ? [...new Set(value.spaces.filter(item => typeof item === 'string' && item.trim()))]
-    : [];
-  return { scope: 'workspace', spaces };
-}
-
 export function isLegacyAllWorkspaceVisibility(value) {
   const v = normalizeVisibility(value);
   return v.scope === 'workspace' && v.spaces.length === 0;
 }
 
-export function visibilityVisibleInSpace(value, spaceKey) {
-  const v = normalizeVisibility(value);
-  if (v.scope === 'tenant') return true;
-  if (!v.spaces.length) return true; /* 兼容旧数据：未指定具体空间的「空间可见」对全部空间可见 */
-  return !!spaceKey && v.spaces.includes(spaceKey);
-}
-
 export function visibilityLabel(value) {
   const v = normalizeVisibility(value);
   if (v.scope === 'tenant') return VISIBILITY_LABELS.tenant;
-  if (!v.spaces.length) return '空间可见（全部空间）';
+  if (!v.spaces.length) return '空间可见';
   return `指定空间（${v.spaces.length}）`;
 }
 
 export function visibilityDetailLabel(value) {
   const v = normalizeVisibility(value);
   if (v.scope === 'tenant') return VISIBILITY_LABELS.tenant;
-  if (!v.spaces.length) return '空间可见（全部空间）';
+  if (!v.spaces.length) return '空间可见';
   const names = v.spaces.map(visibilitySpaceName).join('、');
   return `指定空间可见（${names}）`;
 }
@@ -81,13 +61,14 @@ export function sameVisibility(a, b) {
 }
 
 /* 全员可见的团队只能引用全员可见的成员；
-   指定空间可见的团队可引用全员可见、旧全空间可见，或指定空间覆盖团队全部指定空间的成员 */
+   指定空间可见的团队可引用全员可见成员，或指定空间覆盖团队全部指定空间的成员。
+   未分配空间的成员不覆盖任何指定空间的团队。 */
 export function visibilityCovers(member, team) {
   const m = normalizeVisibility(member), t = normalizeVisibility(team);
   if (m.scope === 'tenant') return true;
   if (t.scope === 'tenant') return false;
-  if (!m.spaces.length) return true; /* 兼容旧数据：成员对全部空间可见 */
-  if (!t.spaces.length) return false; /* 团队为旧全空间可见，成员仅指定部分空间则无法覆盖 */
+  if (!m.spaces.length) return false; /* 未分配空间的成员不覆盖任何指定空间 */
+  if (!t.spaces.length) return false; /* 团队未分配空间，成员仅指定部分空间则无法覆盖 */
   const memberSet = new Set(m.spaces);
   return t.spaces.every(id => memberSet.has(id));
 }
@@ -119,6 +100,11 @@ function renderSpaceOptions(spaces, selectedSet, lockedSet, query = '', groupByR
 
 export function visibilityFieldHtml(value, legend = '可见范围', options = {}) {
   const v = normalizeVisibility(value);
+  if (options.readOnly) {
+    const radio = scope => `<label class="asset-visibility-radio"><input type="radio" name="assetVisibility" value="${scope}"${v.scope === scope ? ' checked' : ''} disabled><span>${VISIBILITY_LABELS[scope]}</span></label>`;
+    const names = v.scope === 'workspace' ? `<div class="asset-visibility-spaces">${xesc(v.spaces.length ? v.spaces.map(visibilitySpaceName).join('、') : '未分配空间')}</div>` : '';
+    return `<fieldset class="asset-visibility" disabled><legend>${xesc(legend)}</legend><div class="asset-visibility-radios">${radio('tenant')}${radio('workspace')}</div>${names}</fieldset>`;
+  }
   const allSpaces = visibilitySpaces({ all: !!options.allSpaces });
   const knownIds = new Set(allSpaces.map(item => item.id));
   const lockedSet = new Set(Array.isArray(options.lockedSpaces) ? options.lockedSpaces.filter(Boolean) : []);
@@ -134,7 +120,7 @@ export function visibilityFieldHtml(value, legend = '可见范围', options = {}
 
 export function bindVisibilityField(root) {
   const fieldset = root?.querySelector('.asset-visibility');
-  if (!fieldset) return;
+  if (!fieldset || fieldset.disabled) return;
   const all = fieldset.dataset.visibilityAll === '1';
   const grouped = fieldset.dataset.visibilityGrouped === '1';
   const box = fieldset.querySelector('[data-visibility-spaces]');

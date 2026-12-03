@@ -1,7 +1,7 @@
 import { assetReferences, assetDeleteReferences, removeAssetSpaceReferences, nextAssetIdentity } from './asset-deletion.js';
-import { CAPABILITY_KEY } from '../collab/capability-config.js';
+import { CAPABILITY_KEY, capabilityOptions, capabilityCanInstall, capabilityScopePlan, withCapabilityReadSnapshot } from '../collab/capability-config.js';
 import { tkGetTasks } from '../tasks-v2/data.js';
-import { localAssetStorageKey, readLocalAssetInstalls, writeLocalAssetInstalls, requiredLocalPackages, localAssetInstallError } from './local-install-state.js';
+import { localAssetStorageKey, readLocalAssetInstalls, writeLocalAssetInstalls, requiredLocalPackages, localAssetInstallError, isLocalAssetInstalled } from './local-install-state.js';
 import { setCapabilityCatalog, setPersonalAssets, setCapabilityLocalChecker } from '../collab/capability-config.js';
 import { platformExpertSkills } from './platform-skill-details.js';
 import { platformTeamFields, platformTeamMembers } from './platform-team-details.js';
@@ -20,8 +20,9 @@ import { cvRenderExperts } from '../collab/experts.js';
 import { renderExpertGrid } from './library.js';
 import { bumpVersion, compareVersions, normalizeVersion } from './versioning.js';
 import { setCloudAssetProviders } from '../collab/expert-market.js';
-import { normalizeVisibility, visibilityLabel, visibilityDetailLabel, visibilityTooltip, visibilityFieldHtml, bindVisibilityField, validateVisibilityField, visibilityError, visibilityCovers, sameVisibility } from './visibility.js';
-import { enqueueSpaceJoinReviews, syncSpaceJoinReviewsForAsset, clearSpaceJoinReviewsForAsset } from './space-join-review.js';
+import { normalizeVisibility, visibilityLabel, visibilityDetailLabel, visibilityTooltip, visibilityFieldHtml, bindVisibilityField, validateVisibilityField, visibilityError, visibilityCovers, sameVisibility, visibilityVisibleInSpace, visibilitySpaceName, spaceKeyOf } from './visibility.js';
+import { enqueueSpaceJoinReviews, syncSpaceJoinReviewsForAsset, clearSpaceJoinReviewsForAsset, SPACE_JOIN_REVIEW_KEY } from './space-join-review.js';
+import { visibleSpaceItems } from '../collab/space-switch.js';
 
 /* 同一浏览器内模拟平台发布和客户端安装；ZIP 本体不会写入 localStorage。 */
 const META_KEY='lingee.platform.meta.v1';
@@ -60,7 +61,7 @@ function seedDemoData(kind,base,note,extraTag){
   data[field]=[...new Set([...(data[field]||[]),extraTag])];
   return data;
 }
-let meta={},versions={},installed={},tab='expert',statusTab='all',dialogConfirm=null;
+let meta={},versions={},installed={},tab='expert',statusTab='all',dialogConfirm=null,cloudDetailTarget=null;
 function seed(){
   meta=read(META_KEY,{});versions=read(VERSION_KEY,{});installed=read(INSTALL_KEY,{});
   let changed=false;
@@ -174,30 +175,34 @@ function spaceAssetVersion(spaceKey,assetKey){
     return hit?(hit.version||'1.0.0'):'';
   }catch(_){return '';}
 }
-export function publishedAssetVisibility(kind,assetId){
-  const itemKey=liveAssetKey(kind,assetId),item=meta[itemKey];
-  if(!item||item.status!=='online'||!item.activeVersion)return null;
-  return {...visibilityOf(item),key:itemKey,version:item.activeVersion};
+/* 新版本发布后，已添加该资产的空间自动覆盖更新固定版本（含成员快照），不生成待审项；
+   本机已安装内容是否同步由云端「强制更新」开关决定，运行中任务沿用启动快照 */
+function autoUpgradeRecruitedAssets(versionMap){
+  if(!(versionMap instanceof Map)||!versionMap.size)return;
+  try{
+    const caps=JSON.parse(localStorage.getItem(CAPABILITY_KEY)||'{}');
+    let changed=false;
+    for(const record of Object.values(caps)){
+      if(!Array.isArray(record?.entries))continue;
+      for(const entry of record.entries){
+        const next=versionMap.get(entry.key);
+        if(!next||entry.version===next)continue;
+        entry.version=next;
+        if(Array.isArray(entry.experts))for(const expert of entry.experts)expert.version=versionMap.get(key('expert',expert.id))||expert.version;
+        changed=true;
+      }
+    }
+    if(changed){
+      localStorage.setItem(CAPABILITY_KEY,JSON.stringify(caps));
+      document.dispatchEvent(new Event('lingee:capabilities-changed'));
+    }
+  }catch(_){}
 }
-/* 配置无改动、仅追加提交给其他空间：不递增版本号，合并可见空间列表并仅向新空间发送加入审核 */
-export function appendAssetSpaces(kind,assetId,newSpaces,{note='',publisher={}}={}){
-  const itemKey=liveAssetKey(kind,assetId),m=meta[itemKey];
-  if(!m||m.status!=='online'||!m.activeVersion)return '当前资产尚未上架，无法追加空间';
-  const current=visibilityOf(m);
-  if(current.scope!=='workspace')return '当前资产已是全员可见，无需追加空间';
-  const merged=[...new Set([...current.spaces,...(newSpaces||[]).filter(Boolean)])];
-  const added=merged.filter(id=>!current.spaces.includes(id));
-  if(!added.length)return '请选择新的空间或切换为全员可见';
-  const nextVisibility={scope:'workspace',spaces:merged};
-  if(m.kind==='team'){
-    const gaps=teamVisibilityGaps(active(itemKey)?.data?.members,nextVisibility);
-    if(gaps.length)return `以下成员的可见范围未覆盖新选空间，请先调整：${gaps.join('、')}`;
-  }
-  const old=clone(m);m.spaces=merged;m.modified=now();
-  if(!persist()){meta[itemKey]=old;return '保存失败，请重试';}
-  enqueueSpaceJoinReviews({assetKey:itemKey,kind:m.kind,assetId:m.id,assetName:label(itemKey),version:m.activeVersion,spaces:added,submitter:publisher.name||cvCurrentUserName(),note:note||'申请加入当前空间',spaceVersion:spaceAssetVersion,allowUpdate:false});
-  renderCards();document.dispatchEvent(new Event('lingee:capabilities-changed'));
-  return '';
+export function publishedAssetVisibility(kind,assetId){
+  meta=read(META_KEY,meta);versions=read(VERSION_KEY,versions);
+  const itemKey=liveAssetKey(kind,assetId),item=meta[itemKey];
+  if(!item||!['online','offline'].includes(item.status)||!item.activeVersion)return null;
+  return {...visibilityOf(item),key:itemKey,version:item.activeVersion,status:item.status};
 }
 /* 全员可见的团队只能引用全员可见的成员；指定空间团队引用的成员须覆盖团队所选空间 */
 export function teamVisibilityGaps(memberIds,visibility,pendingIds=[]){
@@ -210,29 +215,45 @@ function expertVisibilityGaps(expertId,visibility){
   return Object.entries(meta).filter(([teamId,t])=>!retiredSeed(t)&&t.kind==='team'&&t.status==='online'&&active(teamId)?.data?.members?.includes(memberId)&&!visibilityCovers(visibility,visibilityOf(t))).map(([teamId])=>label(teamId));
 }
 /* 智能体管理中的内容都按企业自建管理可见范围（2026-11-25）：平台初始数据也显示并可修改，默认全员可见；
-   改为指定空间可见后不再默认对所有空间共享，向指定空间发送加入审核，审核通过后自动添加到空间 */
+   企业管理员新增指定空间直接加入，移除范围同时移除空间关系；转全员可见保留已有空间关系 */
 const canEditVisibility=m=>!!m?.activeVersion&&!retiredSeed(m)&&canManage(m);
 function editVisibility(id){
   const m=meta[id];if(!canEditVisibility(m))return;
-  assetReviewDialog(`可见范围设置（${label(id)}）`,visibilityFieldHtml(visibilityOf(m),'可见范围',{allSpaces:true}),()=>{
-    if(!canEditVisibility(m))return;
+  assetReviewDialog(`可见范围设置（${label(id)}）`,visibilityFieldHtml(visibilityOf(m),'可见范围',{allSpaces:true}),async()=>{
     const body=$('#platformDialogBody'),value=validateVisibilityField(body);if(!value)return;
-    const gaps=m.kind==='team'?teamVisibilityGaps(active(id)?.data?.members,value):expertVisibilityGaps(id,value);
-    if(gaps.length)return visibilityError(body,m.kind==='team'?`以下成员的可见范围未覆盖所选范围，请先调整：${gaps.join('、')}`:`以下团队引用了它且范围未被覆盖：${gaps.join('、')}，请先调整团队`);
-    if(sameVisibility(value,visibilityOf(m))){assetReviewClose();return;}
-    const old=clone(m);m.scope=value.scope;m.spaces=value.scope==='workspace'?value.spaces:[];m.modified=now();
-    if(!persist()){meta[id]=old;return visibilityError(body,'保存失败，请重试');}
-    if(value.scope==='workspace'&&value.spaces.length){
-      syncSpaceJoinReviewsForAsset(id,value.spaces);
-      enqueueSpaceJoinReviews({assetKey:id,kind:m.kind,assetId:m.id,assetName:label(id),version:m.activeVersion,spaces:value.spaces,submitter:cvCurrentUserName(),note:active(id)?.note||'可见范围调整指定加入',spaceVersion:spaceAssetVersion,allowUpdate:false});
-    }else{
-      clearSpaceJoinReviewsForAsset(id);
-    }
-    assetReviewClose();renderCards();document.dispatchEvent(new Event('lingee:capabilities-changed'));toast('可见范围已保存','success');
+    try{
+      refreshPlatformAssets();
+      const current=meta[id];if(!canEditVisibility(current))return visibilityError(body,'当前资产状态或权限已变化，请重新打开');
+      if(!sameVisibility(current,m)||current.activeVersion!==m.activeVersion)return visibilityError(body,'云端范围或版本已变化，请重新打开后确认');
+      const gaps=current.kind==='team'?teamVisibilityGaps(active(id)?.data?.members,value):expertVisibilityGaps(id,value);
+      if(gaps.length)return visibilityError(body,current.kind==='team'?`以下成员的可见范围未覆盖所选范围，请先调整：${gaps.join('、')}`:`以下团队引用了它且范围未被覆盖：${gaps.join('、')}，请先调整团队`);
+      if(sameVisibility(value,visibilityOf(current))){assetReviewClose();return;}
+      const beforeCaps=readSpaceCapabilities();
+      const catalog=cloudCatalog(current.tenantId).map(row=>row.key===id?{...row,...value}:row);
+      const plan=capabilityScopePlan(beforeCaps,id,visibilityOf(current),value,catalog);
+      const pending=JSON.parse(localStorage.getItem(SPACE_JOIN_REVIEW_KEY)||'[]');
+      if(!Array.isArray(pending))throw new Error('空间审核记录读取失败');
+      const added=new Set(value.scope==='workspace'?value.spaces.filter(space=>current.scope!=='workspace'||!(current.spaces||[]).includes(space)):[]);
+      const nextPending=pending.filter(row=>!(row.assetKey===id&&row.status==='pending'&&(value.scope!=='workspace'||!value.spaces.includes(row.spaceKey)||added.has(row.spaceKey)&&row.action==='join')));
+      if(plan.removedSpaces.length){
+        const names=plan.removedSpaces.map(visibilitySpaceName).join('、');
+        const confirmed=await requestDeleteConfirmation(`将从以下空间移除「${label(id)}」：${names}。对应添加关系、默认执行方及待审申请将清理；本机已安装内容和运行中任务不受影响。`,{title:'移除空间范围',confirmLabel:'确认移除'});
+        if(!confirmed)return;
+        refreshPlatformAssets();
+        if(!canEditVisibility(meta[id])||JSON.stringify(meta[id])!==JSON.stringify(current)||JSON.stringify(readSpaceCapabilities())!==JSON.stringify(beforeCaps)||JSON.stringify(JSON.parse(localStorage.getItem(SPACE_JOIN_REVIEW_KEY)||'[]'))!==JSON.stringify(pending))return visibilityError(body,'范围、空间配置或待审记录已变化，请重新打开后确认');
+      }
+      const old=clone(meta[id]);meta[id]={...old,scope:value.scope,spaces:value.scope==='workspace'?value.spaces:[],modified:now()};
+      if(!persist([{name:CAPABILITY_KEY,value:plan.capabilities},{name:SPACE_JOIN_REVIEW_KEY,value:nextPending}])){meta[id]=old;return visibilityError(body,'保存失败，范围和空间配置均保持不变，请重试');}
+      assetReviewClose();renderCards();
+      document.dispatchEvent(new Event('lingee:capabilities-changed'));
+      document.dispatchEvent(new Event('lingee:space-join-reviews-changed'));
+      toast('可见范围已保存','success');
+    }catch(error){visibilityError(body,error.message||'读取空间配置失败，请刷新后重试');}
   },'保存');
   bindVisibilityField($('#platformDialogBody'));
 }
 export function assetReviewDialog(title,body,onConfirm,confirmText='确认',options={}){
+  cloudDetailTarget=null;
   $('#assetRejectButton')?.remove();$('#platformDialog .platform-dialog-actions > .platform-dialog-links')?.remove();
   $('#platformDialog').dataset.assetDialog=options.style||'';
   $('#platformDialogTitle').textContent=title;$('#platformDialogBody').innerHTML=body;
@@ -246,8 +267,9 @@ export function assetReviewDialog(title,body,onConfirm,confirmText='确认',opti
   $('#platformDialogBody').scrollTop=0;
   $('#platformDialog .platform-dialog').scrollTop=0;
 }
-export function assetReviewClose(){$('#platformDialog').classList.add('hidden');dialogConfirm=null;}
+export function assetReviewClose(){cloudDetailTarget=null;$('#platformDialog').classList.add('hidden');dialogConfirm=null;}
 function renderCards(){
+  scheduleAutoUpdate();
   decorateClient();
   document.dispatchEvent(new CustomEvent('lingee:cloud-assets-changed'));
   const kw=$('#platformSearch').value.trim().toLowerCase();
@@ -293,6 +315,16 @@ function showCard(id){
   const canSubmit=canManage(m)&&!!m.pendingVersion;
   const manageActions=canManage(m)&&!m.pendingVersion&&m.activeVersion?`<button type="button" class="platform-link" data-platform-toggle="${xesc(id)}">${m.status==='offline'?'重新上架':'下架'}</button>`:'';
   assetReviewDialog(`${team?'智能体团队':platformExpertName()}详情`,`<div class="platform-detail-headline"><strong>${xesc(d.name)}</strong><span>V${row.version}</span></div><dl class="platform-info-list"><dt>状态</dt><dd>${status==='draft'?'草稿':status==='review'?'待审核':status==='offline'?'已下架':'已上架'}</dd><dt>当前上架</dt><dd>${m.activeVersion?'V'+xesc(m.activeVersion):'暂无'}</dd>${m.activeVersion?`<dt>可见范围</dt><dd><span>${xesc(visibilityDetailLabel(visibilityOf(m)))}</span>${canEditVisibility(m)?` <button type="button" class="platform-link" data-platform-visibility="${xesc(id)}">修改</button>`:''}</dd>`:''}<dt>最新版本</dt><dd>V${xesc(row.version)}</dd><dt>编码</dt><dd>${xesc(d.code||d.id)}</dd><dt>简介</dt><dd>${xesc(d.desc||'暂无')}</dd><dt>更新说明</dt><dd>${xesc(row.note)}</dd><dt>更新时间</dt><dd>${xesc(row.at)}</dd>${team?platformTeamFields(d,resolveMember):`<dt>技能数</dt><dd>${(d.skills||[]).length}</dd>`}</dl>${team?platformTeamMembers(d,resolveMember):platformExpertSkills(d)}<div class="platform-dialog-links"><button type="button" class="platform-link" data-platform-history="${xesc(id)}">查看历史版本</button> <button type="button" class="platform-link" data-platform-export="${xesc(id)}" data-platform-version="${row.version}">导出 ZIP</button> ${manageActions}${canDeleteEnterpriseAsset(m)?`<button type="button" class="platform-link platform-delete" data-platform-delete="${xesc(id)}">删除</button>`:''}</div>`,canSubmit?()=>publishPending(id):null,canSubmit?(m.reviewSubmitted?'审核通过':'提交审核'):'关闭');
+}
+/* 空间待审详情读云端当前上架配置，与本机是否安装、是否仍为旧版本无关。 */
+function openCloudAssetDetail(kind,assetId){
+  meta=read(META_KEY,meta);versions=read(VERSION_KEY,versions);
+  const id=liveAssetKey(kind,assetId),m=meta[id],row=active(id);
+  if(!m||m.status!=='online'||!row||!availableToClient(m))return;
+  const d=row.data,team=kind==='team';
+  const resolveMember=memberId=>active(key('expert',memberId));
+  assetReviewDialog(team?'智能体团队详情':'智能体详情',`<div class="platform-detail-headline"><strong>${xesc(d.name)}</strong><span>V${xesc(row.version)}</span></div><dl class="platform-info-list"><dt>编码</dt><dd>${xesc(d.code||d.id)}</dd><dt>简介</dt><dd>${xesc(d.desc||'暂无简介')}</dd><dt>可见范围</dt><dd>${xesc(visibilityDetailLabel(visibilityOf(m)))}</dd><dt>更新说明</dt><dd>${xesc(row.note||'暂无')}</dd>${team?platformTeamFields(d,resolveMember):`<dt>技能数</dt><dd>${(d.skills||[]).length}</dd>`}</dl>${team?platformTeamMembers(d,resolveMember):platformExpertSkills(d)}`,null,'关闭');
+  cloudDetailTarget={kind,id:assetId};
 }
 function chooseDraftAvatar(id){
   const m=meta[id],row=version(id,m?.pendingVersion);
@@ -363,7 +395,8 @@ function publishPending(id){
     if(!persist()){meta[id]=old;return assetReviewDialog('上架失败','<p>浏览器存储不可用，请重试。</p>',null,'关闭');}
     if(visibility.scope==='workspace'&&visibility.spaces.length){
       syncSpaceJoinReviewsForAsset(id,visibility.spaces);
-      enqueueSpaceJoinReviews({assetKey:id,kind:m.kind,assetId:m.id,assetName:row.data.name,version:row.version,spaces:visibility.spaces,submitter:cvCurrentUserName(),note:row.note,spaceVersion:spaceAssetVersion,allowUpdate:true});
+      autoUpgradeRecruitedAssets(new Map([[id,row.version]]));
+      enqueueSpaceJoinReviews({assetKey:id,kind:m.kind,assetId:m.id,assetName:row.data.name,version:row.version,spaces:visibility.spaces,submitter:cvCurrentUserName(),note:row.note,spaceVersion:spaceAssetVersion});
     }else{
       clearSpaceJoinReviewsForAsset(id);
     }
@@ -583,11 +616,12 @@ function applyInstalled(){
   const teams=originals.team.filter(t=>installed[key('team',t.id)]).map(t=>clone(installedSnapshot('team',t.id)||t));
   for(const [id,m] of Object.entries(meta))if(m.kind==='team'&&!retiredSeed(m)&&!originals.team.some(t=>t.id===m.id)&&installed[id]){const data=installedSnapshot('team',m.id);if(data)teams.push(clone(data));}
   setBuiltinTeams(teams);cvRenderExperts();renderExpertGrid();decorateClient();
+  scheduleAutoUpdate();
   document.dispatchEvent(new CustomEvent('lingee:cloud-assets-changed'));
 }
 export function cloudUpgradeBadge(itemKey){
   const item=meta[itemKey],current=installed[itemKey]||'';
-  if(!current||item?.status!=='online'||compareVersions(active(itemKey)?.version,current)<=0)return '';
+  if(!current||item?.status!=='online'||compareVersions(active(itemKey)?.version,current)<=0||!clientCanAcquire(itemKey))return '';
   return `<button type="button" class="expert-upgrade-badge" data-cloud-update="${xesc(itemKey)}" aria-label="将${xesc(active(itemKey).data.name)}升级至 V${active(itemKey).version}" title="本地 V${current}，云端 V${active(itemKey).version}"><img src="${upgradeIcon}" width="16" height="16" alt=""></button>`;
 }
 
@@ -620,47 +654,69 @@ function cloudPublicationStatus(id,reviewedVersion){
   if(reviewedVersion&&item.activeVersion!==reviewedVersion)return 'offline';
   return item.status;
 }
-setCloudAssetProviders({catalog:cloudCatalog,upgradeBadge:cloudUpgradeBadge,publicationStatus:cloudPublicationStatus});
+setCloudAssetProviders({catalog:cloudCatalog,upgradeBadge:cloudUpgradeBadge,publicationStatus:cloudPublicationStatus,visibility:publishedAssetVisibility});
 setCapabilityLocalChecker(localAssetInstallError);
-/* 空间可见的资产不指定空间，企业内各空间的「设置 › 智能体」添加目录都能看到 */
+/* 企业资产目录提供当前范围，由各空间按指定列表过滤；本机已安装副本独立保留。 */
 setCapabilityCatalog(project => cloudCatalog(project?.tenantId || project?.workspace));
 setPersonalAssets(() => ({experts: MY_EXPERTS, teams: TEAMS.filter(team => !team.preset && team.source !== 'tenant'), lookup: id => EX[id] || null}));
 const UPDATE_SETTINGS_KEY='lingee.asset-update-settings.v1';
 let updateQueued=false,updateAttempt='';
-function updateSettings(){return read(UPDATE_SETTINGS_KEY,{})[getLoginAccount()]||{expert:false,team:false};}
+function updateSettingsScope(){return 'tenant:'+(currentTenant()||'factory');}
+function updateSettings(){return read(UPDATE_SETTINGS_KEY,{})[updateSettingsScope()]||{expert:false,team:false};}
 function showUpdateSettings(){
   const settings=updateSettings();
-  assetReviewDialog('更新设置',`<p>发现新版本时，是否自动更新已安装的智能体和智能体团队？</p><div class="platform-update-options"><label><input type="checkbox" id="autoUpdateExperts" ${settings.expert?'checked':''}> 自动更新智能体</label><label><input type="checkbox" id="autoUpdateTeams" ${settings.team?'checked':''}> 自动更新智能体团队</label></div><p class="platform-dialog-note">默认关闭，关闭时保留卡片更新提示，由你确认更新。开启后自动更新已安装内容，智能体团队缺失的成员一并安装；个人开发内容不受影响。原型仅在页面打开时检测。</p><div class="platform-dialog-error" id="updateSettingsError"></div>`,()=>{
-    const all=read(UPDATE_SETTINGS_KEY,{});all[getLoginAccount()]={expert:$('#autoUpdateExperts').checked,team:$('#autoUpdateTeams').checked};
+  const scope=updateSettingsScope();
+  assetReviewDialog('更新设置',`<div class="platform-update-options"><label><input type="checkbox" id="autoUpdateExperts" ${settings.expert?'checked':''}> 强制更新智能体</label><label><input type="checkbox" id="autoUpdateTeams" ${settings.team?'checked':''}> 强制更新智能体团队</label></div><div class="platform-dialog-error" id="updateSettingsError"></div>`,()=>{
+    if(scope!==updateSettingsScope()){$('#updateSettingsError').textContent='当前企业已变化，请重新配置';return;}
+    const all=read(UPDATE_SETTINGS_KEY,{});all[scope]={expert:$('#autoUpdateExperts').checked,team:$('#autoUpdateTeams').checked};
     if(!write(UPDATE_SETTINGS_KEY,all)){$('#updateSettingsError').textContent='设置保存失败，请重试';return;}
     updateAttempt='';assetReviewClose();toast('更新设置已保存','success');scheduleAutoUpdate();
   },'保存设置');
 }
+/* 指定空间资产只更新到空间已添加的版本，本机自动更新沿用云端「强制更新」开关。 */
+function automaticUpdateRows(){
+  const settings=updateSettings();
+  if(!settings.expert&&!settings.team)return [];
+  return withCapabilityReadSnapshot(()=>{
+    const rows=new Map();
+    const add=row=>rows.set(row.id+'@'+row.row.version,row);
+    for(const root of installable().filter(item=>meta[item.id].scope!=='workspace'&&settings[item.kind])){
+      cloudInstallRows(root.id).forEach(add);
+    }
+    for(const [p,wsId] of visibleSpaceItems())for(const entry of capabilityOptions(p,wsId||'')){
+      if(entry.personal||!settings[entry.kind]||!installed[entry.key]||entry.scope!=='workspace'||isLocalAssetInstalled(entry)||!capabilityCanInstall(entry,p,wsId||''))continue;
+      workspaceInstallPlan(entry).forEach(row=>add({id:row.key,kind:row.kind,old:row.old,row:{version:row.version,data:row.data}}));
+    }
+    return [...rows.values()];
+  });
+}
 function scheduleAutoUpdate(){
   if(updateQueued||!getLoginAccount())return;
-  const settings=updateSettings();
-  const roots=installable().filter(item=>!!item.old&&settings[item.kind]);
+  let roots;
+  try{roots=automaticUpdateRows();}catch(_){return;}
   if(!roots.length)return;
-  const signature=getLoginAccount()+JSON.stringify(roots.map(item=>[item.id,item.row.version]));
+  const signature=localAssetStorageKey()+updateSettingsScope()+JSON.stringify(roots.map(item=>[item.id,item.row.version]));
   if(updateAttempt===signature)return;
   updateQueued=true;
   setTimeout(()=>{
     updateQueued=false;
     if(!getLoginAccount())return;
-    const currentSettings=updateSettings(),currentRoots=installable().filter(item=>!!item.old&&currentSettings[item.kind]);
-    if(!currentRoots.length)return;
-    updateAttempt=getLoginAccount()+JSON.stringify(currentRoots.map(item=>[item.id,item.row.version]));
     let rows;
-    try{rows=[...new Map(currentRoots.flatMap(item=>cloudInstallRows(item.id)).map(item=>[item.id,item])).values()];}
+    try{rows=automaticUpdateRows();}
     catch(error){toast('自动更新失败：'+error.message+'，保留原版本','warning');return;}
+    if(!rows.length)return;
+    updateAttempt=localAssetStorageKey()+updateSettingsScope()+JSON.stringify(rows.map(item=>[item.id,item.row.version]));
     const error=validateInstall(rows);if(error){toast('自动更新失败：'+error+'，保留原版本','warning');return;}
-    const next={...installed};for(const item of rows)next[item.id]=item.row.version;
-    if(!write(INSTALL_KEY,next)){toast('自动更新保存失败，保留原版本','warning');return;}
+    const next={...installed};
+    for(const item of rows)if(!next[item.id]||compareVersions(next[item.id],item.row.version)<0)next[item.id]=item.row.version;
+    if(!writeLocalAssetInstalls(next,rows.map(item=>({key:item.id,version:item.row.version})))){toast('自动更新保存失败，保留原版本','warning');return;}
     installed=next;applyInstalled();toast('已自动更新 '+rows.length+' 项智能体与智能体团队内容','success');
   },0);
 }
 function decorateClient(){
-  scheduleAutoUpdate();
+  return withCapabilityReadSnapshot(decorateClientCards);
+}
+function decorateClientCards(){
   for(const el of document.querySelectorAll('[data-cv-expert], #expertGrid [data-expert], #expertGrid [data-team]')){
     const kind=el.hasAttribute('data-team')?'team':'expert',id=el.getAttribute('data-team')||el.getAttribute('data-cv-expert')||el.getAttribute('data-expert');
     const itemKey=key(kind,id),item=meta[itemKey];if(!item||!installed[itemKey])continue;
@@ -724,7 +780,11 @@ function ensureDefaultInstalls(){
 }
 export function initPlatformAdmin(){
   seed();ensureDefaultInstalls();applyInstalled();
+  document.addEventListener('lingee:capabilities-changed',scheduleAutoUpdate);
+  document.addEventListener('lingee:mgr-projects-changed',scheduleAutoUpdate);
   document.addEventListener('lingee:auth-changed',()=>{installed=read(INSTALL_KEY,{});ensureDefaultInstalls();applyInstalled();});
+  document.addEventListener('lingee:open-cloud-asset-detail',event=>{const target=event.detail;if(target&&['expert','team'].includes(target.kind))openCloudAssetDetail(target.kind,target.id);});
+  document.addEventListener('lingee:cloud-assets-changed',()=>{if(cloudDetailTarget&&!$('#platformDialog').classList.contains('hidden'))openCloudAssetDetail(cloudDetailTarget.kind,cloudDetailTarget.id);});
   document.addEventListener('lingee:install-workspace-asset',event=>{if(event.detail?.entry)installWorkspaceAsset(event.detail.entry);});
   $$('[data-asset-update-settings]').forEach(button=>button.addEventListener('click',showUpdateSettings));
   $$('[data-platform-nav]').forEach(button=>button.addEventListener('click',()=>{assetReviewClose();refreshAccess();}));
@@ -770,11 +830,17 @@ export function cloudCatalog(tenantId){
     })
     .map(([id,item])=>({key:id,kind:item.kind,data:clone(active(id).data),version:active(id).version,note:active(id).note,modified:item.modified||'',installed:installed[id]||'',scope:item.scope==='workspace'?'workspace':'tenant',spaces:Array.isArray(item.spaces)?clone(item.spaces):[],publisherId:item.publisherId||'',publisherName:item.publisherName||'',sharedOfficial:!item.tenantId&&item.scope!=='workspace'}));
 }
+function clientCanAcquire(itemKey){
+  const item=meta[itemKey];
+  if(!item||!availableToClient(item))return false;
+  if(item.scope!=='workspace')return true;
+  return visibleSpaceItems().some(([p,wsId])=>visibilityVisibleInSpace(visibilityOf(item),spaceKeyOf(p,wsId))&&capabilityOptions(p,wsId||'').some(row=>row.key===itemKey&&row.version===item.activeVersion));
+}
 function cloudInstallRows(id,reinstall=false){
   const rows=new Map();
   function collect(itemKey){
     const item=meta[itemKey],row=active(itemKey);
-    if(!item||item.status!=='online'||!row||!availableToClient(item))throw new Error('内容或依赖版本尚未上架');
+    if(!item||item.status!=='online'||!row||!availableToClient(item)||itemKey===id&&!clientCanAcquire(itemKey))throw new Error('内容或依赖版本尚未上架');
     if(compareVersions(installed[itemKey],row.version)>=0&&!(reinstall&&itemKey===id))return;
     if(rows.has(itemKey))return;
     rows.set(itemKey,{id:itemKey,kind:item.kind,old:installed[itemKey]||'',row});
@@ -793,6 +859,8 @@ function workspaceInstallPlan(entry) {
   return rows;
 }
 export function installWorkspaceAsset(entry) {
+  const allowed=visibleSpaceItems().some(([p,wsId])=>capabilityOptions(p,wsId||'').some(row=>!row.personal&&row.key===entry.key&&row.version===entry.version&&capabilityCanInstall(row,p,wsId||'')));
+  if(!allowed){toast('资产已不在空间可安装范围，请刷新后重试','warning');return;}
   let plan;try{plan=workspaceInstallPlan(entry);}catch(error){return assetReviewDialog('无法安装','<p class="platform-dialog-error">'+xesc(error.message)+'</p>',null,'知道了',{style:'notice'});}
   const next={...installed};
   for(const row of plan)next[row.key] ||= row.version;
@@ -843,7 +911,13 @@ export function publishedExpertRef(id){
 }
 /* options.auto：空间可见的提交自动审核通过，不需要审核权限；options.publisher：提交人，空间可见内容按提交人所在空间进入添加目录 */
 export function publishReviewedBundle(bundle,note,reviewEntry,visibility,options={}){
-  const scope=normalizeVisibility(visibility),publisher=options.publisher||{};
+  const request=reviewEntry?.value?.find(row=>row.status==='approved'&&row.bundle===bundle);
+  const main=bundle.find(item=>item.kind==='team')||bundle.at(-1);
+  const current=main&&publishedAssetVisibility(main.kind,main.data.id);
+  // 已发布内容沿用当前云端范围；仅企业审核人明确修改范围时使用审核设置。
+  const scope=normalizeVisibility(request?.reviewVisibility||current||visibility),publisher=options.publisher||{};
+  if(scope.scope==='workspace'&&!scope.spaces.length&&!(current?.scope==='workspace'&&!current.spaces.length&&!request?.reviewVisibility))return '请升级客户端后选择指定空间再提交';
+  if(request)request.approvedVisibility=scope;
   const requestTenant=reviewEntry?.value?.find(row=>row.status==='approved'&&row.bundle===bundle)?.tenantId||bundle[0]?.data.tenantId;
   if(!options.auto&&!canApprovePlatformReview({tenantId:requestTenant})||bundle.some(item=>item.data.tenantId!==requestTenant))return '当前账号没有审核权限';
   const identities=new Map(bundle.map(item=>[item.data.id,nextAssetIdentity(item.kind,item.data.id,meta)]));
@@ -856,21 +930,30 @@ export function publishReviewedBundle(bundle,note,reviewEntry,visibility,options
     }
     return {...item,data};
   });
+  const pendingIds=bundle.filter(item=>item.kind==='expert'&&!meta[key(item.kind,item.data.id)]?.activeVersion).map(item=>item.data.id);
+  // 团队带着成员更新内容时，已有成员保留各自范围，不能跟随团队自动扩大或缩小。
+  const itemScope=item=>item.kind==='expert'&&bundle.some(entry=>entry.kind==='team')&&meta[key(item.kind,item.data.id)]?.activeVersion?visibilityOf(meta[key(item.kind,item.data.id)]):scope;
+  for(const item of bundle){
+    const gaps=item.kind==='team'?teamVisibilityGaps(item.data.members,scope,pendingIds):reviewedExpertVisibilityGaps(item.data.id,itemScope(item));
+    if(gaps.length)return '可见范围未覆盖关联资产：'+gaps.join('、');
+  }
   const oldMeta=clone(meta),oldVersions=clone(versions),numbers={};
   for(const item of bundle){const id=key(item.kind,item.data.id);numbers[id]=bumpVersion(latest(id)?.version);}
   for(const item of bundle){
-    const data=clone(item.data),id=key(item.kind,data.id),number=numbers[id];
+    const data=clone(item.data),id=key(item.kind,data.id),number=numbers[id],effectiveScope=itemScope(item);
     if(item.kind==='team')for(const memberId of data.members||[]){const expertId=key('expert',memberId);if(!numbers[expertId]&&!(meta[expertId]?.status==='online'&&active(expertId))){meta=oldMeta;versions=oldVersions;return '引用的成员尚未发布，无法发布智能体团队';}}
     delete data.memberRefs;
-    meta[id]={kind:item.kind,id:data.id,code:data.code,source:'tenant',tenantId:data.tenantId,status:'online',activeVersion:number,pendingVersion:'',modified:now(),editor:options.auto?'自动审核':'平台管理员',scope:scope.scope,spaces:scope.scope==='workspace'?scope.spaces:[],publisherId:publisher.id||'',publisherName:publisher.name||''};
+    meta[id]={kind:item.kind,id:data.id,code:data.code,source:'tenant',tenantId:data.tenantId,status:'online',activeVersion:number,pendingVersion:'',modified:now(),editor:options.auto?'自动审核':'平台管理员',scope:effectiveScope.scope,spaces:effectiveScope.scope==='workspace'?effectiveScope.spaces:[],publisherId:publisher.id||'',publisherName:publisher.name||''};
     (versions[id]||(versions[id]=[])).push({version:number,data,note,at:now(),author:data.by,operator:cvCurrentUserName()});
   }
   if(!persist([reviewEntry])){meta=oldMeta;versions=oldVersions;return '保存失败，发布内容保持原样，请重试';}
-  for(const item of bundle){
+  const reviewItems=bundle.some(item=>item.kind==='team')?bundle.filter(item=>item.kind==='team'):bundle;
+  for(const item of bundle)autoUpgradeRecruitedAssets(new Map([[key(item.kind,item.data.id),numbers[key(item.kind,item.data.id)]]]));
+  for(const item of reviewItems){
     const id=key(item.kind,item.data.id);
     if(scope.scope==='workspace'&&scope.spaces.length){
       syncSpaceJoinReviewsForAsset(id,scope.spaces);
-      enqueueSpaceJoinReviews({assetKey:id,kind:item.kind,assetId:item.data.id,assetName:item.data.name,version:numbers[id],spaces:scope.spaces,submitter:publisher.name||cvCurrentUserName(),note,spaceVersion:spaceAssetVersion,allowUpdate:true});
+      enqueueSpaceJoinReviews({assetKey:id,kind:item.kind,assetId:item.data.id,assetName:item.data.name,version:numbers[id],spaces:scope.spaces,submitter:publisher.name||cvCurrentUserName(),note,spaceVersion:spaceAssetVersion});
     }else{
       clearSpaceJoinReviewsForAsset(id);
     }

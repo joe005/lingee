@@ -6,12 +6,15 @@ const modes={expert:'mine',team:'mine'};
 let cloudCatalogProvider=()=>[];
 let cloudUpgradeBadgeProvider=()=>'';
 let publicationStatusProvider=()=>'';
+let publishedVisibilityProvider=()=>null;
 export function setCloudAssetProviders(providers){
   cloudCatalogProvider=providers?.catalog||cloudCatalogProvider;
   cloudUpgradeBadgeProvider=providers?.upgradeBadge||cloudUpgradeBadgeProvider;
   publicationStatusProvider=providers?.publicationStatus||publicationStatusProvider;
+  publishedVisibilityProvider=providers?.visibility||publishedVisibilityProvider;
 }
 export function assetUpgradeHtml(kind,id){return cloudUpgradeBadgeProvider(kind+':'+id);}
+export function assetPublishedVisibility(kind,id){return publishedVisibilityProvider(kind,id);}
 export function assetPublicationStatus(kind,id,version){return publicationStatusProvider(kind+':'+id,version);}
 export function setAssetBrowseMode(kind,mode){modes[kind]=mode;justInstalled.clear();}
 export function isMoreAssets(kind){return modes[kind]==='more';}
@@ -40,12 +43,12 @@ const justInstalled=new Set();
 export function cloudCardsHtml(kind,keyword){
   const kw=keyword.trim().toLowerCase();
   const scopedCatalog=workspaceCatalog?.();
-  const catalog=scopedCatalog||cloudCatalogProvider(),experts=new Map(catalog.filter(item=>item.kind==='expert').map(item=>[item.data.id,item.data]));
-  /* 「更多」只列可用但本机还没装的内容，未安装的卡片右上角显示 + 安装入口；已安装的在「我的」里看 */
+  const catalog=[...new Map((scopedCatalog||cloudCatalogProvider()).map(item=>[item.key,item])).values()],experts=new Map(catalog.filter(item=>item.kind==='expert').map(item=>[item.data.id,item.data]));
+  /* 企业资产按唯一标识展示；全员可见按本机安装状态展示，空间关系不产生第二张卡片。 */
   const matches=item=>!kw||`${item.data.name} ${item.data.desc} ${(item.data.tags||item.data.domains||[]).join(' ')}`.toLowerCase().includes(kw);
   const listed=new Set(catalog.map(item=>item.key));
   /* 空间已添加的资产（含本机已安装的），不在个人目录里的（如仅租户可见）用空间保存的快照补进来 */
-  const workspaceRows=workspaceMoreCandidates(kind),workspaceInstalled=new Map(workspaceRows.filter(item=>item.installed).map(item=>[item.key,item]));
+  const workspaceRows=[...new Map(workspaceMoreCandidates(kind).map(item=>[item.key,item])).values()],workspaceInstalled=new Map(workspaceRows.filter(item=>item.installed).map(item=>[item.key,item]));
   /* 金蝶官方内容默认预置安装；只有本机没装（如被卸载）的才进入「更多」，不对外列出的官方智能体不出现 */
   const preset=item=>layerOf(kind,item.data)==='builtin';
   const hiddenPreset=item=>preset(item)&&(!!item.installed||item.data.listed===false||kind==='expert'&&UNLISTED_EXPERT_IDS.has(item.data.id));
@@ -53,21 +56,26 @@ export function cloudCardsHtml(kind,keyword){
   const workspaceOnly=item=>item.scope==='workspace'&&!workspaceRows.some(row=>row.key===item.key);
   const rows=catalog.filter(item=>item.kind===kind&&!hiddenPreset(item)&&!workspaceOnly(item)&&matches(item)).concat(workspaceRows.filter(item=>!listed.has(item.key)&&matches(item)))
     .map(item=>{
-      const workspaceInstall=workspaceMoreInstall(kind,item.data),installedRow=workspaceInstalled.get(item.key);
-      return {item,workspaceInstall,installedRow,installed:!workspaceInstall&&(!!item.installed||!!installedRow)};
+      const fullTenant=item.scope==='tenant'&&!preset(item);
+      const offer=workspaceMoreInstall(kind,item.data);
+      const workspaceInstall=fullTenant&&!offer?.need?null:offer;
+      const installedRow=fullTenant?null:workspaceInstalled.get(item.key);
+      return {item,fullTenant,workspaceInstall,installedRow,installed:fullTenant?!!item.installed:!workspaceInstall&&(!!item.installed||!!installedRow)};
     })
-    .filter(row=>!row.installed||justInstalled.has(row.item.key))
+    .filter(row=>row.fullTenant||!row.installed||justInstalled.has(row.item.key))
     /* 我负责的任务要用的排在前面 */
     .sort((a,b)=>(b.workspaceInstall?.need?1:0)-(a.workspaceInstall?.need?1:0));
-  return rows.map(({item,workspaceInstall,installedRow,installed})=>{
+  return rows.map(({item,fullTenant,workspaceInstall,installedRow,installed})=>{
     const {data,version}=item;
-    const installButton=workspaceInstall?.button||(installed?'':`<button type="button" class="expert-install-plus" data-market-install="${xesc(item.key)}" aria-label="安装${xesc(data.name)}" title="安装${xesc(data.name)}"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>`);
+    const installButton=workspaceInstall?.button||(fullTenant
+      ? `<button type="button" class="expert-install-plus expert-install-label"${installed?' disabled':` data-market-install="${xesc(item.key)}"`} aria-label="${installed?'已添加':'添加'}${xesc(data.name)}">${installed?'已添加':'添加'}</button>`
+      : installed?'':`<button type="button" class="expert-install-plus" data-market-install="${xesc(item.key)}" aria-label="安装${xesc(data.name)}" title="安装${xesc(data.name)}"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>`);
     const members=data.members||[],showMemberCount=members.length>4;
     const face=kind==='team'?`<span class="x-faces">${members.slice(0,showMemberCount?3:4).map(id=>`<img src="${xav((experts.get(id)||EX[id])?.k||'lead')}" alt="">`).join('')}${showMemberCount?`<span class="asset-faces-count">+${members.length-3}</span>`:''}</span>`:`<img class="x-av" src="${xav(data.k||'lead')}" alt="">`;
     const tags=assetTagsHtml(kind==='team'?data.domains:data.tags);
     const responsibilities=assetModesHtml(kind==='team'?teamWorkModes(data,id=>experts.get(id)||EX[id]):data.modes);
     const summary=kind==='team'?`${(data.members||[]).length} 个智能体`:`${(data.skills||[]).length} 个技能`;
-    return `<div class="app-card x-card expert-market-uninstalled${installed?' is-installed':''}" data-asset-key="${xesc(item.key)}">${installButton}<div class="card-top">${face}<div class="card-titles"><div class="card-title-row"><span class="card-title">${xesc(data.name)}</span></div><div class="x-sub asset-card-summary">${assetSourceBadge(kind,data)}<span class="platform-client-badge">V${workspaceInstall?.version||installedRow?.version||version}</span>${workspaceInstall?.tag||installedRow?.tag||''}<span>${summary}</span><span class="asset-card-upgrade-anchor"></span></div></div></div><div class="card-desc">${xesc(data.desc||'暂无描述')}</div>${tags}${responsibilities}</div>`;
+    return `<div class="app-card x-card expert-market-uninstalled${installed?' is-installed':''}" data-asset-key="${xesc(item.key)}">${installButton}<div class="card-top">${face}<div class="card-titles"><div class="card-title-row"><span class="card-title">${xesc(data.name)}</span></div><div class="x-sub asset-card-summary">${assetSourceBadge(kind,data)}<span class="platform-client-badge">V${workspaceInstall?.version||installedRow?.version||version}</span>${fullTenant?(workspaceInstall?.need?'<span class="asset-task-need">任务需要</span>':''):(workspaceInstall?.tag||installedRow?.tag||'')}<span>${summary}</span><span class="asset-card-upgrade-anchor"></span></div></div></div><div class="card-desc">${xesc(data.desc||'暂无描述')}</div>${tags}${responsibilities}</div>`;
 
   }).join('')||'<div class="x-empty">'+(kw?'没有匹配的云端内容':'可用的内容都已安装，可在「我的」中查看')+'</div>';
 }
