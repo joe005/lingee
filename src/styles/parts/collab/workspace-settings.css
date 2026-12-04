@@ -419,17 +419,27 @@
 #view-collab .cv-repo-init-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 #view-collab .cv-repo-cards > .cv-repo-card--rich .cv-repo-apps { margin-top: -4px; }
 /* 新增仓库卡与仓库卡同高：网格各行等高 */
-.cv-repo-policy-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 24px;padding:12px 16px;margin-bottom:12px;border-radius:12px;background:var(--bg);border:1px solid var(--border)}
-.cv-repo-policy-group{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.cv-repo-policy-label{font-size:var(--font-size-14);font-weight:500;color:var(--text)}
-.cv-repo-policy-seg{display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:10px;background:var(--segment-track)}
-.cv-repo-policy-opt{height:28px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-size-12);cursor:pointer}
-.cv-repo-policy-opt.is-active{background:var(--bg);color:var(--text);font-weight:500;box-shadow:var(--pill-shadow)}
-.cv-repo-policy-opt:disabled{opacity:.6;cursor:default}
-.cv-repo-policy-opt:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
-.cv-repo-policy-toggle{display:inline-flex;align-items:center;gap:8px;font-size:var(--font-size-14);color:var(--text);cursor:pointer}
-.cv-repo-policy-toggle input{width:16px;height:16px;margin:0;accent-color:var(--brand)}
-.cv-repo-policy-toggle input:disabled{opacity:.6;cursor:default}
+#view-collab .cv-repo-policy-section{margin-top:24px}
+#view-collab .cv-repo-policy-heading{margin:0 0 12px;font-size:var(--font-size-16);font-weight:600;line-height:var(--line-height-16);color:var(--text)}
+#view-collab .cv-repo-policy-card{border:1px solid var(--border);border-radius:12px;background:var(--bg);padding:0 20px}
+#view-collab .cv-repo-policy-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0}
+#view-collab .cv-repo-policy-row + .cv-repo-policy-row{border-top:1px solid var(--divider)}
+#view-collab .cv-repo-policy-meta{min-width:0;display:grid;gap:4px}
+#view-collab .cv-repo-policy-title{font-size:var(--font-size-14);font-weight:500;line-height:var(--line-height-14);color:var(--text)}
+#view-collab .cv-repo-policy-desc{margin:0;font-size:var(--font-size-12);line-height:var(--line-height-12);color:var(--text-secondary)}
+#view-collab .cv-repo-policy-seg{flex:none;display:inline-flex;align-items:center;gap:4px;padding:4px;border-radius:10px;background:var(--segment-track)}
+#view-collab .cv-repo-policy-opt{height:28px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--font-size-12);cursor:pointer;transition:background .15s,color .15s}
+#view-collab .cv-repo-policy-opt.is-active{background:var(--bg);color:var(--text);font-weight:500;box-shadow:var(--pill-shadow)}
+#view-collab .cv-repo-policy-opt:disabled{opacity:.6;cursor:default}
+#view-collab .cv-repo-policy-opt:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+#view-collab .cv-repo-switch{position:relative;flex:none;width:40px;height:22px;padding:0;border:0;border-radius:999px;background:var(--border-hover);cursor:pointer;transition:background .15s}
+#view-collab .cv-repo-switch.is-on{background:var(--brand)}
+#view-collab .cv-repo-switch-thumb{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--bg);box-shadow:var(--pill-shadow);transition:transform .15s}
+#view-collab .cv-repo-switch.is-on .cv-repo-switch-thumb{transform:translateX(18px)}
+#view-collab .cv-repo-switch:disabled{opacity:.5;cursor:default}
+#view-collab .cv-repo-switch:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){#view-collab .cv-repo-policy-opt,#view-collab .cv-repo-switch,#view-collab .cv-repo-switch-thumb{transition:none}}
+@media(max-width:600px){#view-collab .cv-repo-policy-row{flex-direction:column;align-items:flex-start;gap:12px}#view-collab .cv-repo-policy-card{padding:0 16px}}
 #view-collab .cv-repo-cards { grid-auto-rows: 1fr; }
 #view-collab .cv-repo-add-card { border-radius: 16px; }
 
