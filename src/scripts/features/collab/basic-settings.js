@@ -129,7 +129,7 @@ function repo(p, ws) {
     : '';
   const repoListSection = '<section class="cv-repo-section" aria-label="代码仓库">'
     + '<div class="cv-repo-section-head"><h3>代码仓库' + (count ? '<span class="cv-repo-section-count">' + count + '</span>' : '') + '</h3>' + add + '</div>'
-    + (count ? '<div class="cv-repo-list">' + spaceDirectoryStatus(p, ws) + rows + '</div>' : emptyCard) + '</section>';
+    + (count ? '<div class="cv-repo-list' + (editable ? ' is-editable' : '') + '">' + spaceDirectoryStatus(p, ws) + rows + '</div>' : emptyCard) + '</section>';
   return '<form data-cv-basic-form="repo"><div class="cv-basic-heading"><div><h2>仓库</h2></div></div>'
     + repoListSection + repoPolicySection(p, ws, editable)
     + '<p class="cv-basic-error" role="alert" hidden></p></form>'

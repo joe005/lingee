@@ -441,14 +441,15 @@
 #view-collab .cv-repo-row-branch{flex:none;display:inline-flex;align-items:center;gap:4px;padding:0 6px;border-radius:4px;background:var(--tag-bg);color:var(--text-secondary);font-family:Monaco,Menlo,monospace;font-size:var(--font-size-12);line-height:20px}
 #view-collab .cv-repo-row-aside{flex:none;display:flex;align-items:center;gap:8px}
 #view-collab .cv-repo-row-aside .cv-repo-local-state{min-width:72px;justify-content:flex-end}
-#view-collab .cv-repo-row-aside .cv-repo-init-btn{height:28px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--text-secondary);font-weight:400}
-#view-collab .cv-repo-row-aside .cv-repo-init-btn:hover:not(:disabled){background:var(--hover);color:var(--text)}
+#view-collab .cv-repo-row-aside .cv-repo-init-btn{min-width:60px;height:28px;padding:0 12px;border:1px solid var(--border-hover);border-radius:8px;background:var(--bg);color:var(--text);font-weight:400}
+#view-collab .cv-repo-row-aside .cv-repo-init-btn:hover:not(:disabled){border-color:var(--brand);color:var(--brand);background:var(--brand-fill)}
 #view-collab .cv-repo-row-aside.is-ready .cv-repo-local-state i{background:var(--success);box-shadow:0 0 0 3px var(--success-bg)}
 #view-collab .cv-repo-row-aside.is-pending .cv-repo-local-state i{background:var(--brand);box-shadow:0 0 0 3px var(--brand-fill)}
 #view-collab .cv-repo-row-aside.is-warn .cv-repo-local-state i{background:var(--danger);box-shadow:0 0 0 3px var(--danger-bg)}
 #view-collab .cv-repo-list > .cv-repo-spacedir{margin:0;padding:12px 20px;border:0;border-bottom:1px solid var(--divider);border-radius:12px 12px 0 0;background:var(--fill-1)}
-#view-collab .cv-repo-list > .cv-repo-spacedir .cv-repo-init-btn{height:28px;padding:0 12px;border:0;border-radius:8px;background:var(--brand-fill);color:var(--brand);font-weight:500}
-#view-collab .cv-repo-list > .cv-repo-spacedir .cv-repo-init-btn:hover:not(:disabled){background:var(--brand);color:var(--bg)}
+#view-collab .cv-repo-list > .cv-repo-spacedir .cv-repo-init-btn{min-width:60px;height:28px;padding:0 12px;border:1px solid var(--brand);border-radius:8px;background:var(--bg);color:var(--brand);font-weight:500}
+#view-collab .cv-repo-list > .cv-repo-spacedir .cv-repo-init-btn:hover:not(:disabled){background:var(--brand-fill)}
+#view-collab .cv-repo-list.is-editable > .cv-repo-spacedir .cv-repo-init-btn{margin-right:36px}
 #view-collab .cv-repo-empty-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:32px 24px;border:1px dashed var(--border-hover);border-radius:12px;background:var(--fill-1);text-align:center}
 #view-collab .cv-repo-empty-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--bg);border:1px solid var(--border);color:var(--text-secondary)}
 #view-collab .cv-repo-empty-title{font-size:var(--font-size-14);font-weight:500;line-height:var(--line-height-14);color:var(--text)}
