@@ -88,8 +88,8 @@ var repoEditBackup = null;
 function repoPolicySection(p, ws, editable) {
   const policy = buildSpaceMergePolicy(p, ws?.id || '');
   const dis = editable ? '' : ' disabled';
-  return '<section class="cv-repo-policy-section" aria-label="分支与合并设置">'
-    + '<h3 class="cv-repo-policy-heading">分支与合并设置</h3>'
+  return '<section class="cv-repo-section" aria-label="分支与合并设置">'
+    + '<div class="cv-repo-section-head"><h3>分支与合并设置</h3></div>'
     + '<div class="cv-repo-policy-card">'
     + '<div class="cv-repo-policy-row">'
     + '<div class="cv-repo-policy-meta"><div class="cv-repo-policy-title">合并方式</div><p class="cv-repo-policy-desc">阶段审核通过时，合入目标分支的默认方式</p></div>'
@@ -116,11 +116,16 @@ function repo(p, ws) {
   const count = effective.repositories.length;
   const cards = effective.repositories.map((item, index) => repoCard(p, ws, item, index, editable, effective.repositories, effective.defaultRepo)).join('');
   const footer = !count && !editable ? '<div class="cv-wsadmin-empty">当前空间尚未配置仓库，请联系负责人或管理员添加。</div>' : '';
-  /* 「＋ 新增仓库」在页头右上角（UE 2026-11-25，替代网格末尾的新增卡片）；没有管理权限时不显示 */
   const add = editable ? '<button type="button" class="ld-set-btn ld-set-btn--primary cv-settings-action cv-repo-add-btn" data-cv-repo-add>' + PLUS_ICON + '新增仓库</button>' : '';
   const empty = !count && editable ? '<div class="cv-wsadmin-empty">当前空间还没有仓库，点击右上角「新增仓库」添加。</div>' : '';
-  return '<form data-cv-basic-form="repo"><div class="cv-basic-heading"><div><h2>仓库</h2></div>' + add + '</div>'
-    + (count ? spaceDirectoryStatus(p, ws) : '') + (count ? '<div class="cv-repo-cards">' + cards + '</div>' + repoPolicySection(p, ws, editable) : '') + footer + empty
+  const localDirSection = count
+    ? '<section class="cv-repo-section" aria-label="本机工作目录"><div class="cv-repo-section-head"><h3>本机工作目录</h3></div>' + spaceDirectoryStatus(p, ws) + '</section>'
+    : '';
+  const repoListSection = '<section class="cv-repo-section" aria-label="代码仓库">'
+    + '<div class="cv-repo-section-head"><h3>代码仓库' + (count ? '<span class="cv-repo-section-count">' + count + '</span>' : '') + '</h3>' + add + '</div>'
+    + (count ? '<div class="cv-repo-cards">' + cards + '</div>' : '') + footer + empty + '</section>';
+  return '<form data-cv-basic-form="repo"><div class="cv-basic-heading"><div><h2>仓库</h2></div></div>'
+    + localDirSection + repoListSection + (count ? repoPolicySection(p, ws, editable) : '')
     + '<p class="cv-basic-error" role="alert" hidden></p></form>'
     + (editable ? repoEditor(p, ws, editable, repoDraft.repositories, repoDraft.defaultRepo) : '');
 }

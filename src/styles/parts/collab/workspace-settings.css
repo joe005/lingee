@@ -419,8 +419,12 @@
 #view-collab .cv-repo-init-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 #view-collab .cv-repo-cards > .cv-repo-card--rich .cv-repo-apps { margin-top: -4px; }
 /* 新增仓库卡与仓库卡同高：网格各行等高 */
-#view-collab .cv-repo-policy-section{margin-top:24px}
-#view-collab .cv-repo-policy-heading{margin:0 0 12px;font-size:var(--font-size-16);font-weight:600;line-height:var(--line-height-16);color:var(--text)}
+#view-collab .cv-repo-section{margin-top:24px}
+#view-collab .cv-basic-heading + .cv-repo-section{margin-top:16px}
+#view-collab .cv-repo-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+#view-collab .cv-repo-section-head h3{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:var(--font-size-14);font-weight:600;line-height:var(--line-height-14);color:var(--text)}
+#view-collab .cv-repo-section-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--tag-bg);color:var(--text-secondary);font-size:var(--font-size-12);font-weight:500;font-variant-numeric:tabular-nums}
+#view-collab .cv-repo-section .cv-repo-spacedir{margin:0;border:1px solid var(--border);border-radius:12px;background:var(--fill-1)}
 #view-collab .cv-repo-policy-card{border:1px solid var(--border);border-radius:12px;background:var(--bg);padding:0 20px}
 #view-collab .cv-repo-policy-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:16px 0}
 #view-collab .cv-repo-policy-row + .cv-repo-policy-row{border-top:1px solid var(--divider)}
