@@ -114,7 +114,10 @@ function repo(p, ws) {
     repoEditBackup = null;
   }
   const count = effective.repositories.length;
-  const rows = effective.repositories.map((item, index) => repoCard(p, ws, item, index, editable, effective.repositories, effective.defaultRepo)).join('');
+  const ordered = effective.repositories
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => (a.item.key === effective.defaultRepo ? -1 : b.item.key === effective.defaultRepo ? 1 : a.index - b.index));
+  const rows = ordered.map(({ item, index }) => repoCard(p, ws, item, index, editable, effective.repositories, effective.defaultRepo)).join('');
   const footer = !count && !editable ? '<div class="cv-wsadmin-empty">当前空间尚未配置仓库，请联系负责人或管理员添加。</div>' : '';
   const add = editable ? '<button type="button" class="ld-set-btn ld-set-btn--primary cv-settings-action cv-repo-add-btn" data-cv-repo-add>' + PLUS_ICON + '新增仓库</button>' : '';
   const empty = !count && editable ? '<div class="cv-wsadmin-empty">当前空间还没有仓库，点击右上角「新增仓库」添加。</div>' : '';
