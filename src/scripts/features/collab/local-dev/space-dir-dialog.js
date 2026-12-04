@@ -2,7 +2,8 @@ import { $ } from '../../../core/dom.js';
 import { toast } from '../../../core/toast.js';
 import { tkProjectById } from '../../tasks-v2/data.js';
 import { wsById } from '../../../core/workspace-tree.js';
-import { LD_WORKSPACE_ROOT, ldBindSpaceDir, ldCheckSpaceDir, ldDefaultSpaceDir, ldEsc, ldHide, ldShow, ldSpaceDir, ldVisible } from './core.js';
+import { LD_WORKSPACE_ROOT, ldBindSpaceDir, ldCheckSpaceDir, ldDefaultSpaceDir, ldEnvironmentId, ldEsc, ldHide, ldRepoPermission, ldShow, ldSpaceDir, ldVisible } from './core.js';
+import { buildOrderedRepos, buildRepoList } from '../repository-config.js';
 
 /* 本地开发 · 空间本机目录弹窗（#ldSpaceDirOverlay）。
    一个空间一个本机目录，默认 <本机根目录>/<空间名>，可自定义；各仓库的缓存和任务工作树都放在这个目录下，
@@ -22,7 +23,7 @@ export function ldOpenSpaceDirDialog(spaceId, wsId, onDone) {
   returnFocus = document.activeElement;
   form = { spaceId:spaceId, wsId:wsId || '', name:name, defaultPath:defaultPath, current:current,
     mode:custom ? 'custom' : 'default', customPath:custom ? current.path : LD_WORKSPACE_ROOT + '/', error:'', onDone:onDone || null };
-  $('#ldSpaceDirTitle').textContent = current ? '修改本机目录' : '初始化本机目录';
+  $('#ldSpaceDirTitle').textContent = current ? '空间设置' : '初始化空间';
   $('#ldSpaceDirDone').textContent = current ? '保存' : '初始化';
   render();
   ldShow('#ldSpaceDirOverlay');
@@ -34,9 +35,34 @@ function card(value, title, desc) {
     + '<span class="ld-dir-card-radio" aria-hidden="true"></span><span class="ld-dir-card-body"><strong>' + title + '</strong>'
     + (desc ? '<span class="ld-dir-card-desc" title="' + ldEsc(desc) + '">' + ldEsc(desc) + '</span>' : '') + '</span></label>';
 }
+function renderSpaceRepos() {
+  var project = tkProjectById(form.spaceId);
+  if (!project) return '';
+  var list = buildRepoList(project, form.wsId || '');
+  var rows = buildOrderedRepos(list);
+  if (!rows.length) return '';
+  return '<div class="ld-form-field"><label class="ld-form-label">代码仓库（' + rows.length + '）</label><div class="ld-spacedir-repos">'
+    + rows.map(function (r) {
+      var primary = r.key === list.defaultRepo || rows.length === 1;
+      var target = ldEnvironmentId({ repo: r.repo, baseBranch: r.baseBranch, name: r.name, spaceId: form.spaceId, workspaceId: form.wsId || '' });
+      var perm = ldRepoPermission(target);
+      var stateCls = perm.ready ? 'is-ready' : perm.key === 'unchecked' ? 'is-pending' : 'is-warn';
+      return '<div class="ld-spacedir-repo-row">'
+        + '<div class="ld-spacedir-repo-main">'
+        + '<div class="ld-spacedir-repo-head"><strong>' + ldEsc(r.name || r.repo) + '</strong>'
+        + (primary ? '<span class="ld-spacedir-primary">主仓库</span>' : '')
+        + '<span class="ld-spacedir-branch">' + ldEsc(r.baseBranch || 'main') + '</span></div>'
+        + '<div class="ld-spacedir-repo-url" title="' + ldEsc(r.repo) + '">' + ldEsc(r.repo) + '</div>'
+        + '</div>'
+        + '<span class="ld-spacedir-repo-state ' + stateCls + '">' + ldEsc(perm.label) + '</span>'
+        + '</div>';
+    }).join('')
+    + '</div></div>';
+}
 function render() {
   if (!form) return;
-  $('#ldSpaceDirBody').innerHTML = '<div class="ld-form-field"><div class="ld-dir-cards" role="radiogroup" aria-label="本机目录">'
+  $('#ldSpaceDirBody').innerHTML = renderSpaceRepos()
+    + '<div class="ld-form-field"><label class="ld-form-label">本机代码目录</label><div class="ld-dir-cards" role="radiogroup" aria-label="本机目录">'
     + card('default', '默认目录', form.defaultPath) + card('custom', '自定义目录', '') + '</div>'
     + (form.mode === 'custom' ? '<input type="text" class="ld-input ld-spacedir-input" id="ldSpaceDirPath" aria-label="自定义目录路径" value="' + ldEsc(form.customPath) + '" spellcheck="false" autocomplete="off">' : '')
     + '</div>' + (form.error ? '<p class="ld-form-error" role="alert">' + ldEsc(form.error) + '</p>' : '');

@@ -85,6 +85,19 @@
 /* 空间本机目录弹窗（space-dir-dialog.js）与准备执行环境里的多仓检查清单 */
 .ld-spacedir-input{width:100%;margin-top:8px}
 .ld-spacedir-input:focus-visible{border-color:var(--border-focus)}
+.ld-spacedir-repos{border:1px solid var(--border);border-radius:10px;background:var(--bg);max-height:180px;overflow:auto}
+.ld-spacedir-repo-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px}
+.ld-spacedir-repo-row + .ld-spacedir-repo-row{border-top:1px solid var(--divider)}
+.ld-spacedir-repo-main{min-width:0;flex:1;display:grid;gap:2px}
+.ld-spacedir-repo-head{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
+.ld-spacedir-repo-head strong{font-size:var(--font-size-14);font-weight:500;color:var(--text)}
+.ld-spacedir-primary{padding:0 6px;border-radius:4px;background:var(--brand-fill);color:var(--brand);font-size:var(--font-size-12);line-height:20px}
+.ld-spacedir-branch{padding:0 6px;border-radius:4px;background:var(--tag-bg);color:var(--text-secondary);font-family:Monaco,Menlo,monospace;font-size:var(--font-size-12);line-height:20px}
+.ld-spacedir-repo-url{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-size-12);color:var(--text-secondary)}
+.ld-spacedir-repo-state{flex:none;padding:2px 8px;border-radius:4px;font-size:var(--font-size-12);font-weight:500}
+.ld-spacedir-repo-state.is-ready{background:var(--success-bg);color:var(--success)}
+.ld-spacedir-repo-state.is-pending{background:var(--brand-fill);color:var(--brand)}
+.ld-spacedir-repo-state.is-warn{background:var(--danger-bg);color:var(--danger)}
 .ld-form-error{margin:8px 0 0;font-size:var(--font-size-12);line-height:18px;color:var(--danger)}
 .ld-repo-checks{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--border);border-radius:12px}
 .ld-repo-check{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 12px;border-top:1px solid var(--divider)}
