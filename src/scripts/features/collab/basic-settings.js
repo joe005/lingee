@@ -118,13 +118,13 @@ function repo(p, ws) {
     .map((item, index) => ({ item, index }))
     .sort((a, b) => (a.item.key === effective.defaultRepo ? -1 : b.item.key === effective.defaultRepo ? 1 : a.index - b.index));
   const rows = ordered.map(({ item, index }) => repoCard(p, ws, item, index, editable, effective.repositories, effective.defaultRepo)).join('');
-  const add = editable ? '<button type="button" class="ld-set-btn ld-set-btn--primary cv-settings-action cv-repo-add-btn" data-cv-repo-add>' + PLUS_ICON + '新增仓库</button>' : '';
+  const add = editable && count ? '<button type="button" class="ld-set-btn ld-set-btn--primary cv-settings-action cv-repo-add-btn" data-cv-repo-add>' + PLUS_ICON + '新增仓库</button>' : '';
   const emptyCard = !count
     ? '<div class="cv-repo-empty-card">'
       + '<div class="cv-repo-empty-icon" aria-hidden="true">' + REPO_ICONS.repo + '</div>'
       + '<div class="cv-repo-empty-title">当前空间还没有代码仓库</div>'
       + '<p class="cv-repo-empty-desc">' + (editable ? '添加代码仓库后可配置基准分支、初始化本机工作目录，并在协作任务中使用' : '请联系空间负责人或管理员添加代码仓库') + '</p>'
-      + (editable ? '<button type="button" class="ld-set-btn cv-repo-empty-btn" data-cv-repo-add>' + PLUS_ICON + '新增仓库</button>' : '')
+      + (editable ? '<button type="button" class="ld-set-btn ld-set-btn--primary cv-settings-action cv-repo-add-btn" data-cv-repo-add>' + PLUS_ICON + '新增仓库</button>' : '')
       + '</div>'
     : '';
   const repoListSection = '<section class="cv-repo-section" aria-label="代码仓库">'
