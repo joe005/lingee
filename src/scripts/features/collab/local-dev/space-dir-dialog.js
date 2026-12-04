@@ -22,7 +22,8 @@ export function ldOpenSpaceDirDialog(spaceId, wsId, onDone) {
   var custom = current && current.path !== defaultPath;
   returnFocus = document.activeElement;
   form = { spaceId:spaceId, wsId:wsId || '', name:name, defaultPath:defaultPath, current:current,
-    mode:custom ? 'custom' : 'default', customPath:custom ? current.path : LD_WORKSPACE_ROOT + '/', error:'', onDone:onDone || null };
+    mode:custom ? 'custom' : 'default', customPath:custom ? current.path : LD_WORKSPACE_ROOT + '/',
+    autoCleanWorktree:!!current?.autoCleanWorktree, error:'', onDone:onDone || null };
   $('#ldSpaceDirTitle').textContent = current ? '空间设置' : '初始化空间';
   $('#ldSpaceDirDone').textContent = current ? '保存' : '初始化';
   render();
@@ -65,8 +66,13 @@ function render() {
     + '<div class="ld-form-field"><label class="ld-form-label">本机代码目录</label><div class="ld-dir-cards" role="radiogroup" aria-label="本机目录">'
     + card('default', '默认目录', form.defaultPath) + card('custom', '自定义目录', '') + '</div>'
     + (form.mode === 'custom' ? '<input type="text" class="ld-input ld-spacedir-input" id="ldSpaceDirPath" aria-label="自定义目录路径" value="' + ldEsc(form.customPath) + '" spellcheck="false" autocomplete="off">' : '')
-    + '</div>' + (form.error ? '<p class="ld-form-error" role="alert">' + ldEsc(form.error) + '</p>' : '');
-  var unchanged = form.current && form.current.path === selectedPath() && !form.current.legacy;
+    + '</div>'
+    + '<div class="ld-spacedir-cleanup-row">'
+    + '<div class="ld-spacedir-cleanup-meta"><strong>任务完成或取消后自动清理本机 worktree</strong><span>仅清理干净工作区，有未提交改动或被占用时不强删；仅对当前设备生效</span></div>'
+    + '<button type="button" role="switch" aria-checked="' + (form.autoCleanWorktree ? 'true' : 'false') + '" aria-label="任务完成或取消后自动清理本机 worktree" class="ld-spacedir-switch' + (form.autoCleanWorktree ? ' is-on' : '') + '" data-ld-spacedir-autoclean><span class="ld-spacedir-switch-thumb" aria-hidden="true"></span></button>'
+    + '</div>'
+    + (form.error ? '<p class="ld-form-error" role="alert">' + ldEsc(form.error) + '</p>' : '');
+  var unchanged = form.current && form.current.path === selectedPath() && !!form.current.autoCleanWorktree === !!form.autoCleanWorktree && !form.current.legacy;
   $('#ldSpaceDirDone').disabled = !selectedPath() || selectedPath() === LD_WORKSPACE_ROOT + '/' || unchanged;
 }
 function close() {
@@ -76,11 +82,11 @@ function close() {
   returnFocus = null;
 }
 function submit() {
-  var path = selectedPath(), error = ldCheckSpaceDir(form.spaceId, form.wsId, path) || ldBindSpaceDir(form.spaceId, form.wsId, path, form.mode === 'custom' ? 'existing' : 'auto');
+  var path = selectedPath(), error = ldCheckSpaceDir(form.spaceId, form.wsId, path) || ldBindSpaceDir(form.spaceId, form.wsId, path, form.mode === 'custom' ? 'existing' : 'auto', form.autoCleanWorktree);
   if (error) { form.error = error; render(); return; }
   var done = form.onDone, changed = !!form.current;
   close();
-  toast(changed ? '本机目录已更改' : '本机目录已初始化', 'success');
+  toast(changed ? '本机设置已保存' : '空间已初始化', 'success');
   if (done) done();
 }
 
@@ -91,6 +97,7 @@ export function initSpaceDirDialog() {
     var t = e.target;
     if (!(t instanceof Element) || !form) return;
     if (t === overlay || t.closest('[data-ld-spacedir-close]')) { close(); return; }
+    if (t.closest('[data-ld-spacedir-autoclean]')) { form.autoCleanWorktree = !form.autoCleanWorktree; render(); return; }
     if (t.closest('#ldSpaceDirDone')) submit();
   });
   overlay.addEventListener('change', function (e) {
@@ -102,7 +109,7 @@ export function initSpaceDirDialog() {
   overlay.addEventListener('input', function (e) {
     if (!form || e.target.id !== 'ldSpaceDirPath') return;
     form.customPath = e.target.value; form.error = '';
-    var unchanged = form.current && form.current.path === selectedPath() && !form.current.legacy;
+    var unchanged = form.current && form.current.path === selectedPath() && !!form.current.autoCleanWorktree === !!form.autoCleanWorktree && !form.current.legacy;
     $('#ldSpaceDirDone').disabled = !selectedPath() || selectedPath() === LD_WORKSPACE_ROOT + '/' || unchanged;
     overlay.querySelector('.ld-form-error')?.remove();
   });

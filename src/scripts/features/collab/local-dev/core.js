@@ -117,7 +117,7 @@ export function ldSpaceRepoCachePath(dirPath, repoKey) { return dirPath + '/.lin
 export function ldDefaultSpaceDir(name) { return LD_WORKSPACE_ROOT + '/' + (String(name || '空间').trim().replace(/[\\/:*?"<>|\s]+/g, '-') || '空间'); }
 export function ldSpaceDir(spaceId, wsId, userId) {
   var mine = ldStateOf(userId), saved = mine.spaceDirs[ldSpaceDirKey(spaceId, wsId)];
-  if (saved) return Object.assign({ legacy:false }, saved);
+  if (saved) return Object.assign({ legacy:false, autoCleanWorktree:false }, saved);
   /* 兼容：此前按仓库初始化过的空间，取该空间任一已绑定仓库的目录作为空间目录展示 */
   var project = tkProjectById(spaceId);
   var legacy = project ? buildRepoList(project, wsId || '').repositories.map(function (r) {
@@ -138,11 +138,11 @@ export function ldCheckSpaceDir(spaceId, wsId, path) {
   if (/conflict/i.test(path)) return '目录里已有同名文件，未覆盖；请移走或改名后重试';
   return '';
 }
-export function ldBindSpaceDir(spaceId, wsId, path, mode) {
+export function ldBindSpaceDir(spaceId, wsId, path, mode, autoCleanWorktree) {
   var error = ldCheckSpaceDir(spaceId, wsId, path);
   if (error) return error;
   var mine = ldMine();
-  mine.spaceDirs[ldSpaceDirKey(spaceId, wsId)] = { path:path, mode:mode, initializedAt:ldNow() };
+  mine.spaceDirs[ldSpaceDirKey(spaceId, wsId)] = { path:path, mode:mode, autoCleanWorktree:!!autoCleanWorktree, initializedAt:ldNow() };
   if (!ldSaveMine(mine)) return '保存失败，请重试';
   /* 初始化时一并检测空间现有的仓库；之后新增的仓库显示「待检测」 */
   ldRecordChecks();
