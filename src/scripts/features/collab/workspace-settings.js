@@ -26,8 +26,8 @@ function syncAdminTab() {
 
 /* 「第三方集成 › 禅道」暂时下线（2026-11-18）：入口和分组标题都不显示，页面代码保留，恢复时从这里去掉即可 */
 var OFFLINE_TABS = ['zentao'];
-/* 所有成员都能看的分类：基本信息（非负责人、管理员只读）、Git 账号、仓库；其余需要空间管理权限 */
-var PERSONAL_TABS = ['general', 'git', 'repo'];
+/* 所有成员都能看的分类：基本信息、Git 账号、仓库、成员、智能体/智能体团队（非负责人、管理员对空间配置只读） */
+var VISIBLE_TABS = ['general', 'git', 'repo', 'members', 'agents'];
 /* 本机没装 Git：提示条放在设置卡片上方，切到哪个分类都在（UE 2026-11-25） */
 function renderGitBanner() {
   var box = $('#cvSettingsGitBanner');
@@ -53,7 +53,7 @@ function mount() {
   if (!basic) return;
   var management = canViewWorkspaceSettings();
   if (OFFLINE_TABS.indexOf(currentTab) >= 0) currentTab = 'repo';
-  if (!management && PERSONAL_TABS.indexOf(currentTab) < 0) currentTab = 'general';
+  if (VISIBLE_TABS.indexOf(currentTab) < 0) currentTab = 'general';
   var personal = currentTab === 'git';
   basic.hidden = personal;
   if (personal) basic.innerHTML = '';
@@ -61,7 +61,7 @@ function mount() {
   $('#cvIntegrationSettingsLabel').hidden = true;
   document.querySelectorAll('[data-cv-basic-tab]').forEach(function (button) {
     var tab = button.dataset.cvBasicTab;
-    button.hidden = OFFLINE_TABS.indexOf(tab) >= 0 || (!management && PERSONAL_TABS.indexOf(tab) < 0);
+    button.hidden = OFFLINE_TABS.indexOf(tab) >= 0 || VISIBLE_TABS.indexOf(tab) < 0;
     var on = tab === currentTab;
     button.classList.toggle('is-on', on);
     if (on) button.setAttribute('aria-current', 'page'); else button.removeAttribute('aria-current');

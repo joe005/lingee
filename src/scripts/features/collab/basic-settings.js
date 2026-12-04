@@ -339,7 +339,7 @@ function members(p, ws) {
 }
 export function renderBasicSettings(host, tab) {
   var s = scope();
-  if (!basicCanViewManagement(s.p, s.ws) && tab !== 'repo' && tab !== 'general') tab = 'general';
+  if (!['general', 'repo', 'members', 'agents', 'zentao'].includes(tab)) tab = 'general';
   currentTab = tab;
   delete host.dataset.recruitmentPage;
   if (tab === 'agents') { host.classList.remove('is-member-list'); renderRecruitmentSettings(host); return; }
