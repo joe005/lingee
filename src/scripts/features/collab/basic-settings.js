@@ -165,13 +165,13 @@ var REPO_ICONS = {
   key:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></svg>',
   folder:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'
 };
-/* 一个空间一个本机目录：目录在仓库列表上方统一初始化或修改；仓库卡片显示 Git 权限并提供「检测」（含选择 Git 账号）。 */
+/* 一个空间一个本机目录：左组为目录标签与路径，右组为就绪状态与初始化/修改按钮（与 lingee-build space-repo-pane.tsx 对齐）。 */
 function spaceDirectoryStatus(p, ws) {
   const dir = ldSpaceDir(p.id, ws?.id || '');
   const busy = dir ? ldSpaceDirChangeError(p.id, ws?.id || '') : '';
   return '<div class="cv-repo-local cv-repo-spacedir ' + (dir ? 'is-ready' : 'is-pending') + '"><span class="cv-repo-local-label">' + REPO_ICONS.folder + '本机目录</span>'
-    + '<span class="cv-repo-local-state"><i aria-hidden="true"></i>' + (dir ? '已就绪' : '未初始化') + '</span>'
     + '<span class="cv-repo-local-path" title="' + esc(dir?.path || '') + '">' + esc(dir?.path || '') + '</span>'
+    + '<span class="cv-repo-local-state"><i aria-hidden="true"></i>' + (dir ? '已就绪' : '未初始化') + '</span>'
     + '<button type="button" class="cv-repo-init-btn" data-cv-space-dir' + (busy ? ' disabled title="' + esc(busy) + '"' : '') + '>' + (dir ? '修改' : '初始化') + '</button></div>';
 }
 function repoTarget(p, ws, item) { return ldEnvironmentId({repo:item.repo,baseBranch:item.baseBranch,name:item.name,spaceId:p.id,workspaceId:ws?.id || ''}); }
