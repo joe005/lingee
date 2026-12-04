@@ -330,12 +330,15 @@
 #niuCreateOverlay .niu-repos-trigger:disabled { cursor: default; }
 #niuCreateOverlay .niu-repos-popup { max-height: 280px; overscroll-behavior: contain; }
 #niuCreateOverlay .niu-repos-list { margin: 0; padding: 0; list-style: none; }
-#niuCreateOverlay .niu-repos-option { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 8px; border-radius: 8px; font-size: var(--font-size-14); color: var(--text); cursor: pointer; }
+#niuCreateOverlay .niu-repos-option { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 8px; border-radius: 8px; font-size: var(--font-size-14); color: var(--text); }
 #niuCreateOverlay .niu-repos-option:hover { background: var(--hover); }
+#niuCreateOverlay .niu-repos-option-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 #niuCreateOverlay .niu-repos-popup .niu-repos-option input[type=checkbox] { flex: none; box-sizing: border-box; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: var(--brand); }
 #niuCreateOverlay .niu-repos-popup .niu-repos-option input[type=checkbox]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 #niuCreateOverlay .niu-repos-option-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#niuCreateOverlay .niu-repos-option small { flex: none; color: var(--text-secondary); font-size: var(--font-size-12); }
+#niuCreateOverlay .niu-repos-branch-input { flex: none; box-sizing: border-box; width: 120px; height: 28px; min-height: 0; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font-family: Monaco, Menlo, monospace; font-size: var(--font-size-12); }
+#niuCreateOverlay .niu-repos-branch-input:hover { border-color: var(--border-hover); }
+#niuCreateOverlay .niu-repos-branch-input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; border-color: var(--border-focus); }
 #niuCreateOverlay .niu-repos-tag { flex: none; padding: 0 6px; border-radius: 4px; background: var(--brand-fill); color: var(--brand); font-size: var(--font-size-12); line-height: 20px; }
 #niuCreateOverlay .niu-repos-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 

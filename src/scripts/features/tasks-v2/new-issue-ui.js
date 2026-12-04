@@ -196,10 +196,11 @@ function renderWorkspaceRepoHint(preferred, preserveInvalid = false) {
   else { selectedRepoKeys = list.repositories.length === 1 ? [list.repositories[0].key] : []; renderRepoPicker(); }
 }
 /* 代码仓库下拉：单仓自动选中；多仓默认选中主仓库，主仓库置顶并标记，可逐个勾选，保存时至少选一个。
-   新任务沿用仓库的基准分支。
+   新任务默认沿用空间仓库的基准分支，首次执行前可按任务需要按仓覆盖（如 sit、release/*）。
    默认仓库（会话打开、文档落点）= 选中了主仓库就是主仓库，否则按列表顺序取第一个；写回隐藏的 #niuRepository，单仓逻辑沿用它。
-   首次执行后仓库范围固定，编辑时只读。 */
+   首次执行后仓库范围与基准分支锁定，编辑时只读。 */
 let selectedRepoKeys = [];
+let draftRepoBranches = {};
 function currentRepoList() {
   const p = tkProjectById(selectedProjectId);
   return p ? buildRepoList(p, byId('niuWorkspace').value) : {repositories:[], defaultRepo:''};
@@ -211,6 +212,39 @@ function setRepoKeys(keys) {
   selectedRepoKeys = buildOrderedRepos(list).map(r => r.key).filter(key => keys.includes(key));
   if (list.repositories.length > 1) byId('niuRepository').value = buildDefaultRepoKey(selectedRepoKeys, list);
   renderRepoPicker();
+}
+function resolvedBranchFor(row, snapshot) {
+  const key = row.repoKey || row.key;
+  if (snapshot?.length) return row.baseBranch;
+  const custom = (draftRepoBranches[key] || '').trim();
+  return custom || row.baseBranch;
+}
+function collectRepoBranches(repoList, keys) {
+  const result = {};
+  (repoList?.repositories || []).forEach(r => {
+    if (!keys.includes(r.key)) return;
+    const custom = (draftRepoBranches[r.key] || '').trim();
+    if (custom && custom !== r.baseBranch) result[r.key] = custom;
+  });
+  return result;
+}
+function renderRepoTriggerText(list, task) {
+  const snapshot = task?.reposSnapshot?.length ? task.reposSnapshot : task?.repoSnapshot ? [task.repoSnapshot] : [];
+  const rows = snapshot.length ? snapshot : buildOrderedRepos(list);
+  const selected = snapshot.length || rows.length === 1 ? rows : rows.filter(r => selectedRepoKeys.includes(r.key));
+  const labels = selected.map(r => {
+    const key = r.repoKey || r.key;
+    const name = r.name || list.repositories.find(repo => repo.key === key)?.name || key.split('/').pop();
+    const branch = resolvedBranchFor(r, snapshot);
+    return { name, branch, address: r.repo || key };
+  });
+  const trigger = byId('niuReposTrigger');
+  byId('niuReposName').innerHTML = labels.length ? labels.map(({name, branch}) =>
+    escapeHtml(name) + (branch ? ' <span class="niu-repos-branch-tag">' + escapeHtml(branch) + '</span>' : '')
+  ).join('; ') : '请选择代码仓库';
+  trigger.classList.toggle('is-placeholder', !labels.length);
+  trigger.title = labels.map(({address, branch}) => branch ? address + ' (' + branch + ')' : address).join('; ');
+  trigger.setAttribute('aria-label', labels.length ? '代码仓库：' + labels.map(({name, branch}) => branch ? name + '，分支 ' + branch : name).join('; ') : '选择代码仓库');
 }
 function renderRepoPicker() {
   const field = byId('niuReposField'), list = currentRepoList(), task = editingTask();
@@ -224,21 +258,8 @@ function renderRepoPicker() {
   byId('niuReposEmpty').hidden = !empty;
   if (empty) { closeRepoPopup(); return; }
   const locked = reposLocked(task);
-  const selected = snapshot.length || rows.length === 1 ? rows : rows.filter(r => selectedRepoKeys.includes(r.key));
-  const labels = selected.map(r => {
-    const key = r.repoKey || r.key;
-    const name = r.name || list.repositories.find(repo => repo.key === key)?.name || key.split('/').pop();
-    const branch = snapshot.length ? r.baseBranch : task?.repoBranches?.[key] || r.baseBranch;
-    return { name, branch, address: r.repo || key };
-  });
-  const trigger = byId('niuReposTrigger');
-  byId('niuReposName').innerHTML = labels.length ? labels.map(({name, branch}) =>
-    escapeHtml(name) + (branch ? ' <span class="niu-repos-branch-tag">' + escapeHtml(branch) + '</span>' : '')
-  ).join('; ') : '请选择代码仓库';
-  trigger.classList.toggle('is-placeholder', !labels.length);
-  trigger.disabled = locked;
-  trigger.title = labels.map(({address, branch}) => branch ? address + ' (' + branch + ')' : address).join('; ');
-  trigger.setAttribute('aria-label', labels.length ? '代码仓库：' + labels.map(({name, branch}) => branch ? name + '，分支 ' + branch : name).join('; ') : '选择代码仓库');
+  renderRepoTriggerText(list, task);
+  byId('niuReposTrigger').disabled = locked;
   if (locked) closeRepoPopup();
   if (!byId('niuReposPopup').hidden) {
     renderRepoPopup();
@@ -248,9 +269,15 @@ function renderRepoPicker() {
 function renderRepoPopup() {
   const list = currentRepoList(), rows = buildOrderedRepos(list);
   const single = rows.length === 1;
-  byId('niuReposPopup').innerHTML = '<ul class="niu-repos-list">' + rows.map(r => '<li><label class="niu-repos-option"><input type="checkbox" data-niu-repo-key="' + escapeHtml(r.key) + '"' + (single ? ' checked disabled' : selectedRepoKeys.includes(r.key) ? ' checked' : '') + '>'
-      + '<span class="niu-repos-option-name" title="' + escapeHtml(r.repo) + '">' + escapeHtml(r.repo) + '</span>' + (r.key === list.defaultRepo ? '<span class="niu-repos-tag">主仓库</span>' : '')
-      + '<small>' + escapeHtml(r.baseBranch) + '</small></label></li>').join('') + '</ul>';
+  const presets = Array.from(new Set(['develop', 'sit', 'main', 'master'].concat(rows.map(r => r.baseBranch).filter(Boolean))));
+  byId('niuReposPopup').innerHTML = '<ul class="niu-repos-list">' + rows.map(r => {
+    const branch = (draftRepoBranches[r.key] || '').trim() || r.baseBranch;
+    return '<li><div class="niu-repos-option">'
+      + '<label class="niu-repos-option-main"><input type="checkbox" data-niu-repo-key="' + escapeHtml(r.key) + '"' + (single ? ' checked disabled' : selectedRepoKeys.includes(r.key) ? ' checked' : '') + '>'
+      + '<span class="niu-repos-option-name" title="' + escapeHtml(r.repo) + '">' + escapeHtml(r.repo) + '</span>' + (r.key === list.defaultRepo ? '<span class="niu-repos-tag">主仓库</span>' : '') + '</label>'
+      + '<input type="text" class="niu-repos-branch-input" data-niu-repo-branch="' + escapeHtml(r.key) + '" list="niuRepoBranchOptions" value="' + escapeHtml(branch) + '" placeholder="' + escapeHtml(r.baseBranch) + '" aria-label="' + escapeHtml(r.name || r.repo) + ' 基准分支" title="默认沿用空间基准分支，首次执行前可按任务需要修改">'
+      + '</div></li>';
+  }).join('') + '</ul><datalist id="niuRepoBranchOptions">' + presets.map(b => '<option value="' + escapeHtml(b) + '"></option>').join('') + '</datalist>';
 }
 function positionRepoPopup() {
   const popup = byId('niuReposPopup');
@@ -509,6 +536,7 @@ export function openNewIssueCreate(projectId) {
   byId('niuProject').value = selectedProjectId;
   byId('niuRepository').value = '';
   selectedRepoKeys = [];
+  draftRepoBranches = {};
   const activeScope = getSpaceScope();
   renderWorkspaceOptions(activeScope.project === selectedProjectId ? activeScope.ws : '');
   byId('niuProjectTrigger').classList.toggle('is-placeholder', !selectedProjectId);
@@ -544,6 +572,7 @@ export function openNewIssueCopy(taskId) {
   byId('niuPriority').value = source.priority || 'medium';
   if (tkPeopleInProject(source.project).some(person => person.id === source.assignee)) selectedOwnerId = source.assignee;
   selectedRepoKeys = buildTaskRepoKeys(source, tkProjectById(source.project));
+  draftRepoBranches = { ...(source.repoBranches || {}) };
   renderWorkspaceOptions(source.workspaceId || '');
   fillTeamOptions(executorKeyOf(source), source.issueType);
   renderWorkspaceRepoHint(source.repositoryKey || buildRepoIdentity(buildTaskRepoConfig(source, tkProjectById(source.project)).repo));
@@ -574,6 +603,7 @@ export function openNewIssueEdit(taskId) {
   selectedProjectId = task.project;
   byId('niuProject').value = task.project;
   selectedRepoKeys = buildTaskRepoKeys(task, tkProjectById(task.project));
+  draftRepoBranches = { ...(task.repoBranches || {}) };
   renderWorkspaceOptions(task.workspaceId || '');
   renderWorkspaceRepoHint(task.repositoryKey || buildRepoIdentity(buildTaskRepoConfig(task, tkProjectById(task.project)).repo), true);
   byId('niuProjectTrigger').classList.remove('is-placeholder');
@@ -668,6 +698,9 @@ async function createTask(startNow) {
   if (!ownLocked && multiRepo && !selectedRepoKeys.length) { toast('请选择代码仓库', 'warning'); selectCreateTab('info'); openRepoPopup(); return; }
   const repositoryKeys = multiRepo ? selectedRepoKeys.slice() : undefined;
   const repositoryKey = multiRepo ? buildDefaultRepoKey(repositoryKeys, repoList) : byId('niuRepository').value;
+  const activeKeys = multiRepo ? repositoryKeys : (repositoryKey ? [repositoryKey] : []);
+  const repoBranches = collectRepoBranches(repoList, activeKeys);
+  const repoBranchesPatch = Object.keys(repoBranches).length ? { repoBranches } : { repoBranches: undefined };
   if (!ownLocked && repositoryKey && !tkGetTasks().find(item => item.id === editingTaskId)?.repoSnapshot && !repoList.repositories.some(r => r.key === repositoryKey)) { toast('所选仓库关联已移除，请重新选择', 'warning'); selectCreateTab('info'); return; }
   const issueType = byId('niuType').value;
   const {teamId,expertId} = executorFields(byId('niuTeam').value);
@@ -707,7 +740,7 @@ async function createTask(startNow) {
     if (tkTaskFieldEditable(task, 'content')) Object.assign(patch, { desc: description, attachments, priority: byId('niuPriority').value });
     const executionEditable = tkTaskFieldEditable(task, 'execution');
     if (executionEditable) Object.assign(patch, { assignee: owner, teamId, expertId });
-    if (!ownLocked) Object.assign(patch, { project, workspaceId, repositoryKey, ...(repositoryKeys ? {repositoryKeys} : {}), issueType });
+    if (!ownLocked) Object.assign(patch, { project, workspaceId, repositoryKey, ...(repositoryKeys ? {repositoryKeys} : {}), ...repoBranchesPatch, issueType });
     if (executionEditable && JSON.stringify(draftStages) !== initialPlanSnapshot) {
       patch.executionPlan = draftStages.map(stage => ({ ...stage }));
       patch.planStatus = 'draft';
@@ -729,7 +762,7 @@ async function createTask(startNow) {
     return;
   }
   const created = tkAddTask({
-    repositoryKey, ...(repositoryKeys ? {repositoryKeys} : {}), workspaceId, title, desc: description, issueType, attachments,
+    repositoryKey, ...(repositoryKeys ? {repositoryKeys} : {}), ...(Object.keys(repoBranches).length ? { repoBranches } : {}), workspaceId, title, desc: description, issueType, attachments,
     status: 'backlog', priority: byId('niuPriority').value, dueDate: copiedTaskFields?.dueDate || '',
     assignee: owner, createdBy: tkCurrentUserId(), project, teamId, expertId, labels: copiedTaskFields?.labels || [], module: copiedTaskFields?.module || '',
     executionPlan: draftStages.map(stage => ({ ...stage })),
@@ -873,6 +906,15 @@ export function initNewIssueUI(renderCallback, detailCallback) {
     const key = box.dataset.niuRepoKey;
     setRepoKeys(box.checked ? selectedRepoKeys.concat(key) : selectedRepoKeys.filter(item => item !== key));
     byId('niuReposPopup').querySelector('[data-niu-repo-key="' + CSS.escape(key) + '"]')?.focus({ preventScroll: true });
+  });
+  byId('niuReposPopup').addEventListener('input', event => {
+    const branchInput = event.target.closest('[data-niu-repo-branch]');
+    if (!branchInput) return;
+    const key = branchInput.dataset.niuRepoBranch;
+    const val = branchInput.value.trim();
+    if (val) draftRepoBranches[key] = val;
+    else delete draftRepoBranches[key];
+    renderRepoTriggerText(currentRepoList(), editingTask());
   });
   byId('niuCreateOverlay').addEventListener('keydown', event => {
     if (event.key === 'Escape' && !byId('niuReposPopup').hidden) { event.stopPropagation(); closeRepoPopup(true); }
