@@ -314,7 +314,9 @@ function showCard(id){
   const status=visibleStatus(m);
   const canSubmit=canManage(m)&&!!m.pendingVersion;
   const manageActions=canManage(m)&&!m.pendingVersion&&m.activeVersion?`<button type="button" class="platform-link" data-platform-toggle="${xesc(id)}">${m.status==='offline'?'重新上架':'下架'}</button>`:'';
-  assetReviewDialog(`${team?'智能体团队':platformExpertName()}详情`,`<div class="platform-detail-headline"><strong>${xesc(d.name)}</strong><span>V${row.version}</span></div><dl class="platform-info-list"><dt>状态</dt><dd>${status==='draft'?'草稿':status==='review'?'待审核':status==='offline'?'已下架':'已上架'}</dd><dt>当前上架</dt><dd>${m.activeVersion?'V'+xesc(m.activeVersion):'暂无'}</dd>${m.activeVersion?`<dt>可见范围</dt><dd><span>${xesc(visibilityDetailLabel(visibilityOf(m)))}</span>${canEditVisibility(m)?` <button type="button" class="platform-link" data-platform-visibility="${xesc(id)}">修改</button>`:''}</dd>`:''}<dt>最新版本</dt><dd>V${xesc(row.version)}</dd><dt>编码</dt><dd>${xesc(d.code||d.id)}</dd><dt>简介</dt><dd>${xesc(d.desc||'暂无')}</dd><dt>更新说明</dt><dd>${xesc(row.note)}</dd><dt>更新时间</dt><dd>${xesc(row.at)}</dd>${team?platformTeamFields(d,resolveMember):`<dt>技能数</dt><dd>${(d.skills||[]).length}</dd>`}</dl>${team?platformTeamMembers(d,resolveMember):platformExpertSkills(d)}<div class="platform-dialog-links"><button type="button" class="platform-link" data-platform-history="${xesc(id)}">查看历史版本</button> <button type="button" class="platform-link" data-platform-export="${xesc(id)}" data-platform-version="${row.version}">导出 ZIP</button> ${manageActions}${canDeleteEnterpriseAsset(m)?`<button type="button" class="platform-link platform-delete" data-platform-delete="${xesc(id)}">删除</button>`:''}</div>`,canSubmit?()=>publishPending(id):null,canSubmit?(m.reviewSubmitted?'审核通过':'提交审核'):'关闭');
+  const showVis=m.activeVersion||m.draftVisibility||m.scope;
+  const visValue=m.activeVersion?visibilityOf(m):normalizeVisibility(m.draftVisibility||visibilityOf(m));
+  assetReviewDialog(`${team?'智能体团队':platformExpertName()}详情`,`<div class="platform-detail-headline"><strong>${xesc(d.name)}</strong><span>V${row.version}</span></div><dl class="platform-info-list"><dt>状态</dt><dd>${status==='draft'?'草稿':status==='review'?'待审核':status==='offline'?'已下架':'已上架'}</dd><dt>当前上架</dt><dd>${m.activeVersion?'V'+xesc(m.activeVersion):'暂无'}</dd>${showVis?`<dt>可见范围</dt><dd><span>${xesc(visibilityDetailLabel(visValue))}</span>${canEditVisibility(m)?` <button type="button" class="platform-link" data-platform-visibility="${xesc(id)}">修改</button>`:''}</dd>`:''}<dt>最新版本</dt><dd>V${xesc(row.version)}</dd><dt>编码</dt><dd>${xesc(d.code||d.id)}</dd><dt>简介</dt><dd>${xesc(d.desc||'暂无')}</dd><dt>更新说明</dt><dd>${xesc(row.note)}</dd><dt>更新时间</dt><dd>${xesc(row.at)}</dd>${team?platformTeamFields(d,resolveMember):`<dt>技能数</dt><dd>${(d.skills||[]).length}</dd>`}</dl>${team?platformTeamMembers(d,resolveMember):platformExpertSkills(d)}<div class="platform-dialog-links"><button type="button" class="platform-link" data-platform-history="${xesc(id)}">查看历史版本</button> <button type="button" class="platform-link" data-platform-export="${xesc(id)}" data-platform-version="${row.version}">导出 ZIP</button> ${manageActions}${canDeleteEnterpriseAsset(m)?`<button type="button" class="platform-link platform-delete" data-platform-delete="${xesc(id)}">删除</button>`:''}</div>`,canSubmit?()=>publishPending(id):null,canSubmit?(m.reviewSubmitted?'审核通过':'提交审核'):'关闭');
 }
 /* 空间待审详情读云端当前上架配置，与本机是否安装、是否仍为旧版本无关。 */
 function openCloudAssetDetail(kind,assetId){
@@ -386,12 +388,13 @@ function publishPending(id){
     },'确认提交');
   }
   if(m.kind==='team')for(const memberId of row.data.members||[]){const expertId=key('expert',memberId);if(meta[expertId]?.status!=='online'||!active(expertId))return assetReviewDialog('无法上架',`<p>引用的成员 ${xesc(memberId)} 尚未上架。</p>`,null,'知道了');}
-  assetReviewDialog(`审核 V${row.version}`,`<p>将「${xesc(row.data.name)}」V${row.version} 上架。客户端卡片会自动提示可升级到这个版本。</p><p class="platform-dialog-note">更新说明：${xesc(row.note)}</p>${visibilityFieldHtml(visibilityOf(m),'可见范围',{allSpaces:true})}`,()=>{
+  const initialVis=m.draftVisibility?normalizeVisibility(m.draftVisibility):visibilityOf(m);
+  assetReviewDialog(`审核 V${row.version}`,`<p>将「${xesc(row.data.name)}」V${row.version} 上架。客户端卡片会自动提示可升级到这个版本。</p><p class="platform-dialog-note">更新说明：${xesc(row.note)}</p>${visibilityFieldHtml(initialVis,'可见范围',{allSpaces:true})}`,()=>{
     if(!canManage(m))return;
     const visibility=validateVisibilityField($('#platformDialogBody'));if(!visibility)return;
     const gaps=m.kind==='team'?teamVisibilityGaps(row.data.members,visibility):expertVisibilityGaps(id,visibility);
     if(gaps.length)return visibilityError($('#platformDialogBody'),m.kind==='team'?`以下成员的可见范围未覆盖所选范围，请先调整：${gaps.join('、')}`:`以下团队引用了它且范围未被覆盖：${gaps.join('、')}`);
-    const old=clone(m);m.activeVersion=row.version;m.pendingVersion='';m.reviewSubmitted=false;m.status='online';m.modified=now();m.scope=visibility.scope;m.spaces=visibility.scope==='workspace'?visibility.spaces:[];
+    const old=clone(m);m.activeVersion=row.version;m.pendingVersion='';m.reviewSubmitted=false;m.status='online';m.modified=now();m.scope=visibility.scope;m.spaces=visibility.scope==='workspace'?visibility.spaces:[];delete m.draftVisibility;
     if(!persist()){meta[id]=old;return assetReviewDialog('上架失败','<p>浏览器存储不可用，请重试。</p>',null,'关闭');}
     if(visibility.scope==='workspace'&&visibility.spaces.length){
       syncSpaceJoinReviewsForAsset(id,visibility.spaces);
@@ -555,7 +558,7 @@ async function importZip(file){
   }
   if(user.role==='tenant'){data.source='tenant';data.tenantId=user.tenantId;data.by=cvWorkspaceName(user.tenantId);}
   let next=bumpVersion(previous?.version);
-  function saveDraft(note){
+  function saveDraft(note,draftVisibility){
     if(!canImport()||importIdentity()?.role!==user.role||importIdentity()?.tenantId!==user.tenantId||getLoginAccount()!==account)return;
     if(meta[itemKey]?.reviewSubmitted){$('#platformImportError').textContent='已有版本提交审核，请先完成审核';return;}
     const occupied=Object.values(meta).find(item=>item.kind===kind&&(item.code||item.id)===code&&item.status!=='deleted'&&item.id!==id);
@@ -563,7 +566,21 @@ async function importZip(file){
     const chosen=bumpVersion(latest(itemKey)?.version);
     if(chosen!==next){next=chosen;$('#platformNextVersion').value='V'+chosen;$('#platformImportError').textContent='版本已自动更新，请再次确认';return;}
     const oldMeta=meta[itemKey]?clone(meta[itemKey]):null,oldVersions=versions[itemKey]?clone(versions[itemKey]):null;
-    meta[itemKey]={kind,id,code,source:user.role==='tenant'?'tenant':'factory',tenantId:user.tenantId,status:oldMeta?.status||'draft',activeVersion:oldMeta?.activeVersion||'',pendingVersion:chosen,reviewSubmitted:false,modified:now(),editor:cvCurrentUserName()};
+    const nextVis=draftVisibility?normalizeVisibility(draftVisibility):visibilityOf(oldMeta);
+    meta[itemKey]={
+      kind,id,code,
+      source:user.role==='tenant'?'tenant':'factory',
+      tenantId:user.tenantId,
+      status:oldMeta?.status||'draft',
+      activeVersion:oldMeta?.activeVersion||'',
+      pendingVersion:chosen,
+      reviewSubmitted:false,
+      scope:oldMeta?.activeVersion?(oldMeta.scope||'tenant'):nextVis.scope,
+      spaces:oldMeta?.activeVersion?(Array.isArray(oldMeta.spaces)?clone(oldMeta.spaces):[]):nextVis.spaces,
+      draftVisibility:nextVis,
+      modified:now(),
+      editor:cvCurrentUserName()
+    };
     (versions[itemKey]||(versions[itemKey]=[])).push({version:chosen,data,note,at:now(),author:cvCurrentUserName(),operator:cvCurrentUserName(),packageName:file.name,packageBytes:file.size});
     if(!persist()){
       if(oldMeta)meta[itemKey]=oldMeta;else delete meta[itemKey];
@@ -575,15 +592,23 @@ async function importZip(file){
     assetReviewDialog('导入成功',`<p>「${xesc(data.name)}」V${chosen} 已保存为草稿，可在详情中提交审核。</p><p class="platform-dialog-note">原型演示：未读取或校验实际文件，内容按文件名模拟生成。</p>`,null,'关闭');
   }
   const avatarHtml=kind==='expert'?`<section class="platform-import-avatar"><div class="platform-import-note-label">头像</div><div class="x-av-picker">${AV_KEYS.map(k=>`<button type="button" class="x-av-opt${k===(AV_KEYS.includes(data.k)?data.k:'eng')?' on':''}" data-platform-avatar-key="${k}" aria-label="头像 ${k}" aria-pressed="${k===(AV_KEYS.includes(data.k)?data.k:'eng')}"><img src="${xav(k)}" alt=""></button>`).join('')}</div></section>`:'';
-  assetReviewDialog('确认导入'+(kind==='team'?'智能体团队':platformExpertName()),`<div class="platform-import-file"><strong>${xesc(file.name)}</strong><span>模拟解析与扫描完成 · 原型演示</span></div><section class="platform-import-version"><label for="platformImportName">${kind==='team'?'智能体团队':'智能体'}名称 <span>*</span></label><input id="platformImportName" value="${xesc(data.name)}" maxlength="80" autocomplete="off"></section><label class="platform-import-note-label">简介<textarea id="platformImportDesc" rows="3" maxlength="2000" placeholder="填写职责、用途或适用场景">${xesc(data.desc||'')}</textarea></label>${avatarHtml}<section class="platform-import-version"><label for="platformNextVersion">版本号（系统自动生成）</label><input id="platformNextVersion" value="V${next}" readonly aria-readonly="true"></section>${previous?`<p>已有内容将生成新版本草稿，请填写更新说明。</p><label class="platform-import-note-label">更新说明 <span>*</span><textarea id="platformImportNote" rows="4" maxlength="500" required placeholder="请输入本次更新的内容说明"></textarea></label>`:''}<div class="platform-dialog-error" id="platformImportError" role="alert"></div><p class="platform-dialog-note">确认后保存为草稿，提交审核通过后上架。</p>`,()=>{
+  const existingVis=meta[itemKey]?normalizeVisibility(meta[itemKey].draftVisibility||visibilityOf(meta[itemKey])):undefined;
+  const importVisibilityHtml=user.role==='tenant'?visibilityFieldHtml(existingVis,'可见范围',{allSpaces:true}):'';
+  assetReviewDialog('确认导入'+(kind==='team'?'智能体团队':platformExpertName()),`<div class="platform-import-file"><strong>${xesc(file.name)}</strong><span>模拟解析与扫描完成 · 原型演示</span></div><section class="platform-import-version"><label for="platformImportName">${kind==='team'?'智能体团队':'智能体'}名称 <span>*</span></label><input id="platformImportName" value="${xesc(data.name)}" maxlength="80" autocomplete="off"></section><label class="platform-import-note-label">简介<textarea id="platformImportDesc" rows="3" maxlength="2000" placeholder="填写职责、用途或适用场景">${xesc(data.desc||'')}</textarea></label>${avatarHtml}<section class="platform-import-version"><label for="platformNextVersion">版本号（系统自动生成）</label><input id="platformNextVersion" value="V${next}" readonly aria-readonly="true"></section>${importVisibilityHtml}${previous?`<p>已有内容将生成新版本草稿，请填写更新说明。</p><label class="platform-import-note-label">更新说明 <span>*</span><textarea id="platformImportNote" rows="4" maxlength="500" required placeholder="请输入本次更新的内容说明"></textarea></label>`:''}<div class="platform-dialog-error" id="platformImportError" role="alert"></div><p class="platform-dialog-note">确认后保存为草稿，提交审核通过后上架。</p>`,()=>{
     const chosenName=$('#platformImportName').value.trim();
     if(!chosenName){$('#platformImportError').textContent='请填写名称';$('#platformImportName').focus();return;}
+    let draftVis=null;
+    if(user.role==='tenant'){
+      draftVis=validateVisibilityField($('#platformDialogBody'));
+      if(!draftVis)return;
+    }
     const note=previous?$('#platformImportNote').value.trim():'首次演示导入';
     if(!note){$('#platformImportError').textContent='请填写更新说明';return;}
     data.name=chosenName;data.desc=$('#platformImportDesc').value.trim();
     if(kind==='expert')data.k=$('#platformDialogBody [data-platform-avatar-key].on')?.dataset.platformAvatarKey||'eng';
-    saveDraft(note);
+    saveDraft(note,draftVis);
   },'确定');
+  if(user.role==='tenant')bindVisibilityField($('#platformDialogBody'));
 }
 
 function openImportDialog(){
