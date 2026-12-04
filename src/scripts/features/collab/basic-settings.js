@@ -114,18 +114,15 @@ function repo(p, ws) {
     repoEditBackup = null;
   }
   const count = effective.repositories.length;
-  const cards = effective.repositories.map((item, index) => repoCard(p, ws, item, index, editable, effective.repositories, effective.defaultRepo)).join('');
+  const rows = effective.repositories.map((item, index) => repoCard(p, ws, item, index, editable, effective.repositories, effective.defaultRepo)).join('');
   const footer = !count && !editable ? '<div class="cv-wsadmin-empty">当前空间尚未配置仓库，请联系负责人或管理员添加。</div>' : '';
   const add = editable ? '<button type="button" class="ld-set-btn ld-set-btn--primary cv-settings-action cv-repo-add-btn" data-cv-repo-add>' + PLUS_ICON + '新增仓库</button>' : '';
   const empty = !count && editable ? '<div class="cv-wsadmin-empty">当前空间还没有仓库，点击右上角「新增仓库」添加。</div>' : '';
-  const localDirSection = count
-    ? '<section class="cv-repo-section" aria-label="本机工作目录"><div class="cv-repo-section-head"><h3>本机工作目录</h3></div>' + spaceDirectoryStatus(p, ws) + '</section>'
-    : '';
   const repoListSection = '<section class="cv-repo-section" aria-label="代码仓库">'
     + '<div class="cv-repo-section-head"><h3>代码仓库' + (count ? '<span class="cv-repo-section-count">' + count + '</span>' : '') + '</h3>' + add + '</div>'
-    + (count ? '<div class="cv-repo-cards">' + cards + '</div>' : '') + footer + empty + '</section>';
+    + (count ? '<div class="cv-repo-list">' + rows + spaceDirectoryStatus(p, ws) + '</div>' : '') + footer + empty + '</section>';
   return '<form data-cv-basic-form="repo"><div class="cv-basic-heading"><div><h2>仓库</h2></div></div>'
-    + localDirSection + repoListSection + (count ? repoPolicySection(p, ws, editable) : '')
+    + repoListSection + (count ? repoPolicySection(p, ws, editable) : '')
     + '<p class="cv-basic-error" role="alert" hidden></p></form>'
     + (editable ? repoEditor(p, ws, editable, repoDraft.repositories, repoDraft.defaultRepo) : '');
 }
@@ -215,17 +212,34 @@ function repoCard(p, ws, item, index, editable, list, defaultKey, editor = false
     + (defaultKey === item.key || list.length === 1 ? '<span class="cv-repo-default">主仓库</span>' : '')+'</div>'+actions+'</div>';
   if (!editor) {
     const primary = defaultKey === item.key || list.length === 1;
-    const title = '<div class="cv-repo-title">' + repoPlatformIcon(item.repo) + '<div class="cv-repo-title-copy"><div class="cv-repo-title-line"><strong title="'+esc(item.name)+'">'+esc(item.name || '仓库')+'</strong>'
-      + (primary ? '<span class="cv-repo-default">主仓库</span>' : '') + '</div>'
-      + repoProvider(item.repo) + '</div></div>';
-    const apps = (item.apps || []).map(app => '<span class="cv-repo-chip">' + esc(app) + '</span>').join('');
-    return '<article class="cv-repo-card cv-repo-card--rich' + (primary ? ' is-primary' : '') + '"><div class="cv-repo-card-head">' + title + actions + '</div>'
-      + '<p class="cv-repo-desc" title="'+esc(item.desc || '')+'">' + esc(item.desc || '暂无描述') + '</p>'
-      + '<dl class="cv-repo-info">'
-      + '<div><dt>仓库地址</dt><dd title="'+esc(item.repo)+'">' + esc(item.repo || '未填写') + '</dd></div>'
-      + '<div><dt>基准分支</dt><dd>' + esc(item.baseBranch || 'main') + '</dd></div>'
-      + '</dl>' + (apps ? '<div class="cv-repo-apps"><span class="cv-repo-fact-label">关联应用</span>' + apps + '</div>' : '')
-      + repoReasonLine(p, ws, item) + repoDirectoryStatus(p, ws, item) + '</article>';
+    const perm = repoPermission(p, ws, item), st = perm.st;
+    const detecting = ldIsDetectingRepo(repoTarget(p, ws, item));
+    const tone = perm.key === 'unchecked' ? 'is-pending' : perm.ready ? 'is-ready' : 'is-warn';
+    const stateText = detecting ? '检测中…' : perm.label;
+    const reason = perm.reason || stateText;
+    const disabled = st.invalid || st.ssh || detecting;
+    const desc = item.desc ? '<span class="cv-repo-row-desc" title="' + esc(item.desc) + '">' + esc(item.desc) + '</span>' : '';
+    return '<div class="cv-repo-row' + (primary ? ' is-primary' : '') + '">'
+      + '<div class="cv-repo-row-main">'
+      + repoPlatformIcon(item.repo)
+      + '<div class="cv-repo-row-copy">'
+      + '<div class="cv-repo-row-head">'
+      + '<strong title="' + esc(item.name) + '">' + esc(item.name || '仓库') + '</strong>'
+      + (primary ? '<span class="cv-repo-default">主仓库</span>' : '')
+      + repoProvider(item.repo)
+      + desc
+      + '</div>'
+      + '<div class="cv-repo-row-sub">'
+      + '<span class="cv-repo-row-url" title="' + esc(item.repo) + '">' + esc(item.repo || '未填写') + '</span>'
+      + '<span class="cv-repo-row-branch">' + REPO_ICONS.branch + esc(item.baseBranch || 'main') + '</span>'
+      + '</div>'
+      + repoReasonLine(p, ws, item)
+      + '</div></div>'
+      + '<div class="cv-repo-row-aside ' + tone + '">'
+      + '<span class="cv-repo-local-state" title="' + esc(reason) + '"><i aria-hidden="true"></i>' + esc(stateText) + '</span>'
+      + '<button type="button" class="cv-repo-init-btn" data-cv-repo-check="' + esc(item.key) + '"' + (disabled ? ' disabled title="' + esc(st.reason || '') + '"' : '') + '>检测</button>'
+      + actions
+      + '</div></div>';
   }
   const disabled = !editable ? ' disabled' : '';
   const branch = item.baseBranch || 'main', custom = !['main','master','develop'].includes(branch);
