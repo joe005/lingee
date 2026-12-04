@@ -53,6 +53,15 @@ function demoConflictGroups(info, multiRepo) {
   return groups;
 }
 
+function platformMrUrl(repo, task) {
+  const base = String(repo.repo || '').replace(/\.git$/, '').replace(/\/+$/, '');
+  const title = encodeURIComponent((task?.code ? task.code + ' ' : '') + (task?.title || '任务合并'));
+  const src = encodeURIComponent(repo.branch || '');
+  const dst = encodeURIComponent(repo.target || 'develop');
+  if (/github\.com/i.test(base)) return base + '/compare/' + dst + '...' + src + '?expand=1&title=' + title;
+  if (/gitee\.com/i.test(base)) return base + '/pull/new?source_branch=' + src + '&target_branch=' + dst + '&title=' + title;
+  return base + '/-/merge_requests/new?merge_request[source_branch]=' + src + '&merge_request[target_branch]=' + dst + '&merge_request[title]=' + title;
+}
 function renderRepoSummary(repos, mergedKeys) {
   return '<div class="tk-cd-repos">' + repos.map(repo => {
     const badge = !repo.changed
@@ -147,10 +156,18 @@ export function initTaskCodeDelivery() {
       show('暂未通过审核', '<div class="tk-cd-callout warning">请先在已有执行计划中指定测试处理人，任务保留在开发待评审阶段。</div>', cdButton('返回审核', 'close'));
       return;
     }
-    if (scenario === 'protected' && !protectedVerified) {
-      show('目标分支受保护', '<div class="tk-cd-callout warning">目标分支 <code>' + cdEscape(info.target) + '</code> 已开启保护或无推送权限，开发阶段保持待评审。请到代码平台创建 MR/PR 合并（支持 Squash / Rebase 及合并后删除源分支），完成后点下方按钮核实并流转。</div>'
-        + renderRepoSummary(repos, mergedKeys),
-        cdButton('返回审核', 'close') + cdButton('已在平台合并，核实并流转', 'verify-protected', true));
+    const mrOnly = info.mergePolicy?.mergeMode === 'mr';
+    if ((mrOnly || scenario === 'protected') && !protectedVerified) {
+      const firstRepo = changedRepos[0] || repos[0];
+      const mrUrl = platformMrUrl(firstRepo, task);
+      const heading = mrOnly ? '请在代码平台发起 MR/PR 合并' : '目标分支受保护';
+      const tip = mrOnly
+        ? '当前空间配置为「仅在代码平台发起 MR/PR」，已推送任务分支，不直接推送目标分支。请点击下方按钮打开预填好的平台 MR/PR 页面提交并合并，完成后再点核实流转。'
+        : '目标分支 <code>' + cdEscape(info.target) + '</code> 已开启保护或无推送权限，开发阶段保持待评审。请点击下方按钮前往代码平台创建 MR/PR 合并（支持 Squash / Rebase 及合并后删除源分支），完成后点核实流转。';
+      show(heading, '<div class="tk-cd-callout warning">' + tip + '</div>'
+        + renderRepoSummary(repos, mergedKeys)
+        + '<p class="tk-cd-note">预填链接示例：<code>' + cdEscape(mrUrl) + '</code></p>',
+        cdButton('返回审核', 'close') + cdButton('去平台新建 MR/PR', 'open-mr') + cdButton('已在平台合并，核实并流转', 'verify-protected', true));
       return;
     }
     if (scenario === 'unresolvable') {
@@ -262,6 +279,9 @@ export function initTaskCodeDelivery() {
     if (action === 'confirm-conflict') {
       resolved = true;
       mergeAfterApproval();
+    }
+    if (action === 'open-mr') {
+      toast('原型模拟：已打开代码平台新建 MR/PR 页面（已预填源分支、目标分支与任务标题）', 'success');
     }
     if (action === 'verify-protected') {
       protectedVerified = true;

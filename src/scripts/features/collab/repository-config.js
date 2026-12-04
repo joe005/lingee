@@ -44,7 +44,10 @@ function independentRecords(p, all) {
       }
     }
     const repositories = own.repositories || [];
-    values.push([scopeKey(p,id),{mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === own.defaultRepo) ? own.defaultRepo : repositories[0]?.key || ''}]);
+    const saved = all[scopeKey(p, id)] || {};
+    const mergeMode = saved.mergeMode === 'mr' ? 'mr' : 'direct';
+    const autoDeleteBranch = saved.autoDeleteBranch !== false;
+    values.push([scopeKey(p,id),{mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === own.defaultRepo) ? own.defaultRepo : repositories[0]?.key || '', mergeMode, autoDeleteBranch}]);
   }
   for (const [key,value] of values) all[key] = value;
   return all;
@@ -64,7 +67,10 @@ export function buildRepoSave(p, wsId, fields) {
   if (fields.mode === 'inherit') return false;
   const all = independentRecords(p,read());
   const repositories = (fields.repositories || (fields.repo ? [fields] : [])).map(row);
-  const value = {mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === fields.defaultRepo) ? fields.defaultRepo : repositories[0]?.key || ''};
+  const prev = all[scopeKey(p, wsId)] || {};
+  const mergeMode = fields.mergeMode ? (fields.mergeMode === 'mr' ? 'mr' : 'direct') : (prev.mergeMode === 'mr' ? 'mr' : 'direct');
+  const autoDeleteBranch = typeof fields.autoDeleteBranch === 'boolean' ? fields.autoDeleteBranch : prev.autoDeleteBranch !== false;
+  const value = {mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === fields.defaultRepo) ? fields.defaultRepo : repositories[0]?.key || '', mergeMode, autoDeleteBranch};
   all[scopeKey(p, wsId)] = value;
   try { localStorage.setItem(BUILD_REPO_KEY, JSON.stringify(all)); } catch (_) { return false; }
   document.dispatchEvent(new CustomEvent('lingee:build-repositories-changed', {detail:{project:p.id,workspace:wsId || ''}}));
@@ -137,6 +143,16 @@ export function buildTaskRepos(task, project) {
   return rows.map(r => ({...r, baseBranch:task.repoBranches?.[r.key] || r.baseBranch, repoKey:r.key, primary:r.key === list.defaultRepo, isDefault:r.key === defaultKey}));
 }
 export function buildTaskIsMultiRepo(task, project) { return buildTaskRepos(task, project).length > 1; }
+export function buildSpaceMergePolicy(p, wsId = '') {
+  if (!p) return { mergeMode: 'direct', autoDeleteBranch: true };
+  const own = buildRepoOwn(p, wsId);
+  return { mergeMode: own.mergeMode === 'mr' ? 'mr' : 'direct', autoDeleteBranch: own.autoDeleteBranch !== false };
+}
+export function buildSaveSpaceMergePolicy(p, wsId, patch) {
+  if (!p) return false;
+  const own = buildRepoOwn(p, wsId);
+  return buildRepoSave(p, wsId, { repositories: own.repositories || [], defaultRepo: own.defaultRepo || '', ...patch });
+}
 export function buildTaskReposSnapshot(task, project) {
   if (Array.isArray(task.reposSnapshot) && task.reposSnapshot.length) return task.reposSnapshot;
   const rows = buildTaskRepos(task, project);

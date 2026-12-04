@@ -1,4 +1,4 @@
-import { buildTaskRepoConfig, buildTaskRepos } from '../collab/repository-config.js';
+import { buildTaskRepoConfig, buildTaskRepos, buildSpaceMergePolicy } from '../collab/repository-config.js';
 import { tkProjectById } from './data.js';
 
 /* 现有任务的代码交付上下文：读取已存在的项目、多仓快照与阶段人员，不另设负责人配置。 */
@@ -42,6 +42,7 @@ export function taskCodeDeliveryContext(task) {
     isDevelopment: task.executionStageId === dev.id,
     isTesting: task.executionStageId === test.id,
     records, last,
+    mergePolicy: buildSpaceMergePolicy(source, task.workspaceId || ''),
     reports: task.testDeliveryReports || [],
   };
 }

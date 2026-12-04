@@ -325,10 +325,11 @@ export function reviewTaskStage(task, approved, options) {
     if (patch.comments) patch.comments = task.comments || [];
   } else {
     const endContext = approved && !next ? taskCodeDeliveryContext(task) : null;
+    const autoDel = endContext?.mergePolicy?.autoDeleteBranch !== false;
     const branchCleanupSuffix = endContext
       ? (task.handoffMode === 'git'
-        ? '（已将剩余文档归档合入 ' + (endContext.target || '目标分支') + '，并自动清理远端任务分支 ' + endContext.branch + '）'
-        : (endContext.records?.length ? '（已自动清理远端任务分支 ' + endContext.branch + '）' : ''))
+        ? '（已将剩余文档归档合入 ' + (endContext.target || '目标分支') + (autoDel ? '，并自动清理远端任务分支 ' + endContext.branch : '，已按空间设置保留远端任务分支') + '）'
+        : (endContext.records?.length ? (autoDel ? '（已自动清理远端任务分支 ' + endContext.branch + '）' : '（已按空间设置保留远端任务分支）') : ''))
       : '';
     patch.statusHistory = (task.statusHistory || []).concat({from:task.status,to:patch.status,authorId:tkCurrentUserId(),actorKind:'person',stageId:stage.id,time:flowTimestamp(),message:'「' + stage.name + '」' + (approved ? '评审通过' + (next ? '，流转至「' + next.name + '」' : '，任务已完成' + branchCleanupSuffix) : '评审未通过，继续执行')});
     // 阶段审核与流转合并为一条操作记录。

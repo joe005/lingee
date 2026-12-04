@@ -3,7 +3,7 @@ import { renderRecruitmentSettings } from './recruitment-settings.js';
 import { ldEnvironmentId, ldProjectStatus, ldRepoPermission, ldMine, ldSaveMine, ldBindingHasRunningTasks, ldSpaceDir, ldSpaceDirChangeError, ldDetectRepo, ldIsDetectingRepo } from './local-dev/core.js';
 import { ldOpenSpaceDirDialog } from './local-dev/space-dir-dialog.js';
 import { ldOpenAuth } from './local-dev/auth-dialog.js';
-import { buildRepoOwn, buildRepoList, buildRepoIdentity, buildTaskRepoKeys } from './repository-config.js';
+import { buildRepoOwn, buildRepoList, buildRepoIdentity, buildTaskRepoKeys, buildSpaceMergePolicy, buildSaveSpaceMergePolicy } from './repository-config.js';
 import { initSelectDropdowns } from '../../core/select-dropdown.js';
 import { $ } from '../../core/dom.js';
 import { toast } from '../../core/toast.js';
@@ -85,6 +85,18 @@ function closeRepoMenus(root, except) {
 var repoDraft = null;
 var repoEditing = -1;
 var repoEditBackup = null;
+function repoPolicyBar(p, ws, editable) {
+  const policy = buildSpaceMergePolicy(p, ws?.id || '');
+  const dis = editable ? '' : ' disabled';
+  return '<div class="cv-repo-policy-bar">'
+    + '<div class="cv-repo-policy-group"><span class="cv-repo-policy-label">合并方式</span>'
+    + '<div class="cv-repo-policy-seg" role="radiogroup" aria-label="合并方式">'
+    + '<button type="button" role="radio" aria-checked="' + (policy.mergeMode === 'direct') + '" class="cv-repo-policy-opt' + (policy.mergeMode === 'direct' ? ' is-active' : '') + '" data-cv-repo-merge-mode="direct"' + dis + '>直接合并</button>'
+    + '<button type="button" role="radio" aria-checked="' + (policy.mergeMode === 'mr') + '" class="cv-repo-policy-opt' + (policy.mergeMode === 'mr' ? ' is-active' : '') + '" data-cv-repo-merge-mode="mr"' + dis + '>仅在代码平台发起 MR/PR</button>'
+    + '</div></div>'
+    + '<label class="cv-repo-policy-toggle"><input type="checkbox" data-cv-repo-auto-delete' + (policy.autoDeleteBranch ? ' checked' : '') + dis + '><span>任务完成后自动删除远端任务分支</span></label>'
+    + '</div>';
+}
 function repo(p, ws) {
   pruneSettingsBindings();
   const id = JSON.stringify([p.id, ws?.id || '']);
@@ -103,7 +115,7 @@ function repo(p, ws) {
   const add = editable ? '<button type="button" class="ld-set-btn ld-set-btn--primary cv-settings-action cv-repo-add-btn" data-cv-repo-add>' + PLUS_ICON + '新增仓库</button>' : '';
   const empty = !count && editable ? '<div class="cv-wsadmin-empty">当前空间还没有仓库，点击右上角「新增仓库」添加。</div>' : '';
   return '<form data-cv-basic-form="repo"><div class="cv-basic-heading"><div><h2>仓库</h2></div>' + add + '</div>'
-    + (count ? spaceDirectoryStatus(p, ws) : '') + (count ? '<div class="cv-repo-cards">' + cards + '</div>' : '') + footer + empty
+    + (count ? repoPolicyBar(p, ws, editable) + spaceDirectoryStatus(p, ws) : '') + (count ? '<div class="cv-repo-cards">' + cards + '</div>' : '') + footer + empty
     + '<p class="cv-basic-error" role="alert" hidden></p></form>'
     + (editable ? repoEditor(p, ws, editable, repoDraft.repositories, repoDraft.defaultRepo) : '');
 }
@@ -458,6 +470,24 @@ export function initBasicSettings(host) {
         const after = repoPermission(p, ws, item);
         toast('「' + item.name + '」' + (after.ready ? '检测通过' : after.label + (after.reason ? '：' + after.reason : '')), after.ready ? 'success' : 'warning');
       });
+      return;
+    }
+    const mergeModeBtn = e.target.closest('[data-cv-repo-merge-mode]');
+    if (mergeModeBtn && !mergeModeBtn.disabled) {
+      const ctx = scope();
+      if (!ctx.p || !basicEditable(ctx.p, ctx.ws)) return;
+      const mode = mergeModeBtn.dataset.cvRepoMergeMode;
+      buildSaveSpaceMergePolicy(ctx.p, ctx.ws?.id || '', { mergeMode: mode });
+      renderBasicSettings(host, 'repo');
+      toast(mode === 'mr' ? '已切换为「仅在代码平台发起 MR/PR」' : '已切换为「直接合并」', 'success');
+      return;
+    }
+    const autoDel = e.target.closest('[data-cv-repo-auto-delete]');
+    if (autoDel && !autoDel.disabled) {
+      const ctx = scope();
+      if (!ctx.p || !basicEditable(ctx.p, ctx.ws)) return;
+      buildSaveSpaceMergePolicy(ctx.p, ctx.ws?.id || '', { autoDeleteBranch: autoDel.checked });
+      toast(autoDel.checked ? '已开启任务完成后自动删除远端任务分支' : '已关闭自动删除，任务完成后保留远端任务分支', 'success');
       return;
     }
     const action = e.target.closest('[data-cv-repo-edit],[data-cv-repo-cancel],[data-cv-repo-tokens],[data-cv-repo-add],[data-cv-repo-remove],[data-cv-repo-default]');
