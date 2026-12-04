@@ -107,6 +107,8 @@
 .ld-spacedir-switch-thumb{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:var(--bg);box-shadow:var(--pill-shadow);transition:transform .15s}
 .ld-spacedir-switch.is-on .ld-spacedir-switch-thumb{transform:translateX(18px)}
 .ld-spacedir-switch:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+.ld-dir-card.is-disabled{opacity:.6;cursor:not-allowed}
+.ld-form-hint{margin:6px 0 0;font-size:var(--font-size-12);line-height:var(--line-height-12);color:var(--text-secondary)}
 @media(prefers-reduced-motion:reduce){.ld-spacedir-switch,.ld-spacedir-switch-thumb{transition:none}}
 .ld-form-error{margin:8px 0 0;font-size:var(--font-size-12);line-height:18px;color:var(--danger)}
 .ld-repo-checks{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--border);border-radius:12px}

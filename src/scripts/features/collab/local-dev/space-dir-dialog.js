@@ -2,7 +2,7 @@ import { $ } from '../../../core/dom.js';
 import { toast } from '../../../core/toast.js';
 import { tkProjectById } from '../../tasks-v2/data.js';
 import { wsById } from '../../../core/workspace-tree.js';
-import { LD_WORKSPACE_ROOT, ldBindSpaceDir, ldCheckSpaceDir, ldDefaultSpaceDir, ldEnvironmentId, ldEsc, ldHide, ldRepoPermission, ldShow, ldSpaceDir, ldVisible } from './core.js';
+import { LD_WORKSPACE_ROOT, ldBindSpaceDir, ldCheckSpaceDir, ldDefaultSpaceDir, ldEnvironmentId, ldEsc, ldHide, ldRepoPermission, ldShow, ldSpaceDir, ldSpaceDirChangeError, ldVisible } from './core.js';
 import { buildOrderedRepos, buildRepoList } from '../repository-config.js';
 
 /* 本地开发 · 空间本机目录弹窗（#ldSpaceDirOverlay）。
@@ -21,7 +21,8 @@ export function ldOpenSpaceDirDialog(spaceId, wsId, onDone) {
   var name = spaceName(spaceId, wsId), defaultPath = ldDefaultSpaceDir(name);
   var custom = current && current.path !== defaultPath;
   returnFocus = document.activeElement;
-  form = { spaceId:spaceId, wsId:wsId || '', name:name, defaultPath:defaultPath, current:current,
+  var busy = current ? ldSpaceDirChangeError(spaceId, wsId) : '';
+  form = { spaceId:spaceId, wsId:wsId || '', name:name, defaultPath:defaultPath, current:current, dirBusy:busy,
     mode:custom ? 'custom' : 'default', customPath:custom ? current.path : LD_WORKSPACE_ROOT + '/',
     autoCleanWorktree:!!current?.autoCleanWorktree, error:'', onDone:onDone || null };
   $('#ldSpaceDirTitle').textContent = current ? '空间设置' : '初始化空间';
@@ -31,8 +32,8 @@ export function ldOpenSpaceDirDialog(spaceId, wsId, onDone) {
   $('#ldSpaceDirOverlay').querySelector('input:checked')?.focus();
 }
 function selectedPath() { return form.mode === 'custom' ? form.customPath.trim() : form.defaultPath; }
-function card(value, title, desc) {
-  return '<label class="ld-dir-card"><input type="radio" name="ldSpaceDirMode" data-ld-spacedir-mode value="' + value + '"' + (form.mode === value ? ' checked' : '') + '>'
+function card(value, title, desc, disabled) {
+  return '<label class="ld-dir-card' + (disabled ? ' is-disabled' : '') + '"><input type="radio" name="ldSpaceDirMode" data-ld-spacedir-mode value="' + value + '"' + (form.mode === value ? ' checked' : '') + (disabled ? ' disabled' : '') + '>'
     + '<span class="ld-dir-card-radio" aria-hidden="true"></span><span class="ld-dir-card-body"><strong>' + title + '</strong>'
     + (desc ? '<span class="ld-dir-card-desc" title="' + ldEsc(desc) + '">' + ldEsc(desc) + '</span>' : '') + '</span></label>';
 }
@@ -62,10 +63,12 @@ function renderSpaceRepos() {
 }
 function render() {
   if (!form) return;
+  var dirLocked = !!form.dirBusy;
   $('#ldSpaceDirBody').innerHTML = renderSpaceRepos()
     + '<div class="ld-form-field"><label class="ld-form-label">本机代码目录</label><div class="ld-dir-cards" role="radiogroup" aria-label="本机目录">'
-    + card('default', '默认目录', form.defaultPath) + card('custom', '自定义目录', '') + '</div>'
-    + (form.mode === 'custom' ? '<input type="text" class="ld-input ld-spacedir-input" id="ldSpaceDirPath" aria-label="自定义目录路径" value="' + ldEsc(form.customPath) + '" spellcheck="false" autocomplete="off">' : '')
+    + card('default', '默认目录', form.defaultPath, dirLocked) + card('custom', '自定义目录', '', dirLocked) + '</div>'
+    + (form.mode === 'custom' ? '<input type="text" class="ld-input ld-spacedir-input" id="ldSpaceDirPath" aria-label="自定义目录路径" value="' + ldEsc(form.customPath) + '" spellcheck="false" autocomplete="off"' + (dirLocked ? ' disabled' : '') + '>' : '')
+    + (dirLocked ? '<p class="ld-form-hint">' + ldEsc(form.dirBusy) + '（仍可调整下方自动清理开关）</p>' : '')
     + '</div>'
     + '<div class="ld-spacedir-cleanup-row">'
     + '<div class="ld-spacedir-cleanup-meta"><strong>任务完成或取消后自动清理本机 worktree</strong><span>仅清理干净工作区，有未提交改动或被占用时不强删；仅对当前设备生效</span></div>'

@@ -168,11 +168,10 @@ var REPO_ICONS = {
 /* 一个空间一个本机目录：左组为目录标签与路径，右组为就绪状态与初始化/修改按钮（与 lingee-build space-repo-pane.tsx 对齐）。 */
 function spaceDirectoryStatus(p, ws) {
   const dir = ldSpaceDir(p.id, ws?.id || '');
-  const busy = dir ? ldSpaceDirChangeError(p.id, ws?.id || '') : '';
   return '<div class="cv-repo-local cv-repo-spacedir ' + (dir ? 'is-ready' : 'is-pending') + '"><span class="cv-repo-local-label">' + REPO_ICONS.folder + '本机目录</span>'
     + '<span class="cv-repo-local-path" title="' + esc(dir?.path || '') + '">' + esc(dir?.path || '') + '</span>'
     + '<span class="cv-repo-local-state"><i aria-hidden="true"></i>' + (dir ? '已就绪' : '未初始化') + '</span>'
-    + '<button type="button" class="cv-repo-init-btn" data-cv-space-dir' + (busy ? ' disabled title="' + esc(busy) + '"' : '') + '>' + (dir ? '修改' : '初始化') + '</button></div>';
+    + '<button type="button" class="cv-repo-init-btn" data-cv-space-dir>' + (dir ? '修改' : '初始化') + '</button></div>';
 }
 function repoTarget(p, ws, item) { return ldEnvironmentId({repo:item.repo,baseBranch:item.baseBranch,name:item.name,spaceId:p.id,workspaceId:ws?.id || ''}); }
 /* Git 权限只看账号、访问与推送权限，和本机目录无关（本机目录在上方按空间初始化），没有「未初始化」 */
