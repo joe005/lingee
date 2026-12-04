@@ -1,5 +1,5 @@
 #tkCodeDeliveryDialog .tk-btn-primary,#tkCodeDeliveryDialog .tk-btn-ghost{min-height:36px;border-radius:10px;padding:6px 16px;font-size:var(--font-size-14)}
-#tkCodeDeliveryDialog{box-sizing:border-box;width:720px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);padding:0;border:0;border-radius:var(--r-modal);background:var(--bg);color:var(--text);box-shadow:var(--menu-shadow);font-size:var(--font-size-14);line-height:var(--line-height-14);overflow:hidden}
+#tkCodeDeliveryDialog{box-sizing:border-box;width:780px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);padding:0;border:0;border-radius:var(--r-modal);background:var(--bg);color:var(--text);box-shadow:var(--menu-shadow);font-size:var(--font-size-14);line-height:var(--line-height-14);overflow:hidden}
 #tkCodeDeliveryDialog[open]{display:flex;flex-direction:column}
 #tkCodeDeliveryDialog::backdrop{background:var(--overlay)}
 #tkCodeDeliveryDialog .tk-cd-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:24px;border-bottom:1px solid var(--divider);flex-shrink:0}
@@ -15,15 +15,31 @@
 #tkCodeDeliveryDialog .tk-cd-note{margin:0;color:var(--text-secondary);font-size:var(--font-size-12);white-space:pre-wrap}
 #tkCodeDeliveryDialog .tk-cd-callout{padding:12px 16px;border-radius:8px;background:var(--brand-fill);font-size:var(--font-size-12)}
 #tkCodeDeliveryDialog .tk-cd-callout.warning{background:var(--warning-bg)}
-#tkCodeDeliveryDialog .tk-cd-field{display:grid;gap:8px}
-#tkCodeDeliveryDialog textarea{box-sizing:border-box;width:100%;min-height:120px;padding:12px;border:1px solid var(--border-hover);border-radius:8px;font:inherit;line-height:var(--line-height-14);color:var(--text);background:var(--bg);resize:vertical}
-#tkCodeDeliveryDialog .tk-cd-radio-row{display:flex;gap:24px}
-#tkCodeDeliveryDialog .tk-cd-check{display:flex;align-items:flex-start;gap:8px;font-size:var(--font-size-12)}
-#tkCodeDeliveryDialog input{accent-color:var(--brand)}
-#tkCodeDeliveryDialog .tk-cd-error{margin:0;color:var(--danger);font-size:var(--font-size-12);min-height:18px}
-#tkCodeDeliveryDialog .tk-cd-scenario{font-size:var(--font-size-12);color:var(--text-secondary)}
-#tkCodeDeliveryDialog .tk-cd-scenario summary{cursor:pointer}
-#tkCodeDeliveryDialog .tk-cd-scenario>div{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#tkCodeDeliveryDialog .tk-cd-repos{display:grid;gap:8px}
+#tkCodeDeliveryDialog .tk-cd-repo-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
+#tkCodeDeliveryDialog .tk-cd-repo-row strong{display:block;font-size:var(--font-size-14);font-weight:500}
+#tkCodeDeliveryDialog .tk-cd-repo-row code{color:var(--text-secondary)}
+#tkCodeDeliveryDialog .tk-cd-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:var(--font-size-12);font-weight:500;flex-shrink:0}
+#tkCodeDeliveryDialog .tk-cd-tag--success{background:var(--success-bg);color:var(--success)}
+#tkCodeDeliveryDialog .tk-cd-tag--pending{background:var(--warning-bg);color:var(--warning)}
+#tkCodeDeliveryDialog .tk-cd-tag--muted{background:var(--tag-bg);color:var(--text-secondary)}
+#tkCodeDeliveryDialog .tk-cd-diff-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;min-width:0}
+#tkCodeDeliveryDialog .tk-cd-diff-nav{display:grid;gap:12px;align-content:start;padding:12px;background:var(--fill-1);border:1px solid var(--border);border-radius:12px;min-width:0}
+#tkCodeDeliveryDialog .tk-cd-diff-group{display:grid;gap:4px}
+#tkCodeDeliveryDialog .tk-cd-diff-group-title{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;font-size:var(--font-size-12);font-weight:500;color:var(--text-secondary)}
+#tkCodeDeliveryDialog .tk-cd-diff-file{display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:var(--font-size-12);cursor:pointer;overflow-wrap:anywhere}
+#tkCodeDeliveryDialog .tk-cd-diff-file:hover{background:var(--hover)}
+#tkCodeDeliveryDialog .tk-cd-diff-file.is-active{background:var(--brand-fill);color:var(--brand);font-weight:500}
+#tkCodeDeliveryDialog .tk-cd-diff-panel{display:grid;gap:12px;min-width:0;align-content:start}
+#tkCodeDeliveryDialog .tk-cd-diff-path{display:flex;flex-direction:column;gap:4px}
+#tkCodeDeliveryDialog .tk-cd-diff-path strong{font-size:var(--font-size-14);font-weight:500;overflow-wrap:anywhere}
+#tkCodeDeliveryDialog .tk-cd-diff-path span{font-size:var(--font-size-12);color:var(--text-secondary)}
+#tkCodeDeliveryDialog .tk-cd-diff-originals{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}
+#tkCodeDeliveryDialog .tk-cd-diff-box{border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg);min-width:0}
+#tkCodeDeliveryDialog .tk-cd-diff-box.is-resolved{border-color:var(--success)}
+#tkCodeDeliveryDialog .tk-cd-diff-box-head{padding:8px 12px;background:var(--fill-1);border-bottom:1px solid var(--divider);font-size:var(--font-size-12);font-weight:500;color:var(--text-secondary)}
+#tkCodeDeliveryDialog .tk-cd-diff-box.is-resolved .tk-cd-diff-box-head{background:var(--success-bg);color:var(--success)}
+#tkCodeDeliveryDialog .tk-cd-diff-box pre{margin:0;padding:12px;overflow:auto;font-family:Monaco,Menlo,monospace;font-size:var(--font-size-12);line-height:var(--line-height-12);white-space:pre-wrap;word-break:break-word}
 #tkCodeDeliveryDialog button:focus-visible,#tkCodeDeliveryDialog textarea:focus-visible,#tkCodeDeliveryDialog input:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 #tkCodeDeliveryDialog button:disabled{opacity:.5;cursor:not-allowed}
-@media(max-width:600px){#tkCodeDeliveryDialog .tk-cd-grid{grid-template-columns:1fr}#tkCodeDeliveryDialog .tk-cd-head,#tkCodeDeliveryDialog .tk-cd-body,#tkCodeDeliveryDialog .tk-cd-foot{padding:16px}}
+@media(max-width:600px){#tkCodeDeliveryDialog .tk-cd-grid,#tkCodeDeliveryDialog .tk-cd-diff-layout,#tkCodeDeliveryDialog .tk-cd-diff-originals{grid-template-columns:1fr}#tkCodeDeliveryDialog .tk-cd-head,#tkCodeDeliveryDialog .tk-cd-body,#tkCodeDeliveryDialog .tk-cd-foot{padding:16px}}

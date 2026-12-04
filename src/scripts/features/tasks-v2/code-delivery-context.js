@@ -1,12 +1,31 @@
-import { buildTaskRepoConfig } from '../collab/repository-config.js';
+import { buildTaskRepoConfig, buildTaskRepos } from '../collab/repository-config.js';
 import { tkProjectById } from './data.js';
 
-/* 现有任务的代码交付上下文：读取已存在的项目与阶段人员，不另设负责人配置。 */
+/* 现有任务的代码交付上下文：读取已存在的项目、多仓快照与阶段人员，不另设负责人配置。 */
 export function taskCodeDeliveryContext(task) {
   if (!task) return null;
   const source = tkProjectById(task.project);
   const project = Object.assign({}, source, buildTaskRepoConfig(task, source));
-  if (!project?.repo) return null;
+  const rawRepos = buildTaskRepos(task, source);
+  const branch = task.gitBranch || 'kteam/' + String(task.project || 'space') + '/' + String(task.code || task.id);
+  const repos = rawRepos.length
+    ? rawRepos.map((item, idx) => ({
+      key: item.repoKey || item.key || item.repo,
+      name: item.name || item.repo?.split('/').pop()?.replace(/\.git$/, '') || ('仓库 ' + (idx + 1)),
+      repo: item.repo || '',
+      target: item.baseBranch || project.baseBranch || '',
+      branch,
+      changed: task.repoHandoffs?.[task.executionStageId]?.[item.repoKey || item.key]?.status !== 'unchanged',
+    }))
+    : (project?.repo ? [{
+      key: project.repo,
+      name: project.repo.split('/').pop()?.replace(/\.git$/, '') || '主仓库',
+      repo: project.repo,
+      target: project.baseBranch || '',
+      branch,
+      changed: true,
+    }] : []);
+  if (!repos.length) return null;
   const plan = task.executionPlan || [];
   const dev = plan.find(stage => /编码|开发|实现/.test(stage.title || stage.workType || '') && !/需求|规划|设计/.test(stage.title || stage.workType || ''));
   const devIndex = plan.indexOf(dev);
@@ -14,10 +33,17 @@ export function taskCodeDeliveryContext(task) {
   if (!dev || !test) return null;
   const records = task.codeDeliveries || [];
   const last = records.at(-1);
-  return { project, dev, test, target:project.baseBranch || '',
-    branch:task.gitBranch || 'feature/' + String(task.code || task.id).toLowerCase(),
-    isDevelopment:task.executionStageId === dev.id, isTesting:task.executionStageId === test.id,
-    records, last, reports:task.testDeliveryReports || [] };
+  return {
+    project, dev, test,
+    target: repos[0]?.target || project.baseBranch || '',
+    branch,
+    repos,
+    isMultiRepo: repos.length > 1,
+    isDevelopment: task.executionStageId === dev.id,
+    isTesting: task.executionStageId === test.id,
+    records, last,
+    reports: task.testDeliveryReports || [],
+  };
 }
 
 export function taskCodeDeliveryApprovalError(task) {
@@ -31,5 +57,5 @@ export function taskCodeDeliveryApprovalError(task) {
 export function taskCodeTestArtifacts(task) {
   const context = taskCodeDeliveryContext(task);
   if (!context?.last) return [];
-  return (task.executionArtifacts || []).filter(artifact => artifact.stageId === context.test.id && artifact.deliveryId === context.last.id && /测试报告/.test([artifact.type,artifact.fileName,artifact.docTitle].join(' ')));
+  return (task.executionArtifacts || []).filter(artifact => artifact.stageId === context.test.id && artifact.deliveryId === context.last.id && /测试报告/.test([artifact.type, artifact.fileName, artifact.docTitle].join(' ')));
 }
