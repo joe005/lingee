@@ -40,6 +40,10 @@
 #tkCodeDeliveryDialog .tk-cd-diff-box-head{padding:8px 12px;background:var(--fill-1);border-bottom:1px solid var(--divider);font-size:var(--font-size-12);font-weight:500;color:var(--text-secondary)}
 #tkCodeDeliveryDialog .tk-cd-diff-box.is-resolved .tk-cd-diff-box-head{background:var(--success-bg);color:var(--success)}
 #tkCodeDeliveryDialog .tk-cd-diff-box pre{margin:0;padding:12px;overflow:auto;font-family:Monaco,Menlo,monospace;font-size:var(--font-size-12);line-height:var(--line-height-12);white-space:pre-wrap;word-break:break-word}
+#tkCodeDeliveryDialog .tk-cd-chat-bar{display:flex;gap:8px;align-items:center}
+#tkCodeDeliveryDialog .tk-cd-chat-bar input{flex:1;min-width:0;box-sizing:border-box;height:36px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:var(--font-size-12)}
+#tkCodeDeliveryDialog .tk-cd-chat-bar input:hover{border-color:var(--border-hover)}
+#tkCodeDeliveryDialog .tk-cd-chat-bar input:focus-visible{border-color:var(--border-focus)}
 #tkCodeDeliveryDialog button:focus-visible,#tkCodeDeliveryDialog textarea:focus-visible,#tkCodeDeliveryDialog input:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 #tkCodeDeliveryDialog button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:600px){#tkCodeDeliveryDialog .tk-cd-grid,#tkCodeDeliveryDialog .tk-cd-diff-layout,#tkCodeDeliveryDialog .tk-cd-diff-originals{grid-template-columns:1fr}#tkCodeDeliveryDialog .tk-cd-head,#tkCodeDeliveryDialog .tk-cd-body,#tkCodeDeliveryDialog .tk-cd-foot{padding:16px}}

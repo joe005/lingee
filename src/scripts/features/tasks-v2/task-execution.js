@@ -325,10 +325,10 @@ export function reviewTaskStage(task, approved, options) {
     if (patch.comments) patch.comments = task.comments || [];
   } else {
     const endContext = approved && !next ? taskCodeDeliveryContext(task) : null;
-    const branchCleanupSuffix = endContext?.records?.length
-      ? (task.handoffMode === 'git' && (task.testDeliveryReports?.length || taskCodeTestArtifacts(task).length)
-        ? '（任务分支含未合入的测试产物，已保留远端任务分支）'
-        : '（已自动清理远端任务分支 ' + endContext.branch + '）')
+    const branchCleanupSuffix = endContext
+      ? (task.handoffMode === 'git'
+        ? '（已将剩余文档归档合入 ' + (endContext.target || '目标分支') + '，并自动清理远端任务分支 ' + endContext.branch + '）'
+        : (endContext.records?.length ? '（已自动清理远端任务分支 ' + endContext.branch + '）' : ''))
       : '';
     patch.statusHistory = (task.statusHistory || []).concat({from:task.status,to:patch.status,authorId:tkCurrentUserId(),actorKind:'person',stageId:stage.id,time:flowTimestamp(),message:'「' + stage.name + '」' + (approved ? '评审通过' + (next ? '，流转至「' + next.name + '」' : '，任务已完成' + branchCleanupSuffix) : '评审未通过，继续执行')});
     // 阶段审核与流转合并为一条操作记录。

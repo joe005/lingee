@@ -103,7 +103,7 @@ export function initTaskCodeDelivery() {
     )).join('');
 
     const content = (
-      '<div class="tk-cd-callout">AI 已在任务分支解决冲突，请核对差异后确认合并；点击「放弃」将恢复任务分支原样并保持待评审。</div>'
+      '<div class="tk-cd-callout">已定位至当前阶段任务会话，由当前智能体结合上下文解决冲突。可在下方直接对话微调，满意后点击「确认合并」；点击「放弃」将恢复任务分支原样并保持待评审。</div>'
       + (info.isMultiRepo || scenario === 'multirepo' ? renderRepoSummary(effectiveRepos(info), mergedKeys) : '')
       + '<div class="tk-cd-diff-layout">'
       + '<div class="tk-cd-diff-nav" role="tablist" aria-label="冲突文件">' + listHtml + '</div>'
@@ -115,9 +115,10 @@ export function initTaskCodeDelivery() {
       + '<div class="tk-cd-diff-box"><div class="tk-cd-diff-box-head">任务分支原内容</div><pre><code>' + cdEscape(current.taskCode) + '</code></pre></div>'
       + '</div>'
       + '<div class="tk-cd-diff-box is-resolved"><div class="tk-cd-diff-box-head">AI 解决后的内容</div><pre><code>' + cdEscape(current.resolvedCode) + '</code></pre></div>'
+      + '<div class="tk-cd-chat-bar"><input type="text" id="tkCdRefineInput" placeholder="在当前任务会话中让 AI 微调，例如：保留目标分支的默认排序"><button type="button" class="tk-btn-ghost" data-cd-action="refine-conflict">发送微调</button></div>'
       + '</div></div>'
     );
-    show('确认冲突解决差异', content, cdButton('放弃', 'abandon') + cdButton('确认合并', 'confirm-conflict', true));
+    show('任务会话 · AI 解决冲突', content, cdButton('放弃', 'abandon') + cdButton('确认合并', 'confirm-conflict', true));
   }
 
   function effectiveRepos(info) {
@@ -244,6 +245,19 @@ export function initTaskCodeDelivery() {
     if (action === 'abandon') {
       close();
       toast('已放弃 AI 解决结果，当前未推送仓库已恢复原样，阶段保持待评审', 'warning');
+    }
+    if (action === 'refine-conflict') {
+      const input = body.querySelector('#tkCdRefineInput');
+      const prompt = input?.value?.trim();
+      if (!prompt) { toast('请输入需要 AI 微调的要求', 'warning'); input?.focus(); return; }
+      const file = activeGroups.flatMap(g => g.files).find(f => f.id === activeFileId);
+      if (file) {
+        file.summary = 'AI 已按会话指令微调：「' + prompt + '」。';
+        file.resolvedCode = '// 已按指令微调：' + prompt + '\n' + file.resolvedCode;
+      }
+      const ctx = taskCodeDeliveryContext(activeTask());
+      if (ctx) renderConflictDiff(ctx);
+      toast('AI 已按指令更新解决结果，请核对后确认合并', 'success');
     }
     if (action === 'confirm-conflict') {
       resolved = true;
