@@ -3,6 +3,10 @@ import { initStageTransfer } from './stage-transfer.js';
 import { toast } from '../../../core/toast.js';
 import { openTaskStatusConversation } from '../../composer.js';
 import { TK_STATUSES, tkCurrentUserId, tkGetTaskArtifacts, tkGetTasks, tkPeopleInProject, tkUpdateTask } from '../data.js';
+import {
+  defaultDeliveryForViewer, downloadSingleArtifact, downloadStageArtifactsZip,
+  retryStageArtifactUpload, retryUpstreamPullForStage, stageDeliveries,
+} from '../file-service-handoff.js';
 import { openNewIssueCopy, openNewIssueEdit } from '../new-issue-ui.js';
 import { submitTaskStage, taskStageHandoffPatch, taskRetryRepoHandoff } from '../task-execution.js';
 import { tkGetMySessions } from '../task-sessions.js';
@@ -179,14 +183,106 @@ export function bindDetailEvents() {
       if (blockedTask?.status === 'blocked') viewBlockedTaskSession(blockedTask);
       return;
     }
+    var dlBtn = e.target.closest('[data-artifact-download]');
+    if (dlBtn && sessionTask) {
+      e.stopPropagation();
+      var dlId = dlBtn.getAttribute('data-artifact-download');
+      var dlRow = dlBtn.closest('[data-artifact-delivery]');
+      var dlDeliveryId = dlRow?.getAttribute('data-artifact-delivery');
+      var dlPool = [];
+      if (dlDeliveryId) {
+        Object.keys(sessionTask.stageDeliveries || {}).forEach(function (stKey) {
+          var hit = (sessionTask.stageDeliveries[stKey] || []).find(function (d) { return d.deliveryId === dlDeliveryId; });
+          if (hit) dlPool = hit.artifacts || [];
+        });
+      }
+      var dlItem = dlPool.find(function (a) { return a.id === dlId; })
+        || tkGetTaskArtifacts(sessionTask).find(function (a) { return a.id === dlId; });
+      if (dlItem) downloadSingleArtifact(dlItem);
+      return;
+    }
+    var retryArtBtn = e.target.closest('[data-artifact-retry]');
+    if (retryArtBtn && sessionTask) {
+      e.stopPropagation();
+      var retryRes = retryStageArtifactUpload(sessionTask.id, retryArtBtn.getAttribute('data-artifact-retry'));
+      if (!retryRes.ok) { toast(retryRes.message, 'warning'); return; }
+      toast('「' + retryRes.fileName + '」已重试保存到文件服务' + (retryRes.remaining ? '，还剩 ' + retryRes.remaining + ' 个待补传' : '，可继续验收流转'), 'success');
+      render();
+      openDrawer(sessionTask.id);
+      return;
+    }
+    var manualArtBtn = e.target.closest('[data-artifact-manual-upload]');
+    if (manualArtBtn && sessionTask) {
+      e.stopPropagation();
+      var manualId = manualArtBtn.getAttribute('data-artifact-manual-upload');
+      var manualPicker = document.createElement('input');
+      manualPicker.type = 'file';
+      manualPicker.onchange = function () {
+        var file = manualPicker.files?.[0];
+        if (!file) return;
+        var mRes = retryStageArtifactUpload(sessionTask.id, manualId, file);
+        if (!mRes.ok) { toast(mRes.message, 'warning'); return; }
+        toast('已手动补传「' + mRes.fileName + '」' + (mRes.remaining ? '，还剩 ' + mRes.remaining + ' 个待补传' : '，可继续验收流转'), 'success');
+        render();
+        openDrawer(sessionTask.id);
+      };
+      manualPicker.click();
+      return;
+    }
+    var zipBtn = e.target.closest('[data-action="download-stage-zip"]');
+    if (zipBtn && sessionTask) {
+      var zipStageId = zipBtn.getAttribute('data-stage-id');
+      var zipStageName = zipBtn.getAttribute('data-stage-name') || '阶段';
+      var zipDeliveries = stageDeliveries(sessionTask, zipStageId);
+      var zipSelected = zipDeliveries.find(function (d) { return d.deliveryId === pageState.stageSelectedDeliveries?.[sessionTask.id + ':' + zipStageId]; })
+        || defaultDeliveryForViewer(sessionTask, zipStageId, zipDeliveries);
+      downloadStageArtifactsZip(sessionTask, zipStageName, zipSelected ? zipSelected.artifacts : tkGetTaskArtifacts(sessionTask).filter(function (a) { return a.stageId === zipStageId; }));
+      return;
+    }
+    var cmpBtn = e.target.closest('[data-action="open-stage-compare"], [data-action="open-upstream-diff"]');
+    if (cmpBtn && sessionTask) {
+      var cmpStageId = cmpBtn.getAttribute('data-stage-id');
+      var cmpDeliveries = stageDeliveries(sessionTask, cmpStageId);
+      if (cmpDeliveries.length < 2) { toast('当前阶段仅有一个版本，暂无历史版本可对比', 'warning'); return; }
+      openListReviewPreview(sessionTask.id, cmpBtn, {
+        readOnly: true,
+        stageId: cmpStageId,
+        deliveryId: cmpDeliveries[cmpDeliveries.length - 1].deliveryId,
+        compare: {
+          baseId: cmpDeliveries[cmpDeliveries.length - 2].deliveryId,
+          targetId: cmpDeliveries[cmpDeliveries.length - 1].deliveryId,
+          mode: 'split',
+          onlyChanged: false,
+          selectedKey: '',
+        },
+      });
+      return;
+    }
+    if (e.target.closest('[data-action="upstream-pull-retry"]') && sessionTask) {
+      var pullRes = retryUpstreamPullForStage(sessionTask.id);
+      if (pullRes.ok) {
+        toast('上游已通过文档已重新拉取并校验通过（docs/wi-' + (sessionTask.code || sessionTask.id) + '/），可继续启动执行', 'success');
+        render();
+        openDrawer(sessionTask.id);
+      }
+      return;
+    }
     var artifactTrigger = e.target.closest('[data-artifact-preview]');
     if (artifactTrigger) {
       var artifactId = artifactTrigger.getAttribute('data-artifact-preview');
+      var deliveryId = artifactTrigger.getAttribute('data-artifact-delivery');
       var artTask = tkGetTasks().find(function (row) { return row.id === state.drawerTaskId; });
       if (artTask) {
-        var artList = tkGetTaskArtifacts(artTask);
+        var siblingArts = null;
+        if (deliveryId) {
+          Object.keys(artTask.stageDeliveries || {}).forEach(function (stKey) {
+            var hit = (artTask.stageDeliveries[stKey] || []).find(function (d) { return d.deliveryId === deliveryId; });
+            if (hit) siblingArts = hit.artifacts || [];
+          });
+        }
+        var artList = siblingArts || tkGetTaskArtifacts(artTask);
         var artItem = artList.find(function (a) { return a.id === artifactId; });
-        if (artItem) openDocPreview(artItem);
+        if (artItem) openDocPreview(artItem, siblingArts || artList);
       }
       return;
     }

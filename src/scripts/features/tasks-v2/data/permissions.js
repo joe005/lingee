@@ -80,14 +80,13 @@ function tkCanSeeWorkspace(project, workspaceId) {
 function tkVisibleWorkspaces(project, opts) {
   return project ? wsFlatTree(project, opts).filter(function (row) { return tkCanSeeWorkspace(project, row.ws.id); }) : [];
 }
+/* 协作开发为团队协作项目：空间/工作区有效成员均可只读查看任务详情与阶段产物；
+   执行、评审、转交、退回等写操作仍由当前阶段处理人权限独立控制。 */
 function tkCanViewTask(task) {
   if (!task) return false;
   var project = tkScopeProjects().find(function (row) { return row.id === task.project; });
   if (!project) return false;
-  if (!tkCanSeeWorkspace(project, task.workspaceId)) return false;
-  var me = CV_MEMBERS.find(function (person) { return person.id === tkCurrentUserId(); });
-  var ws = task.workspaceId ? wsById(project, task.workspaceId) : null;
-  return tkIsSpaceManager(project, me) || (!!ws && !!me && (ws.ownerId === me.id || (ws.adminIds || []).includes(me.id))) || tkParticipatesCurrentUser(task);
+  return tkCanSeeWorkspace(project, task.workspaceId);
 }
 /* 工作区管理员拥有所属项目数据的查看权限；任务页默认仅显示自己参与的任务，
    通过筛选「负责人」的「全部」选项查看所有人，普通成员不显示该选项。 */

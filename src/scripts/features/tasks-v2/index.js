@@ -1,6 +1,7 @@
 import { initTaskCardTimes } from './page/card-time.js';
 
 import { initBranchMergeDemo } from './branch-merge-demo.js';
+import { initFileServiceDemo } from './file-service-handoff.js';
 import { initTaskCodeDelivery } from './code-delivery.js';
 import { initDemoOperationHistory } from './demo-operation-history.js';
 import { initTaskConfirm } from './confirm.js';
@@ -114,6 +115,9 @@ export function initTasksV2() {
   /* 协作开发的工作台骨架改由 collab/workbench.js 初始化（main.js 紧接本函数调用） */
   initIssueNavigation({ issue: openIssueDetail });
   initBranchMergeDemo(function (task) {
+    openDrawer(task.id);
+  });
+  initFileServiceDemo(function (task) {
     openDrawer(task.id);
   });
 }

@@ -2,6 +2,7 @@ import stageTransferTemplate from '../../../../modals/tasks/stage-transfer.html?
 import { initSelectDropdowns } from '../../../core/select-dropdown.js';
 import { toast } from '../../../core/toast.js';
 import { tkGetTasks } from '../data.js';
+import { stageFailedArtifacts } from '../file-service-handoff.js';
 import { transferStageName, transferTargets, transferTaskStage } from '../stage-transfer.js';
 import { render } from './layout.js';
 import { openDrawer } from './subtasks.js';
@@ -45,7 +46,11 @@ export function initStageTransfer() {
     if (!people.length) { toast('当前没有可转交的成员，或节点正在执行中', 'warning'); return; }
     trigger = opener || null;
     const stage = transferStageName(task);
-    notice.textContent = '转交后由所选成员继续处理' + (stage ? '「' + stage + '」' : '该节点') + '，你将不再处理；产物和操作记录保留。';
+    const failedDocs = stageFailedArtifacts(task, task?.executionStageId);
+    notice.classList.toggle('is-warning', failedDocs.length > 0);
+    notice.textContent = failedDocs.length
+      ? '当前阶段有 ' + failedDocs.length + ' 个文档尚未保存到文件服务，建议先在原设备重试上传后再转交；如继续转交，接手人需手动补传或重新执行本阶段。'
+      : '转交后由所选成员继续处理' + (stage ? '「' + stage + '」' : '该节点') + '，你将不再处理；产物和操作记录保留。';
     select.replaceChildren(new Option('请选择成员', ''));
     select.options[0].disabled = true;
     people.forEach(person => select.add(new Option(person.name, person.id)));

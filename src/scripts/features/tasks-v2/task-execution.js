@@ -2,6 +2,7 @@ import { capabilityTaskError, capabilityTaskSnapshot, capabilityLocalInstallErro
 import { buildTaskRepoSelectionError, buildTaskNeedsRepo, buildTaskRepoSnapshot, buildTaskReposSnapshot, buildTaskRepos } from '../collab/repository-config.js';
 import { ldPreflight, ldTaskEnvironmentId, ldRememberTaskDirectory, ldTaskReposCheck } from '../collab/local-dev/core.js';
 import { taskCodeDeliveryApprovalError, taskCodeDeliveryContext, taskCodeTestArtifacts } from './code-delivery-context.js';
+import { prepareUpstreamArtifactsForStage, taskFileServiceApprovalError } from './file-service-handoff.js';
 import { builtinDeliveryStages, deliveryStagesFor } from '../expert/delivery-stages.js';
 import { EX, STAGES } from '../expert/data.js';
 import { toast } from '../../core/toast.js';
@@ -92,6 +93,8 @@ export function startTaskStage(task, options) {
     if (!env.initialized) return {ok:false, message:env.status.reason || '请先准备本机环境'};
     if (!ldRememberTaskDirectory(task, repoSnapshot, currentHandlerId || tkCurrentUserId())) return {ok:false, message:'任务目录记录保存失败，请重试'};
   }
+  var upstreamPrep = prepareUpstreamArtifactsForStage(task, stage.id);
+  if (!upstreamPrep.ok) return {ok:false, message:upstreamPrep.message, upstreamPullBlocked:true};
   var assigneeId = currentHandlerId || tkCurrentUserId() || task.assignee;
   tkUpdateTask(task.id, { executorSnapshot:executorSnapshot, ...(repoSnapshot ? {repoSnapshot:repoSnapshot} : {}), ...(reposSnapshot ? {reposSnapshot:reposSnapshot} : {}), status:'in_progress', assignee:assigneeId, executionStageId:stage.id, executionPlan:stagePlan(task,stage.id,'running'),
     ...(options?.fromSave ? {createdAndStarted:true} : {}),
@@ -272,6 +275,8 @@ export function reviewTaskStage(task, approved, options) {
   if (index < 0) return {ok:false};
   var stage = stages[index], next = stages[index + 1];
   if (approved) {
+    const fileServiceError = taskFileServiceApprovalError(task);
+    if (fileServiceError) return {ok:false, message:fileServiceError};
     const deliveryError = taskCodeDeliveryApprovalError(task);
     if (deliveryError) return {ok:false, message:deliveryError};
   }

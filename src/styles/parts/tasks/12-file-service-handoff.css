@@ -1,0 +1,119 @@
+/* ============================================================
+   阶段产物文件服务交接（US-2026-027753）与版本对比（US-2026-043989）
+   全部使用 tokens.css 设计令牌与 DESIGN.md 刻度
+   ============================================================ */
+
+/* 详情抽屉 · 阶段产物工具栏、状态提示与产物行扩展 */
+#tkDrawer .tk-stage-artifact-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+#tkDrawer .tk-stage-ver-select { min-width: 144px; max-width: 220px; }
+#tkDrawer .tk-stage-ver-select > .shared-select-trigger { height: 28px; min-height: 28px; padding: 0 10px; border-radius: 6px; font-size: var(--font-size-12); }
+#tkDrawer .tk-stage-bar-btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; }
+#tkDrawer .tk-stage-bar-btn:hover { background: var(--hover); border-color: var(--border-hover); }
+#tkDrawer .tk-stage-bar-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+#tkDrawer .tk-stage-upstream-notice { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: var(--brand-fill); color: var(--text); font-size: var(--font-size-12); line-height: var(--line-height-12); }
+#tkDrawer .tk-stage-notice-link { flex: none; padding: 0; border: 0; background: transparent; color: var(--brand); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; }
+#tkDrawer .tk-stage-notice-link:hover { color: var(--brand-hover); text-decoration: underline; }
+#tkDrawer .tk-stage-notice-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+
+#tkDrawer .tk-stage-pull-fail { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 8px 12px; border-radius: 8px; background: var(--danger-bg); color: var(--danger); font-size: var(--font-size-12); line-height: var(--line-height-12); }
+
+#tkDrawer .tk-artifact-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#tkDrawer .tk-artifact-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-12); line-height: var(--line-height-12); color: var(--text-secondary); }
+#tkDrawer .tk-artifact-err-msg { font-size: var(--font-size-12); line-height: var(--line-height-12); color: var(--danger); }
+#tkDrawer .tk-artifact.is-failed { background: var(--danger-bg); }
+#tkDrawer .tk-artifact-size { flex: none; font-size: var(--font-size-12); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+#tkDrawer .tk-artifact-code-tag { flex: none; padding: 2px 6px; border-radius: 4px; background: var(--tag-bg); color: var(--text-secondary); font-size: var(--font-size-12); font-weight: 500; line-height: var(--line-height-12); }
+#tkDrawer .tk-artifact-status.is-failed { flex: none; padding: 2px 6px; border-radius: 4px; background: var(--bg); color: var(--danger); font-size: var(--font-size-12); font-weight: 500; line-height: var(--line-height-12); }
+#tkDrawer .tk-artifact-act-btn { flex: none; height: 24px; padding: 0 8px; border: 1px solid var(--border-hover); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; }
+#tkDrawer .tk-artifact-act-btn:hover { background: var(--hover); }
+#tkDrawer .tk-artifact-act-btn.is-brand { border-color: var(--brand); color: var(--brand); }
+#tkDrawer .tk-artifact-act-btn.is-brand:hover { background: var(--brand-fill); }
+#tkDrawer .tk-artifact-act-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#tkDrawer .tk-artifact-dl-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); cursor: pointer; transition: background .15s, color .15s; }
+#tkDrawer .tk-artifact-dl-btn:hover { background: var(--bg); color: var(--brand); }
+#tkDrawer .tk-artifact-dl-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* 详情右侧文档预览头下载按钮 & 内联图/不可预览状态卡片 */
+#tkDocPreview .tk-doc-preview-head { align-items: center; gap: 8px; }
+#tkDocPreview .tk-doc-preview-download { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; }
+#tkDocPreview .tk-doc-preview-download:hover { background: var(--hover); border-color: var(--border-hover); }
+#tkDocPreview .tk-doc-preview-download:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+.tk-md-inline-figure { margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--fill-1); }
+.tk-md-inline-figure img { display: block; max-width: 100%; height: auto; border-radius: 8px; }
+.tk-md-inline-figure figcaption { margin-top: 8px; font-size: var(--font-size-12); color: var(--text-secondary); }
+.tk-file-image-stage { padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--fill-1); display: flex; justify-content: center; }
+.tk-file-image-stage img { max-width: 100%; height: auto; border-radius: 8px; }
+
+.tk-file-state-card { margin: 24px auto; max-width: 480px; padding: 24px; border: 1px solid var(--border); border-radius: 16px; background: var(--fill-1); text-align: center; }
+.tk-file-state-card.is-failed { border-color: var(--danger); background: var(--danger-bg); }
+.tk-file-state-card h4 { margin: 0 0 8px; font-size: var(--font-size-16); font-weight: 600; color: var(--text); }
+.tk-file-state-card.is-failed h4 { color: var(--danger); }
+.tk-file-state-card p { margin: 0 0 16px; font-size: var(--font-size-14); line-height: var(--line-height-14); color: var(--text-secondary); }
+.tk-file-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* 验收面板 · 版本切换、打包下载、失败禁用态与两版对比视图 */
+#tkListReviewOverlay .tk-review-sidebar-tools { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; border-bottom: 1px solid var(--divider); }
+#tkListReviewOverlay .tk-review-ver-select { width: 100%; }
+#tkListReviewOverlay .tk-review-ver-select > .shared-select-trigger { height: 28px; min-height: 28px; padding: 0 10px; border-radius: 6px; font-size: var(--font-size-12); }
+#tkListReviewOverlay .tk-review-tool-btn { flex: 1; min-width: 72px; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; transition: background .15s; }
+#tkListReviewOverlay .tk-review-tool-btn:hover { background: var(--hover); }
+#tkListReviewOverlay .tk-review-tool-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#tkListReviewOverlay .tk-list-review-tab.is-failed small { color: var(--danger); font-weight: 500; }
+#tkListReviewOverlay .tk-list-review-approve:disabled { opacity: .45; cursor: not-allowed; }
+#tkListReviewOverlay .tk-review-doc-bar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+#tkListReviewOverlay .tk-review-inline-dl { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; }
+#tkListReviewOverlay .tk-review-inline-dl:hover { background: var(--hover); }
+#tkListReviewOverlay .tk-review-inline-dl:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+#tkListReviewOverlay .tk-cmp-sidebar-controls { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-bottom: 1px solid var(--divider); }
+#tkListReviewOverlay .tk-cmp-back-btn { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; text-align: left; }
+#tkListReviewOverlay .tk-cmp-back-btn:hover { background: var(--hover); }
+#tkListReviewOverlay .tk-cmp-only-changed { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-size-12); color: var(--text-secondary); cursor: pointer; }
+#tkListReviewOverlay .tk-cmp-badge { flex: none; padding: 2px 6px; border-radius: 4px; font-size: var(--font-size-12); font-weight: 500; line-height: var(--line-height-12); }
+#tkListReviewOverlay .tk-cmp-badge.is-added { background: var(--success-bg); color: var(--success); }
+#tkListReviewOverlay .tk-cmp-badge.is-modified { background: var(--brand-fill); color: var(--brand); }
+#tkListReviewOverlay .tk-cmp-badge.is-deleted { background: var(--danger-bg); color: var(--danger); }
+#tkListReviewOverlay .tk-cmp-badge.is-unchanged { background: var(--tag-bg); color: var(--text-secondary); }
+
+#tkListReviewOverlay .tk-cmp-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--divider); }
+#tkListReviewOverlay .tk-cmp-pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#tkListReviewOverlay .tk-cmp-select { min-width: 144px; }
+#tkListReviewOverlay .tk-cmp-select > .shared-select-trigger { height: 32px; min-height: 32px; padding: 0 10px; border-radius: 8px; font-size: var(--font-size-12); }
+#tkListReviewOverlay .tk-cmp-arrow { color: var(--text-secondary); font-size: var(--font-size-14); }
+#tkListReviewOverlay .tk-cmp-mode-group { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--segment-track); }
+#tkListReviewOverlay .tk-cmp-mode-btn { height: 28px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; }
+#tkListReviewOverlay .tk-cmp-mode-btn.is-active { background: var(--bg); color: var(--text); box-shadow: var(--pill-shadow); }
+#tkListReviewOverlay .tk-cmp-mode-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+#tkListReviewOverlay .tk-cmp-comment { margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: var(--warning-bg); color: var(--text); font-size: var(--font-size-12); line-height: var(--line-height-12); }
+#tkListReviewOverlay .tk-cmp-comment strong { color: var(--warning); font-weight: 600; }
+
+#tkListReviewOverlay .tk-diff-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+#tkListReviewOverlay .tk-diff-table { width: 100%; border-collapse: collapse; font-family: Monaco, Menlo, monospace; font-size: var(--font-size-12); line-height: var(--line-height-12); }
+#tkListReviewOverlay .tk-diff-table th { padding: 6px 10px; background: var(--fill-1); border-bottom: 1px solid var(--border); color: var(--text); text-align: left; font-weight: 600; }
+#tkListReviewOverlay .tk-diff-table td { padding: 3px 8px; vertical-align: top; white-space: pre-wrap; word-break: break-word; border-bottom: 1px solid var(--divider); }
+#tkListReviewOverlay .tk-diff-ln { width: 36px; text-align: right; color: var(--text-secondary); background: var(--fill-1); user-select: none; font-variant-numeric: tabular-nums; }
+#tkListReviewOverlay .tk-diff-mark { width: 20px; text-align: center; font-weight: 600; }
+#tkListReviewOverlay .tk-diff-table tr.is-add td { background: var(--success-bg); color: var(--text); }
+#tkListReviewOverlay .tk-diff-table tr.is-del td { background: var(--danger-bg); color: var(--text); }
+#tkListReviewOverlay .tk-diff-table.is-split tr.is-add td.is-left,
+#tkListReviewOverlay .tk-diff-table.is-split tr.is-del td.is-right { background: var(--fill-1); }
+
+#tkListReviewOverlay .tk-cmp-side-by-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+#tkListReviewOverlay .tk-cmp-pane { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--bg); min-width: 0; }
+#tkListReviewOverlay .tk-cmp-pane > header { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--divider); font-size: var(--font-size-12); font-weight: 600; color: var(--text); }
+
+/* 转交弹窗存在未保存产物时的警示提示 */
+.tk-stage-transfer #tkStageTransferNotice.is-warning { padding: 10px 12px; border-radius: 8px; background: var(--warning-bg); color: var(--warning); }
+
+@media (max-width: 760px) {
+  #tkListReviewOverlay .tk-cmp-side-by-side { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #tkDrawer .tk-stage-bar-btn,
+  #tkDrawer .tk-artifact-act-btn,
+  #tkDrawer .tk-artifact-dl-btn,
+  #tkDocPreview .tk-doc-preview-download { transition: none; }
+}
