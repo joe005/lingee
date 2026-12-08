@@ -343,28 +343,183 @@ function taskStatusActivityEvents(task, activity) {
 }
 
 var EDIT_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="color:var(--text-muted);flex:none" aria-hidden="true"><path d="m16 3 5 5M4 20l4-1 13-13a2.8 2.8 0 0 0-4-4L4 15l-1 6Z"/></svg>';
-function editChangeHtml(change) {
-  if (change.field === 'attachments') {
-    return (change.added || []).map(function (name) { return '<li>新增附件 ' + escapeHtml(name) + '</li>'; }).join('')
-      + (change.removed || []).map(function (name) { return '<li>删除附件 ' + escapeHtml(name) + '</li>'; }).join('');
+function splitDiffLines(text) {
+  return String(text || '').replace(/\r\n/g, '\n').split('\n');
+}
+export function computeLineDiff(fromText, toText) {
+  var a = splitDiffLines(fromText), b = splitDiffLines(toText);
+  if (!fromText && !toText) return [];
+  if (!fromText) return b.map(function (line) { return { type: 'add', text: line }; });
+  if (!toText) return a.map(function (line) { return { type: 'del', text: line }; });
+  if (a.length > 1000 || b.length > 1000) return null;
+  var m = a.length, n = b.length;
+  var dp = Array.from({ length: m + 1 }, function () { return new Array(n + 1).fill(0); });
+  for (var i = m - 1; i >= 0; i--) {
+    for (var j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
   }
-  if (change.field === 'desc') {
-    return '<li><details class="tk-feed-edit-desc"><summary>任务描述已修改，查看修改前后</summary>'
-      + '<div class="tk-feed-edit-compare"><div><span>修改前</span><p>' + escapeHtml(change.from || '（空）') + '</p></div>'
-      + '<div><span>修改后</span><p>' + escapeHtml(change.to || '（空）') + '</p></div></div></details></li>';
+  var ops = [];
+  var x = 0, y = 0;
+  while (x < m && y < n) {
+    if (a[x] === b[y]) { ops.push({ type: 'same', text: a[x] }); x++; y++; }
+    else if (dp[x + 1][y] >= dp[x][y + 1]) { ops.push({ type: 'del', text: a[x] }); x++; }
+    else { ops.push({ type: 'add', text: b[y] }); y++; }
   }
-  return '<li>' + escapeHtml(change.label) + '：' + escapeHtml(change.from || '（空）') + ' → ' + escapeHtml(change.to || '（空）') + '</li>';
+  while (x < m) { ops.push({ type: 'del', text: a[x++] }); }
+  while (y < n) { ops.push({ type: 'add', text: b[y++] }); }
+  return ops;
+}
+function renderWordPairHtml(oldLine, newLine) {
+  var i = 0, minLen = Math.min(oldLine.length, newLine.length);
+  while (i < minLen && oldLine[i] === newLine[i]) i++;
+  var j = 0;
+  while (j < (minLen - i) && oldLine[oldLine.length - 1 - j] === newLine[newLine.length - 1 - j]) j++;
+  var prefix = escapeHtml(oldLine.slice(0, i));
+  var suffix = j ? escapeHtml(oldLine.slice(oldLine.length - j)) : '';
+  var oldMid = oldLine.slice(i, oldLine.length - j);
+  var newMid = newLine.slice(i, newLine.length - j);
+  return {
+    del: prefix + (oldMid ? '<mark class="tk-diff-word-del">' + escapeHtml(oldMid) + '</mark>' : '') + suffix,
+    add: prefix + (newMid ? '<mark class="tk-diff-word-add">' + escapeHtml(newMid) + '</mark>' : '') + suffix,
+  };
+}
+export function renderInlineDiffHtml(fromText, toText) {
+  var ops = computeLineDiff(fromText, toText);
+  if (ops === null) return null;
+  var html = [];
+  for (var i = 0; i < ops.length; i++) {
+    var cur = ops[i], next = ops[i + 1];
+    if (cur.type === 'del' && next && next.type === 'add') {
+      var pair = renderWordPairHtml(cur.text, next.text);
+      html.push('<div class="tk-diff-line is-del"><span class="tk-diff-gutter">-</span><span>' + (pair.del || '&nbsp;') + '</span></div>');
+      html.push('<div class="tk-diff-line is-add"><span class="tk-diff-gutter">+</span><span>' + (pair.add || '&nbsp;') + '</span></div>');
+      i++;
+      continue;
+    }
+    var cls = cur.type === 'del' ? 'is-del' : cur.type === 'add' ? 'is-add' : 'is-same';
+    var gutter = cur.type === 'del' ? '-' : cur.type === 'add' ? '+' : ' ';
+    html.push('<div class="tk-diff-line ' + cls + '"><span class="tk-diff-gutter">' + gutter + '</span><span>' + (escapeHtml(cur.text) || '&nbsp;') + '</span></div>');
+  }
+  return html.join('');
+}
+export function openEditDescDiffModal(fromText, toText, meta) {
+  var overlay = document.getElementById('tkEditDescDiffOverlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'tkEditDescDiffOverlay';
+    overlay.className = 'tk-modal-overlay hidden';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', '任务描述变更对比');
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', function (ev) {
+      if (ev.target === overlay || ev.target.closest('[data-diff-close]')) {
+        overlay.classList.remove('show');
+        overlay.classList.add('hidden');
+        return;
+      }
+      var viewBtn = ev.target.closest('[data-diff-view]');
+      if (viewBtn) {
+        var view = viewBtn.getAttribute('data-diff-view');
+        overlay.querySelectorAll('[data-diff-view]').forEach(function (btn) {
+          btn.classList.toggle('is-active', btn === viewBtn);
+        });
+        overlay.querySelectorAll('[data-diff-pane]').forEach(function (pane) {
+          pane.hidden = pane.getAttribute('data-diff-pane') !== view;
+        });
+      }
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && !overlay.classList.contains('hidden')) {
+        ev.stopPropagation();
+        overlay.classList.remove('show');
+        overlay.classList.add('hidden');
+      }
+    });
+  }
+  var diffHtml = renderInlineDiffHtml(fromText, toText);
+  var defaultSplit = diffHtml === null;
+  overlay.innerHTML = '<div class="tk-modal tk-diff-modal">'
+    + '<div class="tk-modal-head">'
+    + '<h3>任务描述变更对比' + (meta ? '<span class="tk-diff-modal-meta">' + escapeHtml(meta) + '</span>' : '') + '</h3>'
+    + '<button type="button" class="tk-modal-close" data-diff-close aria-label="关闭">✕</button>'
+    + '</div>'
+    + (defaultSplit ? '' : '<div class="tk-diff-toolbar">'
+      + '<div class="tk-diff-seg" role="group" aria-label="对比视图">'
+      + '<button type="button" class="is-active" data-diff-view="inline">差异</button>'
+      + '<button type="button" data-diff-view="split">双栏</button>'
+      + '</div>'
+      + '</div>')
+    + '<div class="tk-modal-body tk-diff-body">'
+    + (defaultSplit ? '' : '<div class="tk-diff-inline" data-diff-pane="inline">' + (diffHtml || '<div class="tk-diff-empty">（空）</div>') + '</div>')
+    + '<div class="tk-diff-split" data-diff-pane="split"' + (defaultSplit ? '' : ' hidden') + '>'
+    + '<div class="tk-diff-col"><span class="tk-diff-col-title">修改前</span><p>' + escapeHtml(fromText || '（空）') + '</p></div>'
+    + '<div class="tk-diff-col"><span class="tk-diff-col-title">修改后</span><p>' + escapeHtml(toText || '（空）') + '</p></div>'
+    + '</div>'
+    + '</div>'
+    + '</div>';
+  overlay.classList.remove('hidden');
+  requestAnimationFrame(function () { overlay.classList.add('show'); });
+}
+function editValuePairHtml(fromVal, toVal) {
+  var hasFrom = !!String(fromVal || '').trim(), hasTo = !!String(toVal || '').trim();
+  if (!hasFrom && hasTo) return '<span class="tk-feed-edit-muted">未设置</span> <span class="tk-feed-edit-arrow" aria-hidden="true">→</span> <strong class="tk-feed-edit-new">' + escapeHtml(toVal) + '</strong>';
+  if (hasFrom && !hasTo) return '<span class="tk-feed-edit-old">' + escapeHtml(fromVal) + '</span> <span class="tk-feed-edit-arrow" aria-hidden="true">→</span> <span class="tk-feed-edit-muted">已清空</span>';
+  return '<span class="tk-feed-edit-old">' + escapeHtml(fromVal) + '</span> <span class="tk-feed-edit-arrow" aria-hidden="true">→</span> <strong class="tk-feed-edit-new">' + escapeHtml(toVal) + '</strong>';
+}
+function editDescButtonHtml(change, meta) {
+  return '<button type="button" class="tk-feed-edit-link" data-edit-desc-open'
+    + ' data-desc-from="' + escapeHtml(change.from || '') + '"'
+    + ' data-desc-to="' + escapeHtml(change.to || '') + '"'
+    + ' data-desc-meta="' + escapeHtml(meta || '') + '">查看对比</button>';
+}
+function flattenEditLines(changes, meta) {
+  var lines = [];
+  (changes || []).forEach(function (change) {
+    if (change.field === 'attachments') {
+      (change.added || []).forEach(function (name) {
+        lines.push('新增附件 <strong class="tk-feed-edit-new">' + escapeHtml(name) + '</strong>');
+      });
+      (change.removed || []).forEach(function (name) {
+        lines.push('删除附件 <span class="tk-feed-edit-old">' + escapeHtml(name) + '</span>');
+      });
+      return;
+    }
+    if (change.field === 'desc') {
+      lines.push('修改了任务描述 · ' + editDescButtonHtml(change, meta));
+      return;
+    }
+    lines.push('修改了 ' + escapeHtml(change.label) + '：' + editValuePairHtml(change.from, change.to));
+  });
+  return lines;
 }
 function renderEditActivityRow(event) {
   var record = event.entry.record;
-  var message = taskActivityMessage(event);
+  var author = escapeHtml(event.entry.author);
+  var timeText = activityDisplayTime(event.time);
+  var meta = event.entry.author + ' · ' + timeText;
   var source = record.source === 'chat'
     ? '<span class="tk-feed-edit-source">通过灵基会话' + (record.sessionTitle ? '「' + escapeHtml(record.sessionTitle) + '」' : '') + '</span>' : '';
+  var lines = flattenEditLines(record.changes, meta);
+  if (lines.length === 1) {
+    return '<div class="tk-feed-activity-row tk-feed-activity-row--edit"><span class="tk-feed-activity-lead">' + EDIT_ICON + '</span>'
+      + '<strong>' + author + '</strong>'
+      + '<span class="tk-feed-activity-message tk-feed-edit-inline-msg">' + lines[0] + source + '</span>'
+      + '<time>' + escapeHtml(timeText) + '</time></div>';
+  }
+  var visibleCount = 3;
+  var hiddenCount = Math.max(0, lines.length - visibleCount);
+  var itemsHtml = lines.map(function (line, idx) {
+    return '<li class="tk-feed-edit-item"' + (idx >= visibleCount ? ' data-edit-extra hidden' : '') + '>' + line + '</li>';
+  }).join('');
+  var moreHtml = hiddenCount
+    ? '<button type="button" class="tk-feed-edit-more" data-edit-more="' + hiddenCount + '">展开其余 ' + hiddenCount + ' 项</button>' : '';
   return '<div class="tk-feed-activity-row tk-feed-activity-row--edit"><span class="tk-feed-activity-lead">' + EDIT_ICON + '</span>'
-    + '<strong>' + escapeHtml(event.entry.author) + '</strong><span class="tk-feed-activity-message" title="' + escapeHtml(message) + '">' + escapeHtml(message) + '</span>'
-    + '<time>' + escapeHtml(activityDisplayTime(event.time)) + '</time></div>'
-    + '<details class="tk-feed-edit-detail"><summary>查看修改内容</summary>' + source
-    + '<ul>' + record.changes.map(editChangeHtml).join('') + '</ul></details>';
+    + '<strong>' + author + '</strong>'
+    + '<span class="tk-feed-activity-message">修改了任务' + source + '</span>'
+    + '<time>' + escapeHtml(timeText) + '</time></div>'
+    + '<div class="tk-feed-edit-list-wrap"><ul class="tk-feed-edit-list">' + itemsHtml + '</ul>' + moreHtml + '</div>';
 }
 
 function taskActivityMessage(event) {

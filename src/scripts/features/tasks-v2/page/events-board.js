@@ -11,7 +11,7 @@ import { closeFilterPanel, handleDragEnd, handleDragLeave, handleDragOver, handl
 import { pageState } from './page-state.js';
 import { animateListSubtasks, visibleListColumnCount } from './render.js';
 import { els, persistViewState, state, subtaskSectionExpanded } from './state.js';
-import { _showOlderActivityIds, closeDrawer, openDrawer, openDrawerArtifacts, toggleCollapsedActivity } from './subtasks.js';
+import { _showOlderActivityIds, closeDrawer, openDrawer, openDrawerArtifacts, openEditDescDiffModal, toggleCollapsedActivity } from './subtasks.js';
 import { chooseFirstAssignee, handleTaskCardPrimaryAction, confirmDeleteTask, confirmTaskStageApproval, filterAssigneeOptions, openBoardTaskSession, retryBlockedTask, showCardMenu, startTaskExecution } from './utils.js';
 /* 任务页 · 事件绑定 · 子任务、看板 / 列表点击与拖拽、列折叠、浮层关闭（拆分自 tasks-v2/index.js，逻辑未改） */
 export function bindBoardEvents() {
@@ -51,6 +51,28 @@ export function bindBoardEvents() {
       stageHistoryToggle.textContent = pageState.taskDetailVersion === 'v1'
         ? (stageHistory.hidden ? '查看过程明细' : '收起过程明细')
         : (stageHistory.hidden ? '展开明细' : '收起明细');
+      return;
+    }
+    var editDescBtn = e.target.closest('[data-edit-desc-open]');
+    if (editDescBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      openEditDescDiffModal(
+        editDescBtn.getAttribute('data-desc-from') || '',
+        editDescBtn.getAttribute('data-desc-to') || '',
+        editDescBtn.getAttribute('data-desc-meta') || ''
+      );
+      return;
+    }
+    var editMoreBtn = e.target.closest('[data-edit-more]');
+    if (editMoreBtn) {
+      e.preventDefault();
+      var wrap = editMoreBtn.closest('.tk-feed-edit-list-wrap');
+      if (!wrap) return;
+      var expanded = editMoreBtn.getAttribute('data-expanded') === 'true';
+      wrap.querySelectorAll('[data-edit-extra]').forEach(function (li) { li.hidden = expanded; });
+      editMoreBtn.setAttribute('data-expanded', String(!expanded));
+      editMoreBtn.textContent = expanded ? '展开其余 ' + editMoreBtn.getAttribute('data-edit-more') + ' 项' : '收起';
       return;
     }
     var actToggle = e.target.closest('[data-activity-toggle]');
