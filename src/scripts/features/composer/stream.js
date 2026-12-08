@@ -106,8 +106,18 @@ function renderMarkdown(text){
   return out.join('\n');
 }
 
-/* 任务会话结果较长，流式节奏需比普通会话慢，避免整段内容一闪而过 */
-var TASK_STREAM_PACE={chunkSize:8,interval:80};
+/* 任务会话正文流式节奏：平滑逐字吐字，避免整块跳出 */
+var TASK_STREAM_PACE={chunkSize:4,interval:55};
+function taskDisplayDurationMs(task){
+  if(!task) return COSMIC_HISTORY_MS;
+  var stages=taskExecutionStages(task);
+  var stage=stages.find(function(s){return s.id===task.executionStageId;})||stages[0]||{};
+  var sem=stageSemantic(stage.name)||stage.id||'requirements';
+  if(sem==='requirements') return 2*60000+18000;
+  if(sem==='implementation') return 6*60000+42000;
+  if(sem==='verification') return 3*60000+15000;
+  return 2*60000+45000;
+}
 /* 流式输出时边出字边排版：未闭合的粗体、行内代码临时补齐，避免露出 Markdown 原始符号 */
 function renderPartialMarkdown(text){
   var bold=(text.match(/\*\*/g)||[]).length;
@@ -329,12 +339,13 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
   var cancelStream=null;
   var watchdog=null;
   var startedAt=Date.now();
-  /* 回复尾：已完成的历史回复没有真实耗时，按正文长度估算 */
+  /* 回复尾：使用与真实工程节奏一致的展示耗时，避免演示中出现“2秒完成”的失真感 */
+  var displayMs = task ? taskDisplayDurationMs(task) : COSMIC_HISTORY_MS;
   function appendFooter(text){
     var identity=responseEl.parentElement && responseEl.parentElement.querySelector('.chat-agent-identity strong');
     appendTurnFooter(responseEl,{
       text:text,
-      durationMs:instant ? (task ? Math.max(3000,text.length*40) : COSMIC_HISTORY_MS) : Date.now()-startedAt,
+      durationMs:displayMs,
       agentName:identity ? identity.textContent : '',
       onRegenerate:task ? null : function(){
         responseEl.replaceChildren();
@@ -376,7 +387,7 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
   }
 
   if(instant){
-    process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : COSMIC_PROCESS,{instant:true,durationMs:task ? 12000 : COSMIC_HISTORY_MS,before:timeline});
+    process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : COSMIC_PROCESS,{instant:true,durationMs:displayMs,displayDurationMs:displayMs,before:timeline});
     showCompletedResult();
     return;
   }
@@ -398,7 +409,7 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
       finishRun();
     }, task ? TASK_STREAM_PACE : COSMIC_STREAM_PACE);
   }
-  process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : COSMIC_PROCESS,{before:timeline,onDone:beginStream});
+  process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : COSMIC_PROCESS,{before:timeline,displayDurationMs:displayMs,onDone:beginStream});
 }
 /* 苍穹应用产物卡片：与客户端一致，标题 + 「查看实体、插件、页面等配置结果」，点击打开右侧预览 */
 function createCosmicArtifactCard(){

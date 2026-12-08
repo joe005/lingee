@@ -166,8 +166,9 @@ function renderChatSessions() {
   }
   function taskGroupRows(task, groupSessions) {
     var plan = Array.isArray(task?.executionPlan) ? task.executionPlan : [];
-    var stageMeta = new Map(plan.map(function (st, idx) { return [st.id, { order: idx, label: st.name }]; }));
-    var stageByName = new Map(plan.map(function (st, idx) { return [st.name, { order: idx, label: st.name }]; }));
+    var stageLabel = function (st) { return String(st?.name || st?.title || st?.workType || '').trim(); };
+    var stageMeta = new Map(plan.map(function (st, idx) { return [st.id, { order: idx, label: stageLabel(st) }]; }));
+    var stageByName = new Map(plan.map(function (st, idx) { return [stageLabel(st), { order: idx, label: stageLabel(st) }]; }));
     var indexed = groupSessions.map(function (session, idx) {
       var meta = session.stageId ? stageMeta.get(session.stageId) : null;
       if (!meta) {

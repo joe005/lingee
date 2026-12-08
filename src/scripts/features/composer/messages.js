@@ -85,8 +85,11 @@ function appendTaskArtifact(result, task, autoOpen) {
         var view = document.getElementById('view-chat');
         var side = document.getElementById('chatPreviewSide');
         var frame = document.getElementById('chatPreviewFrame');
+        var urlInput = document.getElementById('previewUrlText');
         if (side) side.classList.remove('is-browser');
-        if (frame && !frame.src) {
+        if (task.project === 'equipment' && typeof window.__openEquipmentCosmicPreview === 'function') {
+          window.__openEquipmentCosmicPreview(frame, urlInput);
+        } else if (frame && !frame.src) {
           var blob = new Blob([billTemplateWithTokens], { type: 'text/html' });
           frame.src = URL.createObjectURL(blob);
         }

@@ -572,6 +572,8 @@
   .markdown-content code{background:#f5f5f7;color:#525866;padding:1px 8px;border-radius:10px;line-height:1.5;font-family:ui-monospace,SFMono-Regular,Monaco,Menlo,monospace;font-size:var(--font-size-14);overflow-wrap:anywhere}
   .markdown-content .file-link{display:inline;padding:1px 6px;border-radius:10px;color:#3b82f6;text-decoration:none;font-family:ui-monospace,SFMono-Regular,Monaco,Menlo,monospace;font-size:var(--font-size-14);overflow-wrap:anywhere;cursor:pointer;transition:background .15s ease}
   .markdown-content .file-link:hover{background:#eff6ff}
+  .markdown-content .app-url-link{color:#2563eb;text-decoration:underline;text-underline-offset:2px;font-family:ui-monospace,SFMono-Regular,Monaco,Menlo,monospace;font-size:var(--font-size-13);word-break:break-all;cursor:pointer}
+  .markdown-content .app-url-link:hover{color:#1d4ed8;background:#eff6ff;border-radius:4px}
   .markdown-content table{width:100%;border-collapse:separate;border-spacing:0;margin:10px 0 12px;border:1px solid var(--border);border-radius:8px;overflow:hidden;font-size:var(--font-size-13,13px);background:#fff}
   .markdown-content th{background:#f7f7f8;color:var(--text-muted);font-weight:500;text-align:left;padding:8px 12px;border-bottom:1px solid var(--border)}
   .markdown-content td{padding:8px 12px;color:var(--text);border-bottom:1px solid #f2f3f5;vertical-align:top;line-height:1.55}

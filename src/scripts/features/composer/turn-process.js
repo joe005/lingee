@@ -96,7 +96,8 @@ function appendTurnProcess(responseEl, steps, opts) {
     clearTimeout(timer);
     box.classList.add('is-done');
     box.querySelector('.turn-process-title').textContent = '处理完成';
-    box.querySelector('.turn-process-duration').textContent = formatProcessDuration(durationMs);
+    var shownMs = opts.displayDurationMs || durationMs;
+    box.querySelector('.turn-process-duration').textContent = formatProcessDuration(shownMs);
     head.setAttribute('aria-expanded', 'false');
     body.hidden = true;
     if (opts.onDone) opts.onDone();
@@ -121,8 +122,8 @@ function appendTurnProcess(responseEl, steps, opts) {
       pos = Math.min(text.length, pos + 2);
       el.textContent = text.slice(0, pos);
       scrollChatBottom();
-      if (pos < text.length) timer = setTimeout(tick, 35);
-      else timer = setTimeout(then, 250);
+      if (pos < text.length) timer = setTimeout(tick, 45);
+      else timer = setTimeout(then, 360);
     })();
   }
   function runTools(holder, tools, then) {
@@ -143,7 +144,7 @@ function appendTurnProcess(responseEl, steps, opts) {
         summary.setAttribute('aria-expanded', 'false');
         list.hidden = true;
         if (!list.children.length) list.remove();
-        timer = setTimeout(then, 200);
+        timer = setTimeout(then, 420);
         return;
       }
       var tool = tools[i++];
@@ -153,9 +154,9 @@ function appendTurnProcess(responseEl, steps, opts) {
         list.insertAdjacentHTML('beforeend', toolRowHtml(tool));
         list.lastElementChild.classList.add('is-running');
         var row = list.lastElementChild;
-        timer = setTimeout(function () { row.classList.remove('is-running'); nextTool(); }, tool.kind === 'think' ? 900 : 700);
+        timer = setTimeout(function () { row.classList.remove('is-running'); nextTool(); }, tool.kind === 'think' ? 1200 : 950);
       } else {
-        timer = setTimeout(nextTool, 500);
+        timer = setTimeout(nextTool, 650);
       }
       scrollChatBottom();
     })();
