@@ -27,7 +27,9 @@ function openChatSession(sessionId) {
   if (!session || !isMyChatSession(session)) return;
   if (session.taskId != null && !session.stageId) {
     var sessionTask = tkGetTasks().find(function (row) { return row.id === Number(session.taskId); });
-    session.stageId = session.stageEndMarkers?.[0]?.stageId || sessionTask?.executionStageId || '';
+    var promptMatch = /^执行「([^」]+)」/.exec(session.exchanges?.[0]?.prompt || '');
+    var matchedStage = promptMatch && sessionTask?.executionPlan?.find(function (st) { return st.name === promptMatch[1]; });
+    session.stageId = session.stageEndMarkers?.[0]?.stageId || matchedStage?.id || sessionTask?.executionStageId || '';
     saveChatSessions();
   }
   set_activeResponseRun(activeResponseRun + 1);
@@ -111,8 +113,8 @@ function openChatSession(sessionId) {
         failure.innerHTML = '<strong>执行失败</strong><p>' + escapeHtml(exchange.failure || session.demoFailure || 'AI 点数不足，无法继续解析扩展属性锁定规则。补充点数后可重试本阶段。') + '</p>';
         result.appendChild(failure);
       }
-      if (task && session.demoArtifact && !exchange.failure) {
-        var artifact = taskStageArtifact(task);
+      if (task && !exchange.failure && (session.demoArtifact || session.demoState === 'review' || session.demoState === 'ended' || session.demoState === 'confirmed')) {
+        var artifact = taskStageArtifact(task, session.stageId);
         if (artifact) result.appendChild(createChatResultArtifactCard(task, artifact));
       }
     });
@@ -130,7 +132,7 @@ function openChatSession(sessionId) {
     }
     else document.getElementById('chatTaskQuestionPanel')?.remove();
     if (session.demoArtifact && task) {
-      var previewArtifact = taskStageArtifact(task);
+      var previewArtifact = taskStageArtifact(task, session.stageId);
       if (previewArtifact) openChatDocViewer(task, previewArtifact);
     }
     renderChatSessions();

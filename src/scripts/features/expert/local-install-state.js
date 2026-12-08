@@ -32,11 +32,11 @@ function readState(userId) {
   } catch (_) { return {installed:{},packages:{}}; }
 }
 export function readLocalAssetInstalls(userId) { return {...readState(userId).installed}; }
-export function writeLocalAssetInstalls(installed,extraPackages=[]) {
-  const previous=readState(),packages={};
+export function writeLocalAssetInstalls(installed,extraPackages=[],userId) {
+  const previous=readState(userId),packages={};
   for(const [key,version] of Object.entries(installed))packages[key]=[...new Set([...(previous.packages[key] || []),version])];
   for(const row of extraPackages)if(installed[row.key])packages[row.key]=[...new Set([...(packages[row.key] || []),row.version])];
-  try { localStorage.setItem(localAssetStorageKey(),JSON.stringify({installed,packages})); return true; } catch (_) { return false; }
+  try { localStorage.setItem(localAssetStorageKey(userId),JSON.stringify({installed,packages})); return true; } catch (_) { return false; }
 }
 export function requiredLocalPackages(entry) {
   if(!entry)return [];

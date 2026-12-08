@@ -11,7 +11,17 @@ function switchPreviewTab(target){
     if(bodies[k]){bodies[k].classList.toggle('hidden',k!==target)}
   });
   var nav=$('#previewNav');
-  if(nav){nav.classList.toggle('hidden',target!=='preview')}
+  if(nav){nav.classList.toggle('hidden',target!=='preview'&&target!=='list')}
+  var urlInput=$('#previewUrlText');
+  if(urlInput){
+    var cur=urlInput.value||'';
+    if(target==='list'&&cur.indexOf('formId=bos_list')===-1){
+      urlInput.dataset.formUrl=cur;
+      urlInput.value='https://feature.kingdee.com:1026/feature_vb/?formId=bos_list&type=list&billFormId=kdtest_po_apply&aiv=da19e548';
+    }else if(target==='preview'&&urlInput.dataset.formUrl){
+      urlInput.value=urlInput.dataset.formUrl;
+    }
+  }
   try{localStorage.setItem('chatPreviewTab',target)}catch(e){}
 }
 /* MCP 工具列表渲染 */
@@ -63,7 +73,7 @@ var listBodyEl=$('#listBody');
 var listCheckAll=$('#listCheckAll');
 /* 列表点击表头排序 */
 var sortState={col:-1,dir:''};
-var sortTypeMap={0:'text',1:'text',2:'text',3:'text',4:'date',5:'num',6:'text'};
+var sortTypeMap={1:'text',2:'text',3:'date',4:'text',5:'text',6:'text',7:'num'};
 /* 预览尺寸切换：桌面 / 移动 */
 var previewVp=$('#previewViewport');
 /* 顶部网址可编辑 */

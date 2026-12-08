@@ -8,10 +8,10 @@
         <button class="header-btn" id="historyBtn" data-tooltip="历史版本" aria-label="历史版本" tabindex="0" aria-keyshortcuts="Meta+Shift+H Control+Shift+H">
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.36 2.64L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
         </button>
-        <!-- 真实版顶栏操作：打开方式、审查、文件树、Wiki；原型只演示入口，不读取本地工作区 -->
+        <!-- 真实版顶栏操作（对齐 lingee-build session-page-actions.tsx & kcode-ui icon.tsx）：打开方式、终端、审查、文件树、Wiki、内置浏览器 -->
         <div class="chat-open-in" id="chatOpenIn">
           <button class="chat-open-in-main" id="chatOpenInMain" type="button" data-tooltip="在 Finder 中打开" aria-label="在 Finder 中打开">
-            <span class="chat-open-in-icon" id="chatOpenInIcon" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>
+            <span class="chat-open-in-icon" id="chatOpenInIcon" aria-hidden="true"><svg class="ic" viewBox="0 0 20 20" fill="none"><rect x="2" y="2" width="16" height="16" rx="4" fill="#3B82F6"/><path d="M10.5 2H14a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-3.5c-1.2-2.6-1.4-5.4-.4-8 .8-2.2 1-4.8.4-8Z" fill="#E0F2FE"/><path d="M7 7.2v1.6M13 7.2v1.6" stroke="#1E3A8A" stroke-width="1.4" stroke-linecap="round"/><path d="M6.4 12.6c1.1 1.2 2.4 1.8 3.6 1.8s2.5-.6 3.6-1.8" stroke="#1E3A8A" stroke-width="1.3" stroke-linecap="round"/></svg></span>
           </button>
           <div class="dropdown field-dd chat-open-in-dd" id="chatOpenInDropdown">
             <button class="chat-open-in-caret" type="button" data-chip data-tooltip="打开方式" aria-label="打开方式" aria-haspopup="menu">
@@ -24,14 +24,17 @@
             </div>
           </div>
         </div>
+        <button class="header-btn chat-panel-btn" type="button" data-chat-panel="终端" data-tooltip="终端" aria-label="终端" aria-pressed="false">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M11.9999 1.3335C13.4727 1.3335 14.6666 2.5274 14.6666 4.00016V8.00016C14.6666 8.36835 14.3681 8.66683 13.9999 8.66683C13.6317 8.66683 13.3333 8.36835 13.3333 8.00016V5.66683H2.66659V12.0002C2.66659 12.7365 3.26354 13.3335 3.99992 13.3335C4.36811 13.3335 4.66658 13.632 4.66658 14.0002C4.66658 14.3684 4.36811 14.6668 3.99992 14.6668C2.52716 14.6668 1.33325 13.4729 1.33325 12.0002V4.00016C1.33325 2.5274 2.52716 1.3335 3.99992 1.3335H11.9999ZM3.99992 2.66683C3.26354 2.66683 2.66659 3.26378 2.66659 4.00016V4.3335H13.3333V4.00016C13.3333 3.26378 12.7363 2.66683 11.9999 2.66683H3.99992Z" fill="currentColor"/><path d="M6.48755 9.23975C6.72327 8.95695 7.14417 8.91877 7.427 9.15446C7.70979 9.39018 7.74798 9.81108 7.51229 10.0939L6.20109 11.6668L7.51229 13.2397C7.74798 13.5226 7.70979 13.9435 7.427 14.1792C7.14417 14.4149 6.72327 14.3767 6.48755 14.0939L4.82088 12.0939C4.61486 11.8467 4.61486 11.487 4.82088 11.2397L6.48755 9.23975Z" fill="currentColor"/><path d="M10.0344 9.45589C10.1509 9.10672 10.5283 8.91826 10.8775 9.03467C11.2267 9.15118 11.4152 9.52854 11.2987 9.87777L9.96541 13.8778C9.8489 14.2269 9.47154 14.4154 9.12231 14.299C8.77314 14.1825 8.58468 13.8051 8.70109 13.4559L10.0344 9.45589Z" fill="currentColor"/><path d="M12.5728 9.15446C12.8557 8.91877 13.2766 8.95695 13.5123 9.23975L15.179 11.2397C15.385 11.487 15.385 11.8467 15.179 12.0939L13.5123 14.0939C13.2766 14.3767 12.8557 14.4149 12.5728 14.1792C12.29 13.9435 12.2519 13.5226 12.4875 13.2397L13.7981 11.6668L12.4875 10.0939C12.2519 9.81108 12.29 9.39018 12.5728 9.15446Z" fill="currentColor"/></svg>
+        </button>
         <button class="header-btn chat-panel-btn" type="button" data-chat-panel="审查" data-tooltip="审查" aria-label="审查" aria-pressed="false">
-          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v14M5 10h14M5 21h14"/></svg>
+          <svg class="ic" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M12.0002 1.33301C13.4729 1.33301 14.6668 2.52692 14.6668 3.99967V11.9997C14.6668 13.4724 13.4729 14.6663 12.0002 14.6663H4.00016C2.5274 14.6663 1.3335 13.4724 1.3335 11.9997V3.99967C1.3335 2.52692 2.5274 1.33301 4.00016 1.33301H12.0002ZM4.00016 2.66634C3.26378 2.66634 2.66683 3.26329 2.66683 3.99967V11.9997C2.66683 12.7361 3.26378 13.333 4.00016 13.333H12.0002C12.7365 13.333 13.3335 12.7361 13.3335 11.9997V3.99967C13.3335 3.26329 12.7365 2.66634 12.0002 2.66634H4.00016ZM10.0002 10.6663C10.3684 10.6663 10.6668 10.9648 10.6668 11.333C10.6668 11.7012 10.3684 11.9997 10.0002 11.9997H6.00016C5.63197 11.9997 5.3335 11.7012 5.3335 11.333C5.3335 10.9648 5.63197 10.6663 6.00016 10.6663H10.0002ZM8.00016 3.99967C8.36835 3.99967 8.66683 4.29815 8.66683 4.66634V5.99967H10.0002C10.3684 5.99967 10.6668 6.29815 10.6668 6.66634C10.6668 7.03453 10.3684 7.33301 10.0002 7.33301H8.66683V8.66634C8.66683 9.03453 8.36835 9.33301 8.00016 9.33301C7.63197 9.33301 7.3335 9.03453 7.3335 8.66634V7.33301H6.00016C5.63197 7.33301 5.3335 7.03453 5.3335 6.66634C5.3335 6.29815 5.63197 5.99967 6.00016 5.99967H7.3335V4.66634C7.3335 4.29815 7.63197 3.99967 8.00016 3.99967Z" fill="currentColor"/></svg>
         </button>
         <button class="header-btn chat-panel-btn" type="button" data-chat-panel="文件树" data-tooltip="文件树" aria-label="文件树" aria-pressed="false">
-          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12h-8M21 6H8M21 18h-8M3 6v4c0 1.1.9 2 2 2h3M3 10v6c0 1.1.9 2 2 2h3"/></svg>
+          <svg class="ic" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M18 2C20.2091 2 22 3.79086 22 6V7C22 9.20914 20.2091 11 18 11H11C8.79086 11 7 9.20914 7 7H6C4.89543 7 4 7.89543 4 9V15C4 16.1046 4.89543 17 6 17H7C7 14.7909 8.79086 13 11 13H18C20.2091 13 22 14.7909 22 17V18C22 20.2091 20.2091 22 18 22H11C9.13616 22 7.57002 20.7252 7.12598 19H6C3.79086 19 2 17.2091 2 15V9C2 6.79086 3.79086 5 6 5H7.12598C7.57002 3.27477 9.13616 2 11 2H18ZM11 15C9.89543 15 9 15.8954 9 17V18C9 19.1046 9.89543 20 11 20H18C19.1046 20 20 19.1046 20 18V17C20 15.8954 19.1046 15 18 15H11ZM11 4C9.89543 4 9 4.89543 9 6V7C9 8.10457 9.89543 9 11 9H18C19.1046 9 20 8.10457 20 7V6C20 4.89543 19.1046 4 18 4H11Z" fill="currentColor"/></svg>
         </button>
         <button class="header-btn chat-panel-btn" type="button" data-chat-panel="Wiki" data-tooltip="Wiki" aria-label="Wiki" aria-pressed="false">
-          <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <svg class="ic" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4.94629 16.1436C5.40615 15.8379 6.02724 15.9631 6.33301 16.4229C7.76793 18.5809 10.2184 20 13 20C13.5522 20 13.9999 20.4478 14 21C13.9999 21.5522 13.5522 22 13 22C9.52075 22 6.45685 20.2222 4.66699 17.5303C4.36136 17.0704 4.48645 16.4493 4.94629 16.1436ZM19 2C20.6569 2 22 3.34315 22 5C22 6.65685 20.6569 8 19 8C18.5622 8 18.1474 7.90389 17.7725 7.73535L16.209 9.61133C16.706 10.2779 17 11.1046 17 12C17 12.9313 16.6802 13.787 16.1465 14.4668L17.1416 16.125C17.4136 16.0439 17.7017 16 18 16C19.6569 16 21 17.3431 21 19C21 20.6569 19.6569 22 18 22C16.3431 22 15 20.6569 15 19C15 18.3737 15.1923 17.7926 15.5205 17.3115L14.5469 15.6885C14.0709 15.8883 13.5486 16 13 16C11.1362 16 9.57002 14.7252 9.12598 13H6.82617C6.41406 14.1647 5.30585 15 4 15C2.34315 15 1 13.6569 1 12C1 10.3431 2.34315 9 4 9C5.30585 9 6.41406 9.83532 6.82617 11H9.12598C9.57002 9.27477 11.1362 8 13 8C13.5883 8 14.1464 8.12835 14.6494 8.35645L16.3232 6.34863C16.1184 5.94282 16 5.48564 16 5C16 3.34315 17.3431 2 19 2ZM18 18C17.4477 18 17 18.4477 17 19C17 19.5523 17.4477 20 18 20C18.5523 20 19 19.5523 19 19C19 18.4477 18.5523 18 18 18ZM21.3711 8.53906C21.9017 8.38595 22.4562 8.69208 22.6094 9.22266C22.8642 10.1056 23 11.0378 23 12C23 13.0616 22.8342 14.0863 22.5264 15.0488C22.3581 15.5749 21.7956 15.8655 21.2695 15.6973C20.7436 15.529 20.454 14.9664 20.6221 14.4404C20.8677 13.6725 21 12.8525 21 12C21 11.2273 20.8908 10.4819 20.6875 9.77734C20.5344 9.24678 20.8406 8.69227 21.3711 8.53906ZM13 10C11.8954 10 11 10.8954 11 12C11 13.1046 11.8954 14 13 14C14.1046 14 15 13.1046 15 12C15 10.8954 14.1046 10 13 10ZM4 11C3.44772 11 3 11.4477 3 12C3 12.5523 3.44772 13 4 13C4.55228 13 5 12.5523 5 12C5 11.4477 4.55228 11 4 11ZM13 2C13.3748 2 13.7456 2.02023 14.1104 2.06055C14.6591 2.12144 15.0548 2.61624 14.9941 3.16504C14.9334 3.71387 14.4385 4.1095 13.8896 4.04883C13.5979 4.01659 13.3011 4 13 4C10.2183 4 7.76792 5.41903 6.33301 7.57715C6.02726 8.037 5.40618 8.1621 4.94629 7.85645C4.48645 7.5507 4.36137 6.92961 4.66699 6.46973C6.45685 3.77776 9.52075 2 13 2ZM19 4C18.4477 4 18 4.44772 18 5C18 5.55228 18.4477 6 19 6C19.5523 6 20 5.55228 20 5C20 4.44772 19.5523 4 19 4Z" fill="currentColor"/></svg>
         </button>
         <button class="header-btn" id="togglePreviewBtn" data-tooltip="显示预览" aria-label="切换预览" aria-pressed="false" tabindex="0">
           <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18z"/></svg>
@@ -58,7 +61,7 @@
       </div>
       <div class="chat-composer-wrap" id="chatComposerWrap">
         <div class="chat-stage-guide hidden" id="chatStageGuide" role="status">
-          <span class="chat-stage-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 1.9 7.1L21 11l-7.1 1.9L12 20l-1.9-7.1L3 11l7.1-1.9L12 2Zm6 14 .8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8L18 16Z"/></svg></span>
+          <span class="chat-stage-guide-icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M12.0001 8.66675C12.1488 8.66697 12.2794 8.75935 12.3321 8.89396L12.3503 8.95386C12.4895 9.6495 12.7633 10.2536 13.1915 10.7149C13.6168 11.1729 14.2139 11.5109 15.0359 11.6479C15.2074 11.677 15.3332 11.826 15.3334 12.0001C15.3334 12.1742 15.2074 12.323 15.0359 12.3523C14.2141 12.4893 13.6167 12.8274 13.1915 13.2852C12.7634 13.7465 12.4895 14.3508 12.3503 15.0463C12.3169 15.213 12.1701 15.3332 12.0001 15.3334C11.8299 15.3334 11.6839 15.2131 11.6505 15.0463L11.5906 14.7904C11.4391 14.2024 11.1828 13.6889 10.808 13.2852C10.3829 12.8274 9.78643 12.4894 8.96493 12.3523C8.79298 12.3234 8.66675 12.1745 8.66675 12.0001C8.66692 11.8258 8.79311 11.6768 8.96493 11.6479C9.78639 11.5108 10.3829 11.1727 10.808 10.7149C11.2361 10.2536 11.5113 9.64942 11.6505 8.95386C11.6841 8.78725 11.83 8.66675 12.0001 8.66675Z" fill="currentColor"/><path d="M6.33342 0.666748C6.58624 0.667122 6.80824 0.823968 6.89787 1.05282L6.92847 1.15503C7.16508 2.33769 7.63077 3.36492 8.35881 4.14917C9.08175 4.92767 10.0963 5.50152 11.4936 5.73446C11.7854 5.78382 11.9998 6.03736 12.0001 6.33342C12.0001 6.62966 11.7855 6.88289 11.4936 6.93237C10.0967 7.16522 9.08171 7.73949 8.35881 8.51766C7.63091 9.30175 7.16512 10.3294 6.92847 11.5118C6.87174 11.7953 6.62247 11.9997 6.33342 12.0001C6.04401 12.0001 5.79513 11.7956 5.73836 11.5118L5.63745 11.0776C5.37984 10.0775 4.94406 9.20408 4.30672 8.51766C3.58395 7.73937 2.56994 7.1654 1.17326 6.93237C0.88096 6.88317 0.666748 6.6299 0.666748 6.33342C0.667036 6.03719 0.881165 5.78362 1.17326 5.73446C2.56987 5.50141 3.58397 4.92743 4.30672 4.14917C5.03463 3.36493 5.50178 2.33762 5.73836 1.15503C5.79542 0.87162 6.04425 0.666748 6.33342 0.666748Z" fill="currentColor"/></svg></span>
           <span class="chat-stage-guide-copy">
             <strong class="chat-stage-guide-title" id="chatStageGuideTitle"></strong>
             <span class="chat-stage-guide-text" id="chatStageGuideText"></span>
@@ -239,18 +242,21 @@
             <div class="connector-badges" id="chatConnectorBadges"></div>
 
             <div class="spacer"></div>
-            <!-- 模型：与客户端一致，列出可用模型和点数倍率，默认 Qwen3.8-Max -->
+            <!-- 模型：与客户端一致，列出等级模型（快速/深度/专家）和具体模型，默认专家模型 -->
             <div class="dropdown" data-dd="model">
               <div class="chip" data-chip>
-                <svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3-5 5 2 9 7 5 7-5 2-9-5-5H8Z"/><path d="m8 10 4 4 4-4"/></svg><span class="chip-label">Qwen3.8-Max</span>
+                <svg class="ic ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 3-5 5 2 9 7 5 7-5 2-9-5-5H8Z"/><path d="m8 10 4 4 4-4"/></svg><span class="chip-label">专家模型</span>
                 <svg class="caret" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 7.5 5 5 5-5"/></svg>
               </div>
               <div class="menu model-menu">
+                <div class="menu-item" data-val="快速模型" data-model-name="快速模型"><span class="left">快速模型</span><span class="menu-right"><span class="model-rate">0.2x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+                <div class="menu-item" data-val="深度模型" data-model-name="深度模型"><span class="left">深度模型</span><span class="menu-right"><span class="model-rate">1.0x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+                <div class="menu-item checked" data-val="专家模型" data-model-name="专家模型"><span class="left">专家模型</span><span class="menu-right"><span class="model-rate">1.6x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
                 <div class="menu-item" data-val="GLM-5.3" data-model-name="GLM-5.3"><span class="left">GLM-5.3</span><span class="menu-right"><span class="model-rate">1.2x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
                 <div class="menu-item" data-val="GLM-5.3-Flash" data-model-name="GLM-5.3-Flash"><span class="left">GLM-5.3-Flash</span><span class="menu-right"><span class="model-rate">0.2x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
                 <div class="menu-item" data-val="GLM-5.2" data-model-name="GLM-5.2"><span class="left">GLM-5.2</span><span class="menu-right"><span class="model-rate">1.2x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
                 <div class="menu-item" data-val="Qwen4-Max" data-model-name="Qwen4-Max"><span class="left">Qwen4-Max</span><span class="menu-right"><span class="model-rate">1.4x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
-                <div class="menu-item checked" data-val="Qwen3.8-Max" data-model-name="Qwen3.8-Max"><span class="left">Qwen3.8-Max</span><span class="menu-right"><span class="model-rate">1.6x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+                <div class="menu-item" data-val="Qwen3.8-Max" data-model-name="Qwen3.8-Max"><span class="left">Qwen3.8-Max</span><span class="menu-right"><span class="model-rate">1.6x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
                 <div class="menu-item" data-val="Qwen3.8-Flash" data-model-name="Qwen3.8-Flash"><span class="left">Qwen3.8-Flash</span><span class="menu-right"><span class="model-rate">0.1x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
                 <div class="menu-item" data-val="Step-5-Preview" data-model-name="Step-5-Preview"><span class="left">Step-5-Preview</span><span class="menu-right"><span class="model-rate">0.8x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
                 <div class="menu-item" data-val="Hy4" data-model-name="Hy4"><span class="left">Hy4</span><span class="menu-right"><span class="model-rate">0.5x</span><svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></div>
@@ -364,9 +370,13 @@
           <div class="preview-tab" data-tab="mcp" tabindex="0">MCP</div>
         </div>
         <div class="preview-browser-title">浏览器</div>
-        <button class="preview-close" id="chatPreviewClose" aria-label="关闭预览"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        <div class="preview-header-actions">
+          <button class="preview-close" id="previewDesignerBtn" data-tooltip="在苍穹设计器中编辑" aria-label="编辑"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 3.2 12.8 6.2M2.4 13.6l.8-3.2L11.4 2.2l2.4 2.4-8.2 8.2-3.2.8Z"/></svg></button>
+          <button class="preview-close" id="chatPreviewClose" aria-label="关闭预览"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
       </div>
       <div class="preview-nav" id="previewNav">
+        <div class="preview-nav-brand">金蝶AI</div>
         <div class="preview-nav-inner">
           <button class="preview-nav-btn" id="previewBack" data-tooltip="后退" disabled>
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
@@ -378,7 +388,7 @@
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9 9 0 0 0-6.36 2.64L3 8"/><path d="M3 3v5h5"/></svg>
           </button>
           <div class="preview-url">
-            <input type="text" class="preview-url-text" id="previewUrlText" value="https://feature.kingdee.com" spellcheck="false" autocomplete="off" aria-label="预览地址">
+            <input type="text" class="preview-url-text" id="previewUrlText" value="https://feature.kingdee.com:1026/feature_vb/?formId=kdtest_po_apply&aiv=7c8a0cd5" spellcheck="false" autocomplete="off" aria-label="预览地址">
           </div>
           <button class="preview-nav-btn" id="previewEdit" data-tooltip="编辑" aria-label="编辑" aria-pressed="false">
             <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>
@@ -398,170 +408,58 @@
         <div class="list-view-panel">
           <div class="list-toolbar">
             <div class="list-toolbar-row">
-              <div class="list-title">采购订单</div>
+              <div class="list-toolbar-left">
+                <div class="list-title">采购订单列表</div>
+                <div class="list-scheme-select"><span>所有的</span><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5l3-3"/></svg></div>
+              </div>
               <div class="list-toolbar-right">
                 <div class="list-search">
                   <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                  <input type="text" placeholder="搜索单据编号、供应商…" id="listSearchInput">
+                  <input type="text" placeholder="搜索单据编号/供应商" id="listSearchInput">
                 </div>
+                <span class="list-expand-toggle">展开<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5l3-3"/></svg></span>
               </div>
             </div>
             <div class="list-actions">
-              <button class="list-act-btn primary" id="listNewBtn"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>新建</button>
-              <button class="list-act-btn" id="listDeleteBtn">删除</button>
-              <button class="list-act-btn" id="listSubmitBtn">提交</button>
-              <button class="list-act-btn" id="listAuditBtn">审核</button>
-              <button class="list-act-btn" id="listExportBtn">导出</button>
-              <button class="list-act-btn" id="listPrintBtn">打印</button>
+              <button class="list-act-btn kd-blue split" id="listNewBtn"><span class="kd-b-main">新增</span><span class="kd-b-drop"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5l3-3"/></svg></span></button>
+              <button class="list-act-btn kd-blue" id="listDeleteBtn">删除</button>
+              <button class="list-act-btn kd-blue split" id="listSubmitBtn"><span class="kd-b-main">提交</span><span class="kd-b-drop"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5l3-3"/></svg></span></button>
+              <button class="list-act-btn kd-blue split" id="listAuditBtn"><span class="kd-b-main">审核</span><span class="kd-b-drop"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5l3-3"/></svg></span></button>
+              <button class="list-act-btn kd-blue split" id="listPrintBtn"><span class="kd-b-main">打印</span><span class="kd-b-drop"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5l3-3"/></svg></span></button>
+              <button class="list-act-btn kd-blue split" id="listExportBtn"><span class="kd-b-main">更多</span><span class="kd-b-drop"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5l3-3"/></svg></span></button>
+              <button class="list-act-btn kd-blue" id="listRefreshBtn">刷新</button>
+              <button class="list-act-btn kd-blue" id="listExitBtn">退出</button>
             </div>
           </div>
+          <div class="list-count-bar"><span class="list-count" id="listTotalCount">共 12 条</span></div>
           <div class="list-table-wrap">
             <table class="list-table">
               <thead>
                 <tr>
                   <th class="list-cb"><input type="checkbox" id="listCheckAll"></th>
-                  <th class="sortable" data-col="0">单据编号<span class="sort-arrow"></span></th>
-                  <th class="sortable" data-col="1">供应商<span class="sort-arrow"></span></th>
-                  <th class="sortable" data-col="2">采购组织<span class="sort-arrow"></span></th>
-                  <th class="sortable" data-col="3">采购员<span class="sort-arrow"></span></th>
-                  <th class="sortable" data-col="4">订单日期<span class="sort-arrow"></span></th>
-                  <th class="r sortable" data-col="5">总金额<span class="sort-arrow"></span></th>
-                  <th class="sortable" data-col="6">单据状态<span class="sort-arrow"></span></th>
+                  <th class="list-idx">#</th>
+                  <th class="sortable" data-col="1">单据编号<span class="sort-arrow"></span></th>
+                  <th class="sortable" data-col="2">单据状态<span class="sort-arrow"></span></th>
+                  <th class="sortable" data-col="3">订单日期<span class="sort-arrow"></span></th>
+                  <th class="sortable" data-col="4">供应商<span class="sort-arrow"></span></th>
+                  <th class="sortable" data-col="5">采购组织<span class="sort-arrow"></span></th>
+                  <th class="sortable" data-col="6">采购员<span class="sort-arrow"></span></th>
+                  <th class="r sortable" data-col="7">总金额<span class="sort-arrow"></span></th>
                 </tr>
               </thead>
               <tbody id="listBody">
-                <tr data-id="PO-2026-0001">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0001</td>
-                  <td>深圳恒达科技有限公司</td>
-                  <td>采购一部</td>
-                  <td>张伟</td>
-                  <td>2026-07-28</td>
-                  <td class="r total">145,205.00</td>
-                  <td><span class="list-tag ok">已审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0002">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0002</td>
-                  <td>上海博远电子有限公司</td>
-                  <td>采购二部</td>
-                  <td>李敏</td>
-                  <td>2026-07-25</td>
-                  <td class="r total">89,350.00</td>
-                  <td><span class="list-tag ok">已审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0003">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0003</td>
-                  <td>广州华信科技有限公司</td>
-                  <td>采购一部</td>
-                  <td>张伟</td>
-                  <td>2026-07-22</td>
-                  <td class="r total">216,800.00</td>
-                  <td><span class="list-tag ok">已审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0004">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0004</td>
-                  <td>北京天元科技有限公司</td>
-                  <td>采购三部</td>
-                  <td>王强</td>
-                  <td>2026-07-20</td>
-                  <td class="r total">56,320.00</td>
-                  <td><span class="list-tag warn">待审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0005">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0005</td>
-                  <td>深圳恒达科技有限公司</td>
-                  <td>采购一部</td>
-                  <td>张伟</td>
-                  <td>2026-07-18</td>
-                  <td class="r total">34,260.00</td>
-                  <td><span class="list-tag ok">已审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0006">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0006</td>
-                  <td>成都鼎盛科技有限公司</td>
-                  <td>采购二部</td>
-                  <td>李敏</td>
-                  <td>2026-07-15</td>
-                  <td class="r total">178,430.00</td>
-                  <td><span class="list-tag warn">待审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0007">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0007</td>
-                  <td>杭州云天信息技术有限公司</td>
-                  <td>采购三部</td>
-                  <td>王强</td>
-                  <td>2026-07-12</td>
-                  <td class="r total">92,600.00</td>
-                  <td><span class="list-tag ok">已审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0008">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0008</td>
-                  <td>苏州工业园区新科电子</td>
-                  <td>采购一部</td>
-                  <td>张伟</td>
-                  <td>2026-07-10</td>
-                  <td class="r total">67,850.00</td>
-                  <td><span class="list-tag ok">已审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0009">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0009</td>
-                  <td>武汉长江通讯设备有限公司</td>
-                  <td>采购二部</td>
-                  <td>李敏</td>
-                  <td>2026-07-08</td>
-                  <td class="r total">123,400.00</td>
-                  <td><span class="list-tag ok">已审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0010">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0010</td>
-                  <td>南京瑞丰科技有限公司</td>
-                  <td>采购三部</td>
-                  <td>王强</td>
-                  <td>2026-07-05</td>
-                  <td class="r total">45,780.00</td>
-                  <td><span class="list-tag danger">已关闭</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0011">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0011</td>
-                  <td>深圳恒达科技有限公司</td>
-                  <td>采购一部</td>
-                  <td>张伟</td>
-                  <td>2026-07-03</td>
-                  <td class="r total">201,500.00</td>
-                  <td><span class="list-tag ok">已审核</span></td>
-                  
-                </tr>
-                <tr data-id="PO-2026-0012">
-                  <td class="list-cb"><input type="checkbox"></td>
-                  <td class="c-code">PO-2026-0012</td>
-                  <td>厦门海天科技有限公司</td>
-                  <td>采购二部</td>
-                  <td>李敏</td>
-                  <td>2026-07-01</td>
-                  <td class="r total">78,920.00</td>
-                  <td><span class="list-tag ok">已审核</span></td>
-                  
-                </tr>
+                <tr data-id="PO-2026-0001"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">1</td><td class="c-code">PO-2026-0001</td><td>已审核</td><td>2026-07-28</td><td>深圳恒达科技有限公司</td><td>采购一部</td><td>张伟</td><td class="r total">145,205.00</td></tr>
+                <tr data-id="PO-2026-0002"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">2</td><td class="c-code">PO-2026-0002</td><td>已审核</td><td>2026-07-25</td><td>上海博远电子有限公司</td><td>采购二部</td><td>李敏</td><td class="r total">89,350.00</td></tr>
+                <tr data-id="PO-2026-0003"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">3</td><td class="c-code">PO-2026-0003</td><td>已审核</td><td>2026-07-22</td><td>广州华信科技有限公司</td><td>采购一部</td><td>张伟</td><td class="r total">216,800.00</td></tr>
+                <tr data-id="PO-2026-0004"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">4</td><td class="c-code">PO-2026-0004</td><td>待审核</td><td>2026-07-20</td><td>北京天元科技有限公司</td><td>采购三部</td><td>王强</td><td class="r total">56,320.00</td></tr>
+                <tr data-id="PO-2026-0005"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">5</td><td class="c-code">PO-2026-0005</td><td>已审核</td><td>2026-07-18</td><td>深圳恒达科技有限公司</td><td>采购一部</td><td>张伟</td><td class="r total">34,260.00</td></tr>
+                <tr data-id="PO-2026-0006"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">6</td><td class="c-code">PO-2026-0006</td><td>暂存</td><td>2026-07-15</td><td>成都鼎盛科技有限公司</td><td>采购二部</td><td>李敏</td><td class="r total">178,430.00</td></tr>
+                <tr data-id="PO-2026-0007"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">7</td><td class="c-code">PO-2026-0007</td><td>已审核</td><td>2026-07-12</td><td>杭州云天信息技术有限公司</td><td>采购三部</td><td>王强</td><td class="r total">92,600.00</td></tr>
+                <tr data-id="PO-2026-0008"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">8</td><td class="c-code">PO-2026-0008</td><td>已审核</td><td>2026-07-10</td><td>苏州工业园区新科电子</td><td>采购一部</td><td>张伟</td><td class="r total">67,850.00</td></tr>
+                <tr data-id="PO-2026-0009"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">9</td><td class="c-code">PO-2026-0009</td><td>已审核</td><td>2026-07-08</td><td>武汉长江通讯设备有限公司</td><td>采购二部</td><td>李敏</td><td class="r total">123,400.00</td></tr>
+                <tr data-id="PO-2026-0010"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">10</td><td class="c-code">PO-2026-0010</td><td>已关闭</td><td>2026-07-05</td><td>南京瑞丰科技有限公司</td><td>采购三部</td><td>王强</td><td class="r total">45,780.00</td></tr>
+                <tr data-id="PO-2026-0011"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">11</td><td class="c-code">PO-2026-0011</td><td>已审核</td><td>2026-07-03</td><td>深圳恒达科技有限公司</td><td>采购一部</td><td>张伟</td><td class="r total">201,500.00</td></tr>
+                <tr data-id="PO-2026-0012"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">12</td><td class="c-code">PO-2026-0012</td><td>已审核</td><td>2026-07-01</td><td>厦门海天科技有限公司</td><td>采购二部</td><td>李敏</td><td class="r total">78,920.00</td></tr>
               </tbody>
             </table>
           </div>
@@ -578,67 +476,80 @@
       <div class="preview-body hidden" id="previewBodyEntity">
         <div class="entity-layout">
           <div class="entity-left">
-            <div class="entity-left-item active">
-              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M8 13h8M8 17h5"/></svg>
-              <span class="entity-left-name">采购订单主表</span>
+            <div class="entity-left-item active" data-entity-idx="0">
+              <span class="entity-left-name">采购订单</span>
               <span class="entity-left-count">12字段</span>
             </div>
-            <div class="entity-left-item">
-              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M8 13h8M8 17h5"/></svg>
-              <span class="entity-left-name">采购订单明细</span>
+            <div class="entity-left-item" data-entity-idx="1">
+              <span class="entity-left-name">采购明细</span>
               <span class="entity-left-count">8字段</span>
             </div>
-            <div class="entity-left-item">
-              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M8 13h8M8 17h5"/></svg>
+            <div class="entity-left-item" data-entity-idx="2">
               <span class="entity-left-name">采购入库单</span>
-              <span class="entity-left-count">10字段</span>
+              <span class="entity-left-count">6字段</span>
             </div>
-            <div class="entity-left-item">
-              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v4a1 1 0 0 0 1 1h4"/><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M8 13h8M8 17h5"/></svg>
+            <div class="entity-left-item" data-entity-idx="3">
               <span class="entity-left-name">供应商</span>
               <span class="entity-left-count">6字段</span>
             </div>
           </div>
           <div class="entity-right">
-            <table class="entity-table">
-              <thead><tr><th>字段名称</th><th>字段标识</th><th>字段类型</th><th>是否必录</th></tr></thead>
+            <div class="kd-meta-card">
+              <table class="entity-table">
+                <thead><tr><th>字段名称</th><th>字段标识</th><th>字段类型</th><th>是否必填</th></tr></thead>
+                <tbody id="entityFieldsBody">
+                  <tr><td>单据编号</td><td class="code">billno</td><td>单据编号</td><td><span class="entity-req-tag is-req">必填</span></td></tr>
+                  <tr><td>单据状态</td><td class="code">billstatus</td><td>单据状态</td><td><span class="entity-req-tag is-req">必填</span></td></tr>
+                  <tr><td>创建人</td><td class="code">creator</td><td>创建人</td><td><span class="entity-req-tag is-opt">可选</span></td></tr>
+                  <tr><td>修改人</td><td class="code">modifier</td><td>修改人</td><td><span class="entity-req-tag is-opt">可选</span></td></tr>
+                  <tr><td>审核人</td><td class="code">auditor</td><td>用户</td><td><span class="entity-req-tag is-opt">可选</span></td></tr>
+                  <tr><td>审核日期</td><td class="code">auditdate</td><td>日期时间</td><td><span class="entity-req-tag is-opt">可选</span></td></tr>
+                  <tr><td>修改时间</td><td class="code">modifytime</td><td>修改日期</td><td><span class="entity-req-tag is-opt">可选</span></td></tr>
+                  <tr><td>创建时间</td><td class="code">createtime</td><td>创建日期</td><td><span class="entity-req-tag is-opt">可选</span></td></tr>
+                  <tr><td>供应商</td><td class="code">kdtest_supplier</td><td>基础资料</td><td><span class="entity-req-tag is-req">必填</span></td></tr>
+                  <tr><td>采购组织</td><td class="code">kdtest_org</td><td>基础资料</td><td><span class="entity-req-tag is-req">必填</span></td></tr>
+                  <tr><td>订单日期</td><td class="code">kdtest_orderdate</td><td>日期</td><td><span class="entity-req-tag is-req">必填</span></td></tr>
+                  <tr><td>含税总金额</td><td class="code">kdtest_totalamount</td><td>金额</td><td><span class="entity-req-tag is-req">必填</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="preview-body hidden" id="previewBodyPlugin">
+        <div class="kd-meta-wrap">
+          <div class="kd-meta-card">
+            <table class="plugin-table">
+              <colgroup><col style="width:24%"><col style="width:32%"><col style="width:31%"><col style="width:13%"></colgroup>
+              <thead><tr><th>插件类型</th><th>类名</th><th>描述</th><th style="text-align:center">是否启用</th></tr></thead>
               <tbody>
-                <tr><td>单据编号</td><td class="code">billno</td><td>单据编号</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-                <tr><td>单据状态</td><td class="code">billstatus</td><td>下拉列表</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-                <tr><td>供应商</td><td class="code">supplier</td><td>基础资料</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-                <tr><td>采购组织</td><td class="code">purchaseorg</td><td>基础资料</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-                <tr><td>订单日期</td><td class="code">orderdate</td><td>日期</td><td><span class="plugin-check off"></span></td></tr>
-                <tr><td>币别</td><td class="code">currency</td><td>基础资料</td><td><span class="plugin-check off"></span></td></tr>
-                <tr><td>含税金额</td><td class="code">totalamount</td><td>金额</td><td><span class="plugin-check off"></span></td></tr>
-                <tr><td>采购员</td><td class="code">purchaser</td><td>基础资料</td><td><span class="plugin-check off"></span></td></tr>
-                <tr><td>备注</td><td class="code">remark</td><td>文本</td><td><span class="plugin-check off"></span></td></tr>
-                <tr><td>创建人</td><td class="code">creator</td><td>基础资料</td><td><span class="plugin-check off"></span></td></tr>
-                <tr><td>创建时间</td><td class="code">createtime</td><td>日期时间</td><td><span class="plugin-check off"></span></td></tr>
-                <tr><td>修改时间</td><td class="code">modifytime</td><td>日期时间</td><td><span class="plugin-check off"></span></td></tr>
+                <tr><td class="type">表单插件</td><td class="code">kd.bos.form.plugin.TemplateBillEditPlugin</td><td>表单加载初始化与模板字段联动</td><td class="center"><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
+                <tr><td class="type">表单插件</td><td class="code">kd.bos.form.plugin.CodeRulePlugin</td><td>单据编号自动编码规则与唯一校验</td><td class="center"><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
+                <tr><td class="type">移动表单插件</td><td class="code">kd.bos.form.plugin.CodeRulePlugin</td><td>移动端表单编号生成与必填校验</td><td class="center"><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
+                <tr><td class="type">操作插件 [delete]</td><td class="code">kd.bos.coderule.CodeRuleDeleteOp</td><td>删除单据时回收断号</td><td class="center"><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
+                <tr><td class="type">操作插件 [save]</td><td class="code">kd.bos.business.plugin.CodeRuleOp</td><td>保存时自动生成单据编号并校验</td><td class="center"><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
+                <tr><td class="type">操作插件 [submit]</td><td class="code">kd.bos.business.plugin.CodeRuleOp</td><td>提交时校验金额上限并触发审批流</td><td class="center"><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
               </tbody>
             </table>
           </div>
         </div>
       </div>
-      <div class="preview-body hidden" id="previewBodyPlugin">
-        <table class="plugin-table">
-          <thead><tr><th>插件类型</th><th>类名</th><th>描述</th><th>是否启用</th></tr></thead>
-          <tbody>
-            <tr><td class="type">表单插件</td><td class="code">kd.bos.form.plugin.FormPlugin</td><td>表单加载时初始化字段默认值</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-            <tr><td class="type">表单插件</td><td class="code">kd.bos.form.plugin.ValidatePlugin</td><td>提交前校验必填字段</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-            <tr><td class="type">表单插件</td><td class="code">kd.bos.form.plugin.DataChangePlugin</td><td>字段联动：供应商变更时刷新币别</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-            <tr><td class="type">列表插件</td><td class="code">kd.bos.list.plugin.ListPlugin</td><td>列表查询数据过滤</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-            <tr><td class="type">操作插件</td><td class="code">kd.bos.entity.plugin.SubmitPlugin</td><td>提交时更新单据状态</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-            <tr><td class="type">操作插件</td><td class="code">kd.bos.entity.plugin.AuditPlugin</td><td>审核时校验金额上限</td><td><span class="plugin-check"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span></td></tr>
-            <tr><td class="type">调度插件</td><td class="code">kd.bos.schedule.plugin.SyncPlugin</td><td>定时同步外部采购数据</td><td><span class="plugin-check off"></span></td></tr>
-          </tbody>
-        </table>
-      </div>
       <div class="preview-body hidden" id="previewBodyApi">
-        <table class="plugin-table api-table">
-          <thead><tr><th>方法</th><th>路径</th><th>说明</th><th>备注</th></tr></thead>
-          <tbody><tr><td><span class="api-method m-get">GET</span></td><td class="code">/kapi/v2/scm/pm/purchaseorder</td><td>查询采购订单列表</td><td>分页、按状态/供应商/日期过滤</td></tr><tr><td><span class="api-method m-get">GET</span></td><td class="code">/kapi/v2/scm/pm/purchaseorder/{id}</td><td>查询采购订单详情</td><td>返回单头 + 明细行</td></tr><tr><td><span class="api-method m-post">POST</span></td><td class="code">/kapi/v2/scm/pm/purchaseorder</td><td>新增采购订单</td><td>校验必填与金额上限</td></tr><tr><td><span class="api-method m-put">PUT</span></td><td class="code">/kapi/v2/scm/pm/purchaseorder/{id}</td><td>修改采购订单</td><td>仅草稿态可改</td></tr><tr><td><span class="api-method m-post">POST</span></td><td class="code">/kapi/v2/scm/pm/purchaseorder/{id}/submit</td><td>提交审批</td><td>触发三级审批流</td></tr><tr><td><span class="api-method m-post">POST</span></td><td class="code">/kapi/v2/scm/pm/purchaseorder/{id}/audit</td><td>审核</td><td>写入审核人与审核时间</td></tr><tr><td><span class="api-method m-post">POST</span></td><td class="code">/kapi/v2/scm/pm/purchaseorder/{id}/unaudit</td><td>反审核</td><td>下游已生成入库单时拒绝</td></tr><tr><td><span class="api-method m-post">POST</span></td><td class="code">/kapi/v2/scm/pm/purchaseorder/{id}/push</td><td>下推入库单</td><td>按未入库数量生成</td></tr><tr><td><span class="api-method m-delete">DELETE</span></td><td class="code">/kapi/v2/scm/pm/purchaseorder/{id}</td><td>删除采购订单</td><td>仅草稿态可删</td></tr></tbody>
-        </table>
+        <div class="kd-meta-wrap">
+          <div class="kd-meta-card">
+            <table class="plugin-table api-table">
+              <colgroup><col style="width:19%"><col style="width:19%"><col style="width:12%"><col style="width:22%"><col style="width:14%"><col style="width:14%"></colgroup>
+              <thead><tr><th>API 名称</th><th>编号</th><th style="text-align:center">请求方式</th><th>URL</th><th>服务类型</th><th>所属应用</th></tr></thead>
+              <tbody>
+                <tr><td>采购订单-保存</td><td class="code">kdtest_po_apply_save</td><td class="center"><span class="api-method m-post">POST</span></td><td class="code api-url">/v2/open/kdtest_po_apply/save</td><td>实体服务</td><td>采购管理</td></tr>
+                <tr><td>采购订单-删除</td><td class="code">kdtest_po_apply_delete</td><td class="center"><span class="api-method m-post">POST</span></td><td class="code api-url">/v2/open/kdtest_po_apply/delete</td><td>实体服务</td><td>采购管理</td></tr>
+                <tr><td>采购订单-查询</td><td class="code">kdtest_po_apply_query</td><td class="center"><span class="api-method m-get">GET</span></td><td class="code api-url">/v2/open/kdtest_po_apply/query</td><td>实体服务</td><td>采购管理</td></tr>
+                <tr><td>采购订单-提交</td><td class="code">kdtest_po_apply_submit</td><td class="center"><span class="api-method m-post">POST</span></td><td class="code api-url">/v2/open/kdtest_po_apply/submit</td><td>实体服务</td><td>采购管理</td></tr>
+                <tr><td>采购订单-审核</td><td class="code">kdtest_po_apply_audit</td><td class="center"><span class="api-method m-post">POST</span></td><td class="code api-url">/v2/open/kdtest_po_apply/audit</td><td>实体服务</td><td>采购管理</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
       <div class="preview-body hidden" id="previewBodyMcp">
         <div class="mcp-list" id="mcpList"></div>

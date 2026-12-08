@@ -680,7 +680,7 @@ function cloudPublicationStatus(id,reviewedVersion){
   return item.status;
 }
 setCloudAssetProviders({catalog:cloudCatalog,upgradeBadge:cloudUpgradeBadge,publicationStatus:cloudPublicationStatus,visibility:publishedAssetVisibility});
-setCapabilityLocalChecker(localAssetInstallError);
+setCapabilityLocalChecker(ensureLocalAssetInstalled);
 /* 企业资产目录提供当前范围，由各空间按指定列表过滤；本机已安装副本独立保留。 */
 setCapabilityCatalog(project => cloudCatalog(project?.tenantId || project?.workspace));
 setPersonalAssets(() => ({experts: MY_EXPERTS, teams: TEAMS.filter(team => !team.preset && team.source !== 'tenant'), lookup: id => EX[id] || null}));
@@ -882,6 +882,27 @@ function workspaceInstallPlan(entry) {
     rows.push({key:required.key,kind:item.kind,version:required.version,old:installed[required.key] || '',data:target.data});
   }
   return rows;
+}
+function ensureLocalAssetInstalled(entry, userId) {
+  if (!entry || isLocalAssetInstalled(entry, userId)) return '';
+  let plan;
+  try {
+    plan = workspaceInstallPlan(entry);
+  } catch (_) {
+    plan = requiredLocalPackages(entry);
+  }
+  const isSelf = !userId || localAssetStorageKey(userId) === localAssetStorageKey();
+  const base = isSelf ? installed : readLocalAssetInstalls(userId);
+  const next = { ...base };
+  for (const row of plan) next[row.key] ||= row.version;
+  if (!writeLocalAssetInstalls(next, plan.map(row => ({ key: row.key, version: row.version })), userId)) {
+    return '本机自动安装失败，请重试';
+  }
+  if (isSelf) {
+    installed = next;
+    applyInstalled();
+  }
+  return '';
 }
 export function installWorkspaceAsset(entry) {
   const allowed=visibleSpaceItems().some(([p,wsId])=>capabilityOptions(p,wsId||'').some(row=>!row.personal&&row.key===entry.key&&row.version===entry.version&&capabilityCanInstall(row,p,wsId||'')));

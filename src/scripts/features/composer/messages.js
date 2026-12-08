@@ -1,5 +1,6 @@
 import { billTemplateWithTokens } from '../../core/bill-template.js';
 import cosmicCardIcon from '../../../assets/render-card-icons/cosmic-dev.png';
+import generalCardIcon from '../../../assets/render-card-icons/general.png';
 import { $ } from '../../core/dom.js';
 import { input } from '../../core/view.js';
 import { syncTogglePreviewBtn } from '../chat.js';
@@ -35,22 +36,24 @@ function stageSemantic(name) {
 }
 /* 语义 → 标准产物模板 id：实现规划暂无独立产物，并入技术文档（与 submitTaskStage 的模板口径一致） */
 var STAGE_ARTIFACT_TEMPLATE = { requirements:'requirements', design:'technical', planning:'technical', implementation:'implementation', verification:'test', delivery:'delivery' };
-function taskStageArtifact(task) {
+function taskStageArtifact(task, stageId) {
+  var sid = stageId || task.executionStageId;
   var artifacts = tkGetTaskArtifacts(task);
-  var exact = artifacts.find(function (artifact) { return artifact.stageId === task.executionStageId; });
+  var exact = artifacts.find(function (artifact) { return artifact.stageId === sid; });
   if (exact) return exact;
-  var stage = taskExecutionStages(task).find(function (row) { return row.id === task.executionStageId; });
+  var stage = taskExecutionStages(task).find(function (row) { return row.id === sid; });
   var templateId = stage ? STAGE_ARTIFACT_TEMPLATE[stageSemantic(stage.name)] : '';
   return (templateId && artifacts.find(function (artifact) { return artifact.id === templateId; })) || artifacts[0];
 }
-function taskStageName(task) {
-  var stage = taskExecutionStages(task).find(function (row) { return row.id === task.executionStageId; });
+function taskStageName(task, stageId) {
+  var sid = stageId || task.executionStageId;
+  var stage = taskExecutionStages(task).find(function (row) { return row.id === sid; });
   return stage?.name || '当前阶段';
 }
 /* 模拟会话静态提示语：按会话状态套统一句式「{阶段}+状态+行动指令」，阶段名从任务数据解析 */
 function demoExchangeText(session, task, exchange) {
   if (!task) return exchange?.response || '';
-  var stageName = taskStageName(task);
+  var stageName = taskStageName(task, session.stageId);
   switch (session.demoState) {
     case 'running': return '「' + stageName + '」正在执行，完成后提交产物。';
     case 'review': case 'ended': return '「' + stageName + '」已完成，请确认产物。';
@@ -68,25 +71,53 @@ function statusConversationOpeningText(task, blocked) {
 function appendTaskArtifact(result, task, autoOpen) {
   var artifact = taskStageArtifact(task);
   if (!artifact) return;
-  result.appendChild(createChatResultArtifactCard(task, artifact));
+  var stageName = taskStageName(task);
+  var isCosmicImpl = stageSemantic(stageName) === 'implementation' && (task.teamId === 'cosmic-app-dev' || /报销|预算|财务|采购|苍穹/.test((task.title || '') + (task.desc || '')));
+  if (isCosmicImpl) {
+    /* 苍穹应用开发实现阶段：展示客户端同款应用产物卡片，点击在右侧展开 表单/列表/实体/插件/API 五页签预览 */
+    var appCard = createArtifactCard({
+      title: task.title || '苍穹应用单据',
+      desc: '查看实体、插件、页面等配置结果',
+      variant: 'app',
+      onOpen: function () {
+        var docViewer = document.getElementById('chatDocViewer');
+        if (docViewer) docViewer.hidden = true;
+        var view = document.getElementById('view-chat');
+        var side = document.getElementById('chatPreviewSide');
+        var frame = document.getElementById('chatPreviewFrame');
+        if (side) side.classList.remove('is-browser');
+        if (frame && !frame.src) {
+          var blob = new Blob([billTemplateWithTokens], { type: 'text/html' });
+          frame.src = URL.createObjectURL(blob);
+        }
+        if (view) view.classList.add('preview-open');
+        if (typeof syncTogglePreviewBtn === 'function') syncTogglePreviewBtn();
+        try { localStorage.setItem('chatPreviewOpen', '1'); } catch (e) {}
+      }
+    });
+    result.appendChild(appCard);
+    if (autoOpen) appCard._openPreview();
+  } else {
+    result.appendChild(createChatResultArtifactCard(task, artifact));
+    if (autoOpen) openChatDocViewer(task, artifact, true);
+  }
   var stages = taskExecutionStages(task);
   var next = stages[stages.findIndex(function (stage) { return stage.id === task.executionStageId; }) + 1];
   var closing = document.createElement('p');
   closing.className = 'chat-task-result-closing';
-  closing.textContent = '「' + taskStageName(task) + '」产物已生成，' + (next ? '确认后提交并进入「' + next.name + '」。' : '确认后提交并完成任务。');
+  closing.textContent = '「' + stageName + '」产物已生成，' + (next ? '确认后提交并进入「' + next.name + '」。' : '确认后提交并完成任务。');
   result.appendChild(closing);
-  if (autoOpen) openChatDocViewer(task, artifact, true);
 }
-/* 任务会话结果产物卡片：视觉与采购订单会话的 artifact-card 保持一致，点击打开产物预览。 */
+/* 任务会话结果产物卡片：对齐 lingee-build RenderCard（44×44 图标、标题+说明、右侧水平箭头），点击打开产物预览。 */
 function createChatResultArtifactCard(task, artifact) {
-  if (artifact.format === 'html') return createArtifactCard({ title:artifact.type, onOpen:function () { openChatDocViewer(task, artifact); } });
-  var card = document.createElement('div');
-  card.className = 'artifact-card';
-  card.innerHTML = '<div class="artifact-preview"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></div>'
-    + '<div class="artifact-info"><div class="artifact-title">' + escapeHtml(artifact.type) + '</div></div>'
-    + '<div class="artifact-action"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg></div>';
-  card.addEventListener('click', function () { openChatDocViewer(task, artifact); });
-  return card;
+  var shortTitle = String(artifact.docTitle || '').replace(/^《[^》]+》\s*/, '').trim() || artifact.type;
+  return createArtifactCard({
+    title: shortTitle,
+    desc: artifact.summary || ('查看' + artifact.type + '详情'),
+    variant: 'app',
+    icon: generalCardIcon,
+    onOpen: function () { openChatDocViewer(task, artifact); }
+  });
 }
 function setComposerTaskReference(taskId) {
   set_conversationTaskId(taskId == null ? null : Number(taskId));
@@ -150,15 +181,15 @@ function createArtifactCard(options){
   var isApp=options?.variant==='app';
   card.className='artifact-card'+(isApp?' artifact-card--app':'');
   var previewIcon=isApp
-    ? '<img src="'+cosmicCardIcon+'" alt="" draggable="false">'
+    ? '<img src="'+(options?.icon || cosmicCardIcon)+'" alt="" draggable="false">'
     : '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
-  var actionIcon=isApp
-    ? '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'
-    : '<path d="M7 17L17 7"/><path d="M7 7h10v10"/>';
+  var actionSvg=isApp
+    ? '<svg class="ic" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M1.875 10.0123C1.8751 9.55216 2.24816 9.17898 2.70833 9.17898H15.2824L11.285 5.17179C10.9602 4.84597 10.9609 4.31839 11.2866 3.9934C11.6124 3.66861 12.14 3.66941 12.465 3.99503L17.8817 9.42312C18.0377 9.57953 18.1252 9.79218 18.125 10.0131C18.1247 10.2341 18.0364 10.4462 17.88 10.6023L12.4634 16.0068C12.1376 16.3317 11.61 16.3309 11.285 16.0052C10.9602 15.6794 10.9609 15.1518 11.2866 14.8268L15.2767 10.8457H2.70833C2.24817 10.8457 1.87511 10.4725 1.875 10.0123Z" fill="currentColor"/></svg>'
+    : '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg>';
   card.innerHTML='<div class="artifact-preview">'+previewIcon+'</div>'
     +'<div class="artifact-info"><div class="artifact-title">'+escapeHtml(options?.title || '采购订单')+'</div>'
     +(options?.desc?'<div class="artifact-desc">'+escapeHtml(options.desc)+'</div>':'')+'</div>'
-    +'<div class="artifact-action"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+actionIcon+'</svg></div>';
+    +'<div class="artifact-action">'+actionSvg+'</div>';
   function openPreview(){
     if (options?.onOpen) { options.onOpen(); return; }
     var view=document.getElementById('view-chat');

@@ -165,16 +165,16 @@ function setEquipmentMeta(on){
     if(search) search.placeholder='搜索维修单号、设备…';
     if(pager) pager.textContent='第 1-'+EQ_ROWS.length+' 条，共 '+EQ_ROWS.length+' 条';
     entity.innerHTML='<div class="entity-layout"><div class="entity-left">'
-      +EQ_ENTITIES.map(function(e,i){return '<div class="entity-left-item'+(i?'':' active')+'">'+EQ_DOC+'<span class="entity-left-name">'+e[0]+'</span><span class="entity-left-count">'+e[1]+'字段</span></div>';}).join('')
-      +'</div><div class="entity-right"><table class="entity-table"><thead><tr><th>字段名称</th><th>字段标识</th><th>字段类型</th><th>是否必录</th></tr></thead><tbody>'
-      +EQ_FIELDS.map(function(f){return '<tr><td>'+f[0]+'</td><td class="code">'+f[1]+'</td><td>'+f[2]+'</td><td>'+(f[3]?EQ_ON:EQ_OFF)+'</td></tr>';}).join('')
+      +EQ_ENTITIES.map(function(e,i){return '<div class="entity-left-item'+(i?'':' active')+'"><span class="entity-left-name">'+e[0]+'</span><span class="entity-left-count">'+e[1]+'字段</span></div>';}).join('')
+      +'</div><div class="entity-right"><div class="kd-meta-card"><table class="entity-table"><thead><tr><th>字段名称</th><th>字段标识</th><th>字段类型</th><th>是否必填</th></tr></thead><tbody>'
+      +EQ_FIELDS.map(function(f){return '<tr><td>'+f[0]+'</td><td class="code">'+f[1]+'</td><td>'+f[2]+'</td><td>'+(f[3]?'<span class="entity-req-tag is-req">必填</span>':'<span class="entity-req-tag is-opt">可选</span>')+'</td></tr>';}).join('')
+      +'</tbody></table></div></div></div>';
+    plugin.innerHTML='<div class="kd-meta-wrap"><div class="kd-meta-card"><table class="plugin-table"><thead><tr><th style="width:20%">插件类型</th><th style="width:34%">类名</th><th>描述</th><th style="width:12%;text-align:center">是否启用</th></tr></thead><tbody>'
+      +EQ_PLUGINS.map(function(p){return '<tr><td class="type">'+p[0]+'</td><td class="code">'+p[1]+'</td><td>'+p[2]+'</td><td class="center">'+(p[3]?EQ_ON:EQ_OFF)+'</td></tr>';}).join('')
       +'</tbody></table></div></div>';
-    plugin.innerHTML='<table class="plugin-table"><thead><tr><th>插件类型</th><th>类名</th><th>描述</th><th>是否启用</th></tr></thead><tbody>'
-      +EQ_PLUGINS.map(function(p){return '<tr><td class="type">'+p[0]+'</td><td class="code">'+p[1]+'</td><td>'+p[2]+'</td><td>'+(p[3]?EQ_ON:EQ_OFF)+'</td></tr>';}).join('')
-      +'</tbody></table>';
-    if(title) title.textContent='维修记录';
-    if(headRow){ headCols().forEach(function(th){th.remove();}); headRow.insertAdjacentHTML('beforeend','<th>维修单号</th><th>设备</th><th>故障现象</th><th>故障原因</th><th>更换零件</th><th>维修人</th><th>完成时间</th>'); }
-    if(tbody) tbody.innerHTML=EQ_ROWS.map(function(r){return '<tr data-id="'+r[0]+'"><td class="list-cb"><input type="checkbox"></td><td class="c-code">'+r[0]+'</td><td>'+r.slice(1).join('</td><td>')+'</td></tr>';}).join('');
+    if(title) title.textContent='维修记录列表';
+    if(headRow){ headCols().forEach(function(th){th.remove();}); headRow.insertAdjacentHTML('beforeend','<th class="list-idx">#</th><th>维修单号</th><th>设备</th><th>故障现象</th><th>故障原因</th><th>更换零件</th><th>维修人</th><th>完成时间</th>'); }
+    if(tbody) tbody.innerHTML=EQ_ROWS.map(function(r,i){return '<tr data-id="'+r[0]+'"><td class="list-cb"><input type="checkbox"></td><td class="list-idx">'+(i+1)+'</td><td class="c-code">'+r[0]+'</td><td>'+r.slice(1).join('</td><td>')+'</td></tr>';}).join('');
   }else if(!on&&eqMetaSaved){
     entity.innerHTML=eqMetaSaved.entity; plugin.innerHTML=eqMetaSaved.plugin;
     if(title) title.textContent=eqMetaSaved.title;

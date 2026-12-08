@@ -11,7 +11,7 @@ import { set__prevWishW } from '../sidebar.js';
 import { tkCanStartTask, tkGetTasks, tkProjectsForCurrentUser } from '../tasks-v2/data.js';
 import { refreshSend, sendBtn, setComposerTaskReference } from './messages.js';
 import { closeTaskExceptionHistory } from './task-history.js';
-import { activeResponseRun, activeSessionId, activeSessionTaskId, chatSessions, collapsedChatProjects, conversationTaskId, expandedChatProjects, renderChatSessions, saveChatSessions, set_activeResponseRun } from './sessions.js';
+import { activeResponseRun, activeSessionId, activeSessionTaskId, chatSessions, collapsedChatProjects, conversationTaskId, expandedChatProjects, renderChatSessions, saveChatSessions, set_activeResponseRun, toggleChatTaskGroup } from './sessions.js';
 import { confirmTaskCreate, prepareTaskCreateDraft, renderTaskCreateChat } from './task-create-chat.js';
 import { handleAssetCreateMessage, renderAssetCreateChat, startAssetCreationChat } from './asset-chat.js';
 import { openChatSession } from './session-open.js';
@@ -121,6 +121,11 @@ function initComposer() {
   document.getElementById('chatProjectFolders').addEventListener('click', function (event) {
     var entry = event.target.closest('[data-chat-session]');
     if (entry) { openChatSession(entry.getAttribute('data-chat-session')); return; }
+    var taskGroupBtn = event.target.closest('[data-chat-task-group-toggle]');
+    if (taskGroupBtn) {
+      toggleChatTaskGroup(taskGroupBtn.getAttribute('data-chat-task-group-toggle'));
+      return;
+    }
     var toggle = event.target.closest('[data-chat-project-toggle]');
     if (toggle) {
       expandedChatProjects.add(toggle.getAttribute('data-chat-project-toggle'));
@@ -272,11 +277,45 @@ function initComposer() {
       }
     });
   });
-  /* 实体节点切换 */
+  /* 列表搜索与点击单号切回表单 */
+  var listSearchInput=$('#listSearchInput');
+  if(listSearchInput&&listBodyEl){
+    listSearchInput.addEventListener('input',function(){
+      var q=listSearchInput.value.trim().toLowerCase();
+      var shown=0;
+      $$('tr',listBodyEl).forEach(function(tr){
+        var ok=!q||tr.textContent.toLowerCase().indexOf(q)>-1;
+        tr.style.display=ok?'':'none';
+        if(ok) shown++;
+      });
+      var cnt=$('#listTotalCount');
+      if(cnt) cnt.textContent='共 '+shown+' 条';
+    });
+  }
+  if(listBodyEl){
+    listBodyEl.addEventListener('click',function(e){
+      if(e.target.closest('.c-code')) switchPreviewTab('preview');
+    });
+  }
+  /* 实体节点切换：同步更新右侧字段表 */
+  var entityFieldSets=[
+    [['单据编号','billno','单据编号',1],['单据状态','billstatus','单据状态',1],['创建人','creator','创建人',0],['修改人','modifier','修改人',0],['审核人','auditor','用户',0],['审核日期','auditdate','日期时间',0],['修改时间','modifytime','修改日期',0],['创建时间','createtime','创建日期',0],['供应商','kdtest_supplier','基础资料',1],['采购组织','kdtest_org','基础资料',1],['订单日期','kdtest_orderdate','日期',1],['含税总金额','kdtest_totalamount','金额',1]],
+    [['分录行号','seq','整数',1],['物料编码','kdtest_material','基础资料',1],['物料名称','kdtest_matname','文本',1],['规格型号','kdtest_spec','文本',0],['计量单位','kdtest_unit','基础资料',1],['采购数量','kdtest_qty','数量',1],['含税单价','kdtest_price','单价',1],['价税合计','kdtest_amount','金额',1]],
+    [['入库单号','billno','单据编号',1],['源采购订单','kdtest_srcbillno','文本',1],['入库仓库','kdtest_warehouse','基础资料',1],['实收数量','kdtest_recvqty','数量',1],['质检状态','kdtest_qcstatus','下拉列表',1],['入库日期','kdtest_indate','日期',1]],
+    [['供应商编码','number','文本',1],['供应商名称','name','文本',1],['统一社会信用代码','kdtest_taxid','文本',1],['结算币别','kdtest_currency','基础资料',1],['默认账期','kdtest_payterm','文本',0],['启用状态','enable','下拉列表',1]]
+  ];
   $$('.entity-left-item').forEach(function(node){
     node.addEventListener('click',function(){
       $$('.entity-left-item').forEach(function(n){n.classList.remove('active')});
       node.classList.add('active');
+      var idx=parseInt(node.getAttribute('data-entity-idx'),10);
+      var fields=entityFieldSets[idx];
+      var tb=$('#entityFieldsBody');
+      if(fields&&tb){
+        tb.innerHTML=fields.map(function(f){
+          return '<tr><td>'+f[0]+'</td><td class="code">'+f[1]+'</td><td>'+f[2]+'</td><td>'+(f[3]?'<span class="entity-req-tag is-req">必填</span>':'<span class="entity-req-tag is-opt">可选</span>')+'</td></tr>';
+        }).join('');
+      }
     });
   });
   if(previewVp){
@@ -327,7 +366,7 @@ function initComposer() {
       view.classList.add('resizing');
       _startX=e.clientX;
       _startW=ps.offsetWidth;
-      _maxW=view.offsetWidth-360-chatResizer.offsetWidth;
+      _maxW=view.offsetWidth-480-chatResizer.offsetWidth;
       if(_maxW<200)_maxW=200;
       if(cc)cc.style.minWidth='0';
       e.preventDefault();

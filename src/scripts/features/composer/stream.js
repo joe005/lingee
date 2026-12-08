@@ -42,34 +42,67 @@ var COSMIC_REPLY='开发收尾完成。汇总如下：\n\n## 本轮完成\n\n**1
 var COSMIC_STREAM_PACE={chunkSize:3,interval:30};
 var COSMIC_HISTORY_MS=14*60000+22000;
 
-/* simple markdown → HTML renderer */
+/* simple markdown → HTML renderer (支持标题、列表、行内代码与客户端风格表格) */
+function splitTableRow(line){
+  var s=line.trim();
+  if(s.charAt(0)==='|') s=s.slice(1);
+  if(s.charAt(s.length-1)==='|') s=s.slice(0,-1);
+  return s.split('|').map(function(c){return c.trim();});
+}
+function isTableSep(line){
+  var cells=splitTableRow(line);
+  return cells.length>=2&&cells.every(function(c){return c.length>=2&&c.indexOf('-')>=0&&c.replace(/[-:]/g,'')==='';});
+}
 function renderMarkdown(text){
   var html=escapeHtml(text);
   html=html.replace(/^### (.+)$/gm,'<h3>$1</h3>');
   html=html.replace(/^## (.+)$/gm,'<h2>$1</h2>');
   html=html.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
-  html=html.replace(/`([^`]+)`/g,'<code>$1</code>');
+  html=html.replace(/`([^`]+)`/g,function(_,code){
+    var isFilePath=code.indexOf(' ')===-1&&(code.indexOf('/')>-1||/\.(java|ts|tsx|js|jsx|json|xml|html|css|md|yml|yaml)$/i.test(code))&&!code.startsWith('http');
+    if(isFilePath) return '<a class="file-link" href="javascript:void(0)" data-file-path="'+code+'">'+code+'</a>';
+    return '<code>'+code+'</code>';
+  });
   var lines=html.split('\n');
   var out=[];
   var inUl=false,inOl=false;
+  function closeLists(){
+    if(inUl){out.push('</ul>');inUl=false;}
+    if(inOl){out.push('</ol>');inOl=false;}
+  }
   for(var i=0;i<lines.length;i++){
     var line=lines[i];
+    if(line.trim().startsWith('|')&&i+1<lines.length&&isTableSep(lines[i+1])){
+      closeLists();
+      var headers=splitTableRow(line);
+      var rows=[];
+      i+=2;
+      while(i<lines.length&&lines[i].trim().startsWith('|')){
+        rows.push(splitTableRow(lines[i]));
+        i++;
+      }
+      i--;
+      out.push('<table><thead><tr>'+headers.map(function(h){return '<th>'+h+'</th>';}).join('')+'</tr></thead><tbody>'
+        +rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>';}).join('')+'</tr>';}).join('')
+        +'</tbody></table>');
+      continue;
+    }
     if(/^\- (.+)$/.test(line)){
+      if(inOl){out.push('</ol>');inOl=false;}
       if(!inUl){out.push('<ul>');inUl=true;}
       out.push('<li>'+line.replace(/^\- /,'')+'</li>');
     } else if(/^\d+\. (.+)$/.test(line)){
+      if(inUl){out.push('</ul>');inUl=false;}
       if(!inOl){out.push('<ol>');inOl=true;}
       out.push('<li>'+line.replace(/^\d+\. /,'')+'</li>');
     } else {
-      if(inUl){out.push('</ul>');inUl=false;}
-      if(inOl){out.push('</ol>');inOl=false;}
+      closeLists();
       if(line.trim()===''){out.push('');}
-      else if(/^<(h[23]|ul|ol|li)/.test(line)){out.push(line);}
+      else if(/^<(h[23]|ul|ol|li|table)/.test(line)){out.push(line);}
       else out.push('<p>'+line+'</p>');
     }
   }
-  if(inUl)out.push('</ul>');
-  if(inOl)out.push('</ol>');
+  closeLists();
   return out.join('\n');
 }
 
@@ -145,10 +178,118 @@ function syncPreviewOpen(artifact){
   /* 初始化中若有其它逻辑改动了面板，再以存储值校正一次 */
   requestAnimationFrame(apply);
 }
-/* 任务会话结果汇报：按任务数据生成正文，需求点数、待确认问题数等口径与产物文档一致 */
+/* 任务会话多步思考与工具链过程：对齐真实客户端 turn-process 样式，按阶段与业务域动态生成 */
+function buildTaskProcessSteps(task){
+  var stages=taskExecutionStages(task);
+  var stage=stages.find(function(s){return s.id===task.executionStageId;})||stages[0]||{};
+  var sem=stageSemantic(stage.name)||stage.id||'requirements';
+  var isFinance=/报销|预算|财务|费用|凭证|发票/.test((task.title||'')+(task.desc||''));
+  if(sem==='requirements'){
+    return isFinance ? [
+      {tools:[{kind:'skill',text:'cosmic-requirements-spec'}]},
+      {say:'先读取空间企业上下文与财务内控制度，核对差旅费标、部门预算口径与分级审批矩阵。',tools:[
+        {kind:'search',text:'企业上下文 · 2026差旅费标与费用报销审批矩阵'},
+        {kind:'tool',name:'cosmic_meta_query',text:' 查询 ERP 组织、成本中心、会计科目与预算项目基础资料'}]},
+      {say:'已完成财务制度与 ERP 基础资料对齐，正在拆解单据字段、硬校验规则与凭证映射口径。',tools:[
+        {kind:'think',text:'差旅住宿按城市等级自动校验超标拦截；提交实时冻结部门预算，驳回自动释放；金额 <5000 部门经理+财务复核，≥5000 财务总监双审。'},
+        {kind:'edit',text:'docs/requirements/'+task.title+'-需求规格说明书.md'}]}
+    ] : [
+      {tools:[{kind:'skill',text:'cosmic-requirements-spec'}]},
+      {say:'读取「'+task.title+'」任务描述与空间上下文，核对业务目标、角色边界和上游依赖。',tools:[
+        {kind:'search',text:task.title+' 业务规则与验收口径'},
+        {kind:'tool',name:'cosmic_meta_query',text:' 解析 ERP 基础资料与权限模型'}]},
+      {say:'已完成需求拆解与验收条件对齐，正在写入需求规格说明书。',tools:[
+        {kind:'think',text:'明确 P0 主流程与边界校验，确保每条功能需求均附可验证验收条件。'},
+        {kind:'edit',text:'docs/requirements/'+task.title+'-需求规格说明书.md'}]}
+    ];
+  }
+  if(sem==='implementation'){
+    return isFinance ? [
+      {tools:[{kind:'skill',text:'cosmic-app-builder'}]},
+      {say:'已承接上游《'+task.title+'》需求规格书，开始构建苍穹业务实体、标准单据表单与费控插件。',tools:[
+        {kind:'search',text:'compiler contract BILL_FORM & 预算台账建模规范'},
+        {kind:'edit',text:'authoring/fin_expense_bill.yaml'},
+        {kind:'shell',text:'编译苍穹元数据模型（fin_expense_bill / fin_budget_ledger）并生成批次'}]},
+      {say:'实体与标准表单已写入苍穹开发环境，正在编写费标校验、预算实时占用与自动生成总账凭证插件。',tools:[
+        {kind:'edit',text:'app/kd_fin_exp/src/main/java/kd/fin/exp/ExpenseStdCheckPlugin.java'},
+        {kind:'edit',text:'app/kd_fin_exp/src/main/java/kd/fin/exp/BudgetOccupyPlugin.java'},
+        {kind:'shell',text:'DCS 全模块质量门禁扫描（findingCount=0）并回读验证'},
+        {kind:'tool',name:'register_plugin',text:' ExpenseStdCheckPlugin / BudgetOccupyPlugin / AutoVoucherPlugin → fin_expense_bill'}]}
+    ] : [
+      {tools:[{kind:'skill',text:'cosmic-app-builder'}]},
+      {say:'已读取上游规格文档，开始建模苍穹业务实体、表单布局与业务插件。',tools:[
+        {kind:'search',text:'compiler contract BILL_FORM'},
+        {kind:'edit',text:'authoring/'+task.code.toLowerCase()+'.yaml'},
+        {kind:'shell',text:'编译单据模型并推送至苍穹开发环境'}]},
+      {say:'单据与布局写入验证通过，正在执行插件注册与 DCS 质量门禁扫描。',tools:[
+        {kind:'shell',text:'DCS 全模块扫描（findingCount=0）'},
+        {kind:'tool',name:'register_plugin',text:' 校验表单与操作插件注册状态'}]}
+    ];
+  }
+  if(sem==='verification'){
+    return isFinance ? [
+      {tools:[{kind:'skill',text:'cosmic-e2e-test'}]},
+      {say:'已承接苍穹元数据清单与 42 条验收条件（AC-01 ~ AC-42），在测试环境执行全链路财务规则回归。',tools:[
+        {kind:'shell',text:'执行差旅超标拦截与电子发票查重验真用例（TC-001 ~ TC-022）'},
+        {kind:'shell',text:'验证部门预算实时扣减、驳回释放与分级审批路由（TC-023 ~ TC-035）'}]},
+      {say:'前 35 条规则用例全部通过，继续校验终审自动生成总账凭证借贷平衡与 ERP 跨部门权限隔离。',tools:[
+        {kind:'think',text:'终审触发 AutoVoucherPlugin 生成记账凭证并反写凭证号；跨部门访问返回 403，符合财务内控要求。'},
+        {kind:'shell',text:'回归凭证平衡与组织权限隔离（TC-036 ~ TC-042）→ 42/42 PASSED'},
+        {kind:'edit',text:'docs/qa/'+task.title+'-系统测试报告.md'}]}
+    ] : [
+      {tools:[{kind:'skill',text:'cosmic-e2e-test'}]},
+      {say:'已承接开发产物与验收条件，在测试环境执行主流程与异常边界回归测试。',tools:[
+        {kind:'shell',text:'执行自动化回归用例集（42 条用例）'},
+        {kind:'think',text:'核心业务流、必填校验与 ERP 权限隔离全部通过，无阻塞缺陷。'},
+        {kind:'edit',text:'docs/qa/'+task.title+'-系统测试报告.md'}]}
+    ];
+  }
+  return [
+    {tools:[{kind:'skill',text:'cosmic-delivery-coordination'}]},
+    {say:'读取「'+task.title+'」上游交付产物，按「'+(stage.name||'当前阶段')+'」目标执行校验与整理。',tools:[
+      {kind:'search',text:task.title+' 上游产物与依赖清单'},
+      {kind:'shell',text:'校验阶段产物完整性与门禁指标'}]}
+  ];
+}
+
+/* 任务会话结果汇报：对齐真实客户端结构化 Markdown 表格与交付汇总样式 */
 function buildTaskResultText(task){
   var stages=taskExecutionStages(task);
   var stage=stages.find(function(s){return s.id===task.executionStageId;})||stages[0]||{};
+  var sem=stageSemantic(stage.name)||stage.id||'requirements';
+  var isFinance=/报销|预算|财务|费用|凭证|发票/.test((task.title||'')+(task.desc||''));
+  if(isFinance&&sem==='requirements'){
+    return '需求规格梳理完成，已结合企业财务制度与 ERP 基础资料生成《'+task.title+'》需求规格说明书：\n\n'
+      +'| 编号 | 核心规则 | 业务口径与 ERP 复用 |\n'
+      +'| --- | --- | --- |\n'
+      +'| `FR-01` | 差旅费标校验 | 按城市等级与职级实时拦截超标住宿/交通 |\n'
+      +'| `FR-02` | 部门预算占用 | 提交即时冻结成本中心预算，驳回自动释放 |\n'
+      +'| `FR-03` | 电子发票查重 | OCR 验真提取税额，同发票号阻断重复报销 |\n'
+      +'| `FR-04` | 分级审批与凭证 | `<5000` 部门+财务，`≥5000` 总监双审，终审自动生凭证 |\n\n'
+      +'请审核右侧需求规格书，确认后自动交接给苍穹元数据开发智能体：';
+  }
+  if(isFinance&&sem==='implementation'){
+    return '苍穹元数据建模、标准表单、开放 API 与费控插件已部署至开发环境，DCS 质量门禁 `findingCount=0`：\n\n'
+      +'| 类型 | 元数据 / 插件标识 | 说明 |\n'
+      +'| --- | --- | --- |\n'
+      +'| 实体 | `fin_expense_bill` | 费用报销单主表 + 费用明细分录（28 字段） |\n'
+      +'| 实体 | `fin_budget_ledger` | 部门预算台账（可用/占用/已执行实时联动） |\n'
+      +'| 插件 | `ExpenseStdCheckPlugin` | 差旅费标实时校验与电子发票查重拦截 |\n'
+      +'| 插件 | `BudgetOccupyPlugin` | 提交冻结部门预算，驳回自动释放额度 |\n'
+      +'| 插件 | `AutoVoucherPlugin` | 终审按会计政策自动生成借贷平衡总账凭证 |\n\n'
+      +'点击下方卡片可在右侧查看表单、列表、实体、插件与 API 完整配置结果：';
+  }
+  if(isFinance&&sem==='verification'){
+    return '全链路财务规则自动化回归完成，**42 / 42 条用例全部通过（100%，0 阻塞缺陷）**：\n\n'
+      +'| 用例 | 核心财务验证点 | 结果 |\n'
+      +'| --- | --- | --- |\n'
+      +'| `TC-001` | 差旅住宿超标自动拦截并强制说明原因 | 通过 |\n'
+      +'| `TC-008` | 提交实时扣减部门预算，驳回自动释放 | 通过 |\n'
+      +'| `TC-022` | 电子发票查重验真，重复报销阻断 | 通过 |\n'
+      +'| `TC-031` | 终审自动生成借贷平衡总账凭证并反写凭证号 | 通过 |\n'
+      +'| `TC-040` | 组织与角色权限继承 ERP，跨部门数据隔离 | 通过 |\n\n'
+      +'测试报告已归档至空间知识库，请验收确认完成交付：';
+  }
   var points=requirementPoints(task);
   var core=String(task.desc||'').split(/[。；;\n]/)[0].trim()||('完成「'+task.title+'」主流程');
   var details={
@@ -158,13 +299,11 @@ function buildTaskResultText(task){
     implementation:['按已确认方案实现页面交互与业务接口','补齐输入校验、状态反馈和异常处理','记录关键接口与组件的实现说明'],
     verification:['验证主流程、边界条件与权限场景','复测异常输入和失败恢复路径','汇总缺陷、回归结果与验收结论'],
     delivery:['核对交付文件、部署配置和接口清单','整理上线验证步骤与回滚说明','汇总已知限制和后续维护事项'],
-  }[stageSemantic(stage.name) || stage.id] || ['核对当前阶段的目标与交付边界','按任务描述完成执行和自检','整理可审核的阶段产物'];
-  /* 任务可按阶段覆盖要点（如交付智能体的「提交上架」） */
+  }[sem] || ['核对当前阶段的目标与交付边界','按任务描述完成执行和自检','整理可审核的阶段产物'];
   if (task.stageNotes?.[stage.id]) details=task.stageNotes[stage.id];
-  return '我已读取任务「'+task.title+'」的说明。'+(core ? '本次重点是：'+core+'。' : '')+'接下来按「'+(stage.name||'当前阶段')+'」的目标整理交付内容。\n\n'
-    +'**'+(stage.name||'当前阶段')+'要点说明：**\n'
+  return '已完成「'+(stage.name||'当前阶段')+'」执行。'+(core ? '围绕「'+core+'」整理交付要点如下：' : '')+'\n\n'
     +details.map(function (item) { return '- '+item; }).join('\n')
-    +'\n\n「'+(stage.name||'当前阶段')+'」已完成，请确认产物：';
+    +'\n\n「'+(stage.name||'当前阶段')+'」产物已就绪，请核对并确认：';
 }
 
 function appendTaskReadingSummary(responseEl, task) {
@@ -183,9 +322,8 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
   var taskResultText=task ? buildTaskResultText(task) : '';
   var timeline=document.createElement('div');
   timeline.className='work-steps';
-  if(task)appendTaskReadingSummary(responseEl,task);
   responseEl.appendChild(timeline);
-  /* 非任务会话先走处理过程，过程结束后再输出正文 */
+  /* 统一走客户端多步处理过程（正在思考... → 逐步流式工具调用 → 处理完成 · 耗时），结束后再流式输出正文 */
   var process=null;
   var completed=false;
   var cancelStream=null;
@@ -238,11 +376,11 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
   }
 
   if(instant){
-    if(!task)process=appendTurnProcess(responseEl,COSMIC_PROCESS,{instant:true,durationMs:COSMIC_HISTORY_MS,before:timeline});
+    process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : COSMIC_PROCESS,{instant:true,durationMs:task ? 12000 : COSMIC_HISTORY_MS,before:timeline});
     showCompletedResult();
     return;
   }
-  watchdog=setTimeout(showCompletedResult,task ? 8000 : 90000);
+  watchdog=setTimeout(showCompletedResult,90000);
 
   function beginStream(){
     if (run !== activeResponseRun || !responseEl.isConnected) return;
@@ -260,8 +398,7 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
       finishRun();
     }, task ? TASK_STREAM_PACE : COSMIC_STREAM_PACE);
   }
-  if (task) setTimeout(beginStream, 500);
-  else process=appendTurnProcess(responseEl,COSMIC_PROCESS,{before:timeline,onDone:beginStream});
+  process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : COSMIC_PROCESS,{before:timeline,onDone:beginStream});
 }
 /* 苍穹应用产物卡片：与客户端一致，标题 + 「查看实体、插件、页面等配置结果」，点击打开右侧预览 */
 function createCosmicArtifactCard(){

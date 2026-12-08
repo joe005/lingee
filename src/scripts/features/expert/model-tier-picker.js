@@ -2,8 +2,8 @@ import { $$ } from '../../core/dom.js';
 /* 开发对话输入框的模型选择器：新会话页与会话页同步，记住上次选的模型。
    原为智能体模型级别联动（US-2026-082499）的演示，2026-11-24 起按客户端改为具体模型列表，联动下线。 */
 
-var STORE_KEY = 'lingee.devComposerModel';
-var DEFAULT_LABEL = 'Qwen3.8-Max';
+var STORE_KEY = 'lingee.devComposerModel.v2';
+var DEFAULT_LABEL = '专家模型';
 
 function readRemembered() {
   try { return localStorage.getItem(STORE_KEY) || DEFAULT_LABEL; } catch (e) { return DEFAULT_LABEL; }

@@ -1,6 +1,6 @@
 import '../../../styles/parts/tasks/code-delivery.css';
 import { toast } from '../../core/toast.js';
-import { tkCanViewTask, tkCurrentStageHandlerId, tkCurrentUserId, tkGetPerson, tkGetTasks, tkUpdateTask } from './data.js';
+import { tkCanViewTask, tkCurrentStageHandlerId, tkCurrentUserId, tkGetPerson, tkGetTasks, tkProjectById, tkUpdateTask } from './data.js';
 import { taskCodeDeliveryContext } from './code-delivery-context.js';
 import { reviewTaskStage } from './task-execution.js';
 
@@ -84,7 +84,15 @@ export function initTaskCodeDelivery() {
   let activeGroups = [], activeFileId = '', mergedKeys = new Set();
 
   function activeTask() { return tkGetTasks().find(task => task.id === taskId); }
-  function allowed(task) { return task && tkCanViewTask(task) && tkCurrentStageHandlerId(task) === tkCurrentUserId() && task.status === 'in_review'; }
+  function allowed(task) {
+    if (!task || !tkCanViewTask(task) || task.status !== 'in_review') return false;
+    const me = tkCurrentUserId();
+    if (!me) return false;
+    const planStage = task.executionPlan?.find(row => row.id === task.executionStageId);
+    if ((planStage?.reviewerId || tkCurrentStageHandlerId(task)) === me) return true;
+    const owner = tkProjectById(task.project)?.owner;
+    return !!owner && owner === tkGetPerson(me)?.name;
+  }
   function signature(task, info) { return [task.executionStageId, task.status, task.updatedAt, info.repos.map(r => r.key + ':' + r.target).join(','), info.dev.assigneeId, info.test.assigneeId, (task.stageReturns || []).length, info.records.length].join('|'); }
   function close() { if (busy) return; dialog.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); }
   function show(title, content, actions) {
@@ -200,10 +208,7 @@ export function initTaskCodeDelivery() {
     }
 
     busy = true;
-    show('正在合并并推送', '<p class="tk-cd-note">正在同步目标分支、合入任务代码并双推任务分支与目标分支，成功后将由云端推进阶段流转。</p>'
-      + (repos.length > 1 ? renderRepoSummary(repos, mergedKeys) : ''),
-      cdButton('正在合并…', 'none', true, true));
-    setTimeout(() => {
+    const completeNormalMerge = () => {
       const latest = activeTask(), context = taskCodeDeliveryContext(latest);
       if (!allowed(latest) || !context || signature(latest, context) !== snapshot) { busy = false; close(); toast('任务或空间配置已变化，请重新审核', 'warning'); return; }
       const round = context.records.length + 1;
@@ -232,7 +237,15 @@ export function initTaskCodeDelivery() {
         ? '已核实目标分支包含本次任务改动，开发审核通过并流转下一阶段'
         : '开发审核通过，已合并到 ' + (mergedList.length > 1 ? mergedList.join('、') : context.target) + '，并流转下一阶段';
       toast(result.ok ? msg : '合并记录已保留，审核流转未完成：' + (result.message || '请检查执行计划'), result.ok ? 'success' : 'warning');
-    }, 450);
+    };
+    if (dialog.open || scenario !== 'normal') {
+      show('正在合并并推送', '<p class="tk-cd-note">正在同步目标分支、合入任务代码并双推任务分支与目标分支，成功后将由云端推进阶段流转。</p>'
+        + (repos.length > 1 ? renderRepoSummary(repos, mergedKeys) : ''),
+        cdButton('正在合并…', 'none', true, true));
+      setTimeout(completeNormalMerge, 450);
+    } else {
+      completeNormalMerge();
+    }
   }
 
   document.addEventListener('lingee:code-delivery-approve', event => {

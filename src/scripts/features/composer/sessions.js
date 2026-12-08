@@ -19,6 +19,17 @@ var collapsedChatProjects = new Set();
 /* 项目会话超过 5 条时默认收起，点第 5 条下的「展开显示」查看全部（参考 Codex） */
 var CHAT_PROJECT_SESSION_LIMIT = 5;
 var expandedChatProjects = new Set();
+var toggledChatTaskGroups = new Map();
+function toggleChatTaskGroup(taskId) {
+  var key = String(taskId || '');
+  if (!key) return;
+  var activeSession = chatSessions.find(function (row) { return row.id === activeSessionId; });
+  var currentlyOpen = toggledChatTaskGroups.has(key)
+    ? toggledChatTaskGroups.get(key)
+    : (activeSession && String(activeSession.taskId || '') === key);
+  toggledChatTaskGroups.set(key, !currentlyOpen);
+  renderChatSessions();
+}
 try {
   var savedSessions = JSON.parse(localStorage.getItem(CHAT_SESSIONS_KEY) || '[]');
   if (Array.isArray(savedSessions)) chatSessions = savedSessions.filter(function (session) {
@@ -146,11 +157,79 @@ function renderChatSessions() {
   }
   /* 含管理板块建的项目（研发任务写入开发板块，项目在管理板块） */
   function projectName(id) { return tkGetProjectName(id); }
-  function sessionHtml(session) {
+  function sessionHtml(session, displayTitle) {
     var running = session.demoState === 'running' || session.exchanges.some(function (exchange) { return !exchange.done && !exchange.waiting; });
     var waiting = session.demoState === 'question' && !session.demoQuestion?.answer || session.exchanges.some(function (exchange) { return !!exchange.waiting; });
     var state = session.demoState === 'blocked' ? 'red' : running ? 'blue' : waiting || session.demoState === 'review' ? 'orange' : 'green';
-    return '<button type="button" class="chat-session-entry' + (session.id === activeSessionId ? ' active' : '') + '" data-chat-session="' + session.id + '">' + (session.viewed ? '' : '<span class="dot ' + state + '"></span>') + '<span class="txt">' + escapeHtml(String(session.title)) + '</span></button>';
+    var label = displayTitle || String(session.title);
+    return '<button type="button" class="chat-session-entry' + (session.id === activeSessionId ? ' active' : '') + '" data-chat-session="' + session.id + '" title="' + escapeHtml(label) + '">' + (session.viewed ? '' : '<span class="dot ' + state + '"></span>') + '<span class="txt">' + escapeHtml(label) + '</span></button>';
+  }
+  function taskGroupRows(task, groupSessions) {
+    var plan = Array.isArray(task?.executionPlan) ? task.executionPlan : [];
+    var stageMeta = new Map(plan.map(function (st, idx) { return [st.id, { order: idx, label: st.name }]; }));
+    var stageByName = new Map(plan.map(function (st, idx) { return [st.name, { order: idx, label: st.name }]; }));
+    var indexed = groupSessions.map(function (session, idx) {
+      var meta = session.stageId ? stageMeta.get(session.stageId) : null;
+      if (!meta) {
+        var markerName = session.stageEndMarkers?.[0]?.stageName;
+        var promptMatch = /^执行「([^」]+)」/.exec(session.exchanges?.[0]?.prompt || '');
+        var inferredName = markerName || (promptMatch ? promptMatch[1] : '');
+        if (inferredName) meta = stageByName.get(inferredName) || { order: 998, label: inferredName };
+      }
+      return { session: session, order: meta ? meta.order : 999, label: meta?.label || '', idx: idx };
+    }).sort(function (a, b) {
+      if (a.order !== b.order) return a.order - b.order;
+      return a.idx - b.idx;
+    });
+    var totals = new Map();
+    indexed.forEach(function (row) {
+      var name = row.label || row.session.title;
+      totals.set(name, (totals.get(name) || 0) + 1);
+    });
+    var counters = new Map();
+    return indexed.map(function (row) {
+      var name = row.label || row.session.title;
+      if (totals.get(name) === 1) return { session: row.session, displayTitle: name };
+      var next = (counters.get(name) || 0) + 1;
+      counters.set(name, next);
+      return { session: row.session, displayTitle: name + ' ' + next };
+    });
+  }
+  function buildProjectRows(sessions) {
+    var byTask = new Map();
+    sessions.forEach(function (session) {
+      var tid = session.taskId ? String(session.taskId) : '';
+      if (!tid) return;
+      if (!byTask.has(tid)) byTask.set(tid, []);
+      byTask.get(tid).push(session);
+    });
+    var seenTask = new Set();
+    var rows = [];
+    sessions.forEach(function (session) {
+      var tid = session.taskId ? String(session.taskId) : '';
+      if (tid && byTask.get(tid).length >= 2) {
+        if (seenTask.has(tid)) return;
+        seenTask.add(tid);
+        var task = tkGetTasks().find(function (t) { return String(t.id) === tid; });
+        rows.push({ kind: 'group', taskId: tid, task: task, sessions: byTask.get(tid) });
+      } else {
+        rows.push({ kind: 'single', session: session });
+      }
+    });
+    return rows;
+  }
+  function rowHtml(row) {
+    if (row.kind === 'single') return sessionHtml(row.session);
+    var hasActive = row.sessions.some(function (s) { return s.id === activeSessionId; });
+    var open = !!query || (toggledChatTaskGroups.has(row.taskId) ? toggledChatTaskGroups.get(row.taskId) : hasActive);
+    var groupTitle = row.task?.title || row.sessions[0].title;
+    var items = taskGroupRows(row.task, row.sessions);
+    var chev = '<svg class="ic-chevron" viewBox="0 0 16 16" fill="none"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    var fld = '<svg class="ic-folder" viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.4H12.5A1.5 1.5 0 0 1 14 5.9v5.6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+    return '<div class="chat-task-group' + (open ? ' open' : '') + '" data-chat-task-group="' + escapeHtml(row.taskId) + '">'
+      + '<button type="button" class="chat-task-group-head" data-chat-task-group-toggle="' + escapeHtml(row.taskId) + '" aria-expanded="' + open + '" title="' + escapeHtml(groupTitle) + '">'
+      + chev + fld + '<span class="txt">' + escapeHtml(groupTitle) + '</span><span class="chat-task-group-count">' + items.length + '</span></button>'
+      + '<div class="chat-task-group-list">' + items.map(function (r) { return sessionHtml(r.session, r.displayTitle); }).join('') + '</div></div>';
   }
   var mySessions = chatSessions.filter(isMyChatSession);
   var groups = new Map();
@@ -163,20 +242,24 @@ function renderChatSessions() {
   });
   folders.innerHTML = Array.from(groups, function (entry) {
     var id = entry[0], name = projectName(id), collapsed = collapsedChatProjects.has(id);
-    var sessions = entry[1];
+    var rows = buildProjectRows(entry[1]);
     var attrId = escapeHtml(String(id)).replace(/"/g, '&quot;');
     /* 搜索中或当前会话落在收起段时全部展开，保证结果与正在使用的会话可见 */
-    var activeIndex = sessions.findIndex(function (session) { return session.id === activeSessionId; });
+    var activeIndex = rows.findIndex(function (row) {
+      return row.kind === 'single'
+        ? row.session.id === activeSessionId
+        : row.sessions.some(function (s) { return s.id === activeSessionId; });
+    });
     var expandAll = !!query || expandedChatProjects.has(id) || activeIndex >= CHAT_PROJECT_SESSION_LIMIT;
-    var overflow = sessions.length - CHAT_PROJECT_SESSION_LIMIT;
+    var overflow = rows.length - CHAT_PROJECT_SESSION_LIMIT;
     var folderIcon = collapsed
       ? '<svg class="chat-project-icon" viewBox="0 0 16 16" fill="none"><path d="M6.26036 2C7.03874 2.00002 7.77849 2.34003 8.2851 2.93099L9.08783 3.86784C9.34114 4.1633 9.71102 4.33333 10.1002 4.33333H12.5136C12.5637 4.33334 12.6125 4.33912 12.6594 4.34961C14.0645 4.50628 15.1265 5.75221 15.0195 7.19727L14.649 12.1973C14.5457 13.5896 13.3857 14.6666 11.9895 14.6667H3.70437C2.30813 14.6667 1.14815 13.5897 1.04487 12.1973L0.674423 7.19727C0.600705 6.20208 1.08157 5.30192 1.84695 4.78646V4.66667C1.84695 3.19391 3.04086 2 4.51361 2H6.26036ZM3.33393 5.66667C2.5588 5.66667 1.94734 6.32532 2.0045 7.09831L2.37429 12.0983C2.42587 12.7946 3.0062 13.3333 3.70437 13.3333H11.9895C12.6876 13.3333 13.268 12.7945 13.3196 12.0983L13.6894 7.09831C13.7465 6.32536 13.135 5.66673 12.36 5.66667H3.33393ZM4.51361 3.33333C3.89154 3.33333 3.3705 3.75975 3.22325 4.33594C3.25991 4.33445 3.29688 4.33333 3.33393 4.33333H7.73041L7.27273 3.79883C7.01943 3.50337 6.64953 3.33335 6.26036 3.33333H4.51361Z" fill="currentColor"/></svg>'
       : '<svg class="chat-project-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 7V4.5A1.5 1.5 0 0 1 3 3h3l1.5 1.5H12A1.5 1.5 0 0 1 13.5 6v1"/><path d="M2.7 7h10.8a1 1 0 0 1 .97 1.24l-1.15 4.6a1 1 0 0 1-.97.76H2.5a1 1 0 0 1-.97-.76L.76 9.76A2.2 2.2 0 0 1 2.7 7Z"/></svg>';
     var chevronIcon = '<path d="M11.8619 5.5287C12.1223 5.26835 12.5443 5.26835 12.8046 5.5287C13.0649 5.78905 13.065 6.21109 12.8046 6.47141L9.03706 10.239C8.46432 10.8117 7.53562 10.8117 6.96284 10.239L3.19526 6.47141C2.93491 6.21106 2.93491 5.78905 3.19526 5.5287C3.45561 5.26835 3.87762 5.26835 4.13797 5.5287L7.90555 9.29628C7.95763 9.34825 8.04232 9.34831 8.09435 9.29628L11.8619 5.5287Z" fill="currentColor"/>';
     /* 展开后不再显示按钮；只有收起态且超过 5 条时出现「展开显示」 */
     var sessionsHtml = expandAll
-      ? sessions.map(sessionHtml).join('')
-      : sessions.slice(0, CHAT_PROJECT_SESSION_LIMIT).map(sessionHtml).join('')
+      ? rows.map(rowHtml).join('')
+      : rows.slice(0, CHAT_PROJECT_SESSION_LIMIT).map(rowHtml).join('')
         + (overflow > 0
           ? '<button type="button" class="chat-project-more" data-chat-project-toggle="' + attrId + '"><span class="txt">展开显示</span></button>'
           : '');
@@ -225,4 +308,4 @@ function set_activeResponseRun(v){ activeResponseRun=v; return v; }
 function set_activeSessionId(v){ activeSessionId=v; return v; }
 function set_conversationTaskId(v){ conversationTaskId=v; return v; }
 
-export { activeResponseRun, activeSessionId, activeSessionTaskId, addSessionExchange, chatSessions, collapsedChatProjects, conversationTaskId, createChatSession, expandedChatProjects, finishSessionExchange, isMyChatSession, rememberActiveChatSession, renderChatSessions, restoreChatSession, restoringChatSession, saveChatSessions, seedCosmicDemoSessions, set_activeResponseRun, set_activeSessionId, set_activeSessionTaskId, set_conversationTaskId, taskConversationNeedsReply, taskConversationQuestion };
+export { activeResponseRun, activeSessionId, activeSessionTaskId, addSessionExchange, chatSessions, collapsedChatProjects, conversationTaskId, createChatSession, expandedChatProjects, finishSessionExchange, isMyChatSession, rememberActiveChatSession, renderChatSessions, restoreChatSession, restoringChatSession, saveChatSessions, seedCosmicDemoSessions, set_activeResponseRun, set_activeSessionId, set_activeSessionTaskId, set_conversationTaskId, taskConversationNeedsReply, taskConversationQuestion, toggleChatTaskGroup };

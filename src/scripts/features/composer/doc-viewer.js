@@ -108,11 +108,12 @@ function closeChatDocViewer() {
 /* 默认保留约 500px 会话区，其余空间给产物预览；拖拽时会话区保底 360px。 */
 function chatDocViewerWidthBounds() {
   var view = document.getElementById('view-chat');
-  return { min: 320, max: Math.max(320, view.clientWidth - 360) };
+  return { min: 320, max: Math.max(320, view.clientWidth - 480) };
 }
 function setChatDocViewerWidth(viewer) {
+  var view = document.getElementById('view-chat');
   var bounds = chatDocViewerWidthBounds();
-  viewer.style.width = Math.min(bounds.max, Math.max(bounds.min, document.getElementById('view-chat').clientWidth - 500)) + 'px';
+  viewer.style.width = Math.min(bounds.max, Math.max(bounds.min, Math.round(view.clientWidth * 0.46))) + 'px';
 }
 function initChatDocViewerResize(handle, viewer) {
   handle.addEventListener('pointerdown', function (e) {
