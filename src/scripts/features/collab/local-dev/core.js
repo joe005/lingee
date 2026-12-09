@@ -129,20 +129,23 @@ export function ldSpaceDirChangeError(spaceId, wsId) {
   return tkGetTasks().some(function (task) { return task.repoSnapshot && task.project === spaceId && (task.workspaceId || '') === (wsId || '') && !['done', 'cancelled'].includes(task.status); })
     ? '该空间还有进行中的任务，请完成后再更改本机目录' : '';
 }
-export function ldCheckSpaceDir(spaceId, wsId, path) {
+export function ldCheckSpaceDir(spaceId, wsId, path, platform) {
+  var normalized = ldNormalizeDirPath(path, platform);
   var current = ldSpaceDir(spaceId, wsId);
-  if (current && current.path !== path) { var busy = ldSpaceDirChangeError(spaceId, wsId); if (busy) return busy; }
-  if (!ldInsideWorkspace(path) || /outside/i.test(path)) return '本机目录必须在本机根目录（' + LD_WORKSPACE_ROOT + '）内';
+  if (current && !ldSameDirPath(current.path, normalized, platform)) { var busy = ldSpaceDirChangeError(spaceId, wsId); if (busy) return busy; }
+  var pathError = ldValidateDirPath(normalized, platform);
+  if (pathError) return pathError;
   var mine = ldMine(), key = ldSpaceDirKey(spaceId, wsId);
-  if (Object.keys(mine.spaceDirs).some(function (other) { return other !== key && mine.spaceDirs[other].path === path; })) return '该目录已被其他空间使用，请选择其他目录';
-  if (/conflict/i.test(path)) return '目录里已有同名文件，未覆盖；请移走或改名后重试';
+  if (Object.keys(mine.spaceDirs).some(function (other) { return other !== key && ldSameDirPath(mine.spaceDirs[other].path, normalized, platform); })) return '该目录已被其他空间使用，请选择其他目录';
+  if (/conflict/i.test(normalized)) return '目录里已有同名文件，未覆盖；请移走或改名后重试';
   return '';
 }
-export function ldBindSpaceDir(spaceId, wsId, path, mode, autoCleanWorktree) {
-  var error = ldCheckSpaceDir(spaceId, wsId, path);
+export function ldBindSpaceDir(spaceId, wsId, path, mode, autoCleanWorktree, platform) {
+  var normalized = ldNormalizeDirPath(path, platform);
+  var error = ldCheckSpaceDir(spaceId, wsId, normalized, platform);
   if (error) return error;
   var mine = ldMine();
-  mine.spaceDirs[ldSpaceDirKey(spaceId, wsId)] = { path:path, mode:mode, autoCleanWorktree:!!autoCleanWorktree, initializedAt:ldNow() };
+  mine.spaceDirs[ldSpaceDirKey(spaceId, wsId)] = { path:normalized, mode:mode, autoCleanWorktree:!!autoCleanWorktree, initializedAt:ldNow() };
   if (!ldSaveMine(mine)) return '保存失败，请重试';
   /* 初始化时一并检测空间现有的仓库；之后新增的仓库显示「待检测」 */
   ldRecordChecks();
@@ -227,6 +230,97 @@ export function ldDefaultPath(project) {
     folder += '-scope-' + encodeURIComponent(owner[0] + '-' + (owner[1] || 'root'));
   }
   return LD_WORKSPACE_ROOT + '/' + folder;
+}
+export function ldPlatform(override) {
+  if (override === 'win' || override === 'mac') return override;
+  var hint = typeof navigator !== 'undefined' ? (navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '') : '';
+  return /win/i.test(hint) ? 'win' : 'mac';
+}
+export function ldDirPlaceholder(platform) {
+  return ldPlatform(platform) === 'win' ? '例如 D:\\work\\project' : '例如 /Users/name/work/project';
+}
+export function ldSampleCustomDirs(name, platform) {
+  var slug = String(name || 'project').trim().replace(/[\\/:*?"<>|\s]+/g, '-') || 'project';
+  return ldPlatform(platform) === 'win'
+    ? ['D:\\work\\' + slug, 'C:\\Users\\demo\\Projects\\' + slug]
+    : ['/Users/kingdee/Projects/' + slug, '~/work/' + slug];
+}
+/* 粘贴/输入路径清洗：去除首尾空白与成对引号（Windows「复制文件地址」带双引号、macOS 终端/访达引号），
+   按系统规范分隔符、末尾斜杠与 macOS 终端转义空格。 */
+export function ldNormalizeDirPath(raw, platform) {
+  var os = ldPlatform(platform);
+  var s = String(raw == null ? '' : raw).trim();
+  while (s.length >= 2 && ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'")))) {
+    s = s.slice(1, -1).trim();
+  }
+  if (!s) return '';
+  if (os === 'win') {
+    s = s.split('/').join('\\');
+    if (s.startsWith('\\\\')) {
+      s = '\\\\' + s.slice(2).replace(/\\{2,}/g, '\\');
+      while (s.length > 2 && s.endsWith('\\')) s = s.slice(0, -1);
+      return s;
+    }
+    s = s.replace(/\\{2,}/g, '\\');
+    if (/^[a-z]:\\/.test(s)) s = s[0].toUpperCase() + s.slice(1);
+    while (s.length > 3 && s.endsWith('\\')) s = s.slice(0, -1);
+    return s;
+  }
+  if (!/^[A-Za-z]:[\\/]/.test(s) && !s.startsWith('\\\\')) {
+    s = s.replace(/\\ /g, ' ');
+    while (s.includes('//')) s = s.split('//').join('/');
+    if (s === '/' || s === '~/' || s === '~') return s;
+    while (s.length > 1 && s.endsWith('/')) s = s.slice(0, -1);
+    return s;
+  }
+  return s;
+}
+var LD_WIN_RESERVED = new Set(['con','prn','aux','nul','com1','com2','com3','com4','com5','com6','com7','com8','com9','lpt1','lpt2','lpt3','lpt4','lpt5','lpt6','lpt7','lpt8','lpt9']);
+function isWinReservedName(seg) {
+  var base = String(seg || '').split('.')[0].toLowerCase();
+  return LD_WIN_RESERVED.has(base);
+}
+export function ldValidateDirPath(raw, platform) {
+  var os = ldPlatform(platform);
+  var p = ldNormalizeDirPath(raw, os);
+  if (!p) return '请先输入或选择目录';
+  if (/[\x00-\x1f]/.test(p)) return '路径包含无效字符，请检查后重试';
+  var segs = p.split(/[\\/]/);
+  if (segs.includes('..')) return '路径不能包含 .. 相对跳转';
+  if (os === 'win') {
+    if (p.startsWith('~') || (p.startsWith('\\') && !p.startsWith('\\\\'))) {
+      return '当前为 Windows 系统，请输入带盘符的绝对路径（如 D:\\work\\project）';
+    }
+    if (/^[A-Za-z]:/.test(p) && (p.length === 2 || (p.length === 3 && p[2] === '\\'))) {
+      return '不能直接使用磁盘根目录，请指定子文件夹';
+    }
+    var isUnc = /^\\\\[^\\]+\\[^\\]+/.test(p);
+    var isDrive = /^[A-Za-z]:\\.+/.test(p);
+    if (!isDrive && !isUnc) return '请输入完整的 Windows 绝对路径（如 D:\\work\\project）';
+    var parts = isDrive ? p.slice(3).split('\\').filter(Boolean) : p.slice(2).split('\\').filter(Boolean);
+    if (isUnc && parts.length < 2) return '请输入完整的网络共享路径（如 \\\\server\\share\\project）';
+    var checkParts = isUnc ? parts.slice(2) : parts;
+    for (var i = 0; i < checkParts.length; i++) {
+      var seg = checkParts[i];
+      if (/[*?"<>|:]/.test(seg)) return 'Windows 路径不能包含 * ? " < > | : 等非法字符';
+      if (isWinReservedName(seg)) return '路径包含 Windows 保留名称，请更换目录';
+      if (seg.endsWith(' ') || seg.endsWith('.')) return 'Windows 文件夹名不能以空格或点号结尾';
+    }
+    return '';
+  }
+  if (/^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\')) {
+    return '当前为 macOS 系统，请输入以 / 或 ~/ 开头的绝对路径（如 /Users/name/project）';
+  }
+  if (p.includes('\\')) return 'macOS 路径请使用正斜杠 / 分隔';
+  if (p === '/' || p === '~' || p === '~/') return '不能直接使用系统根目录或用户主目录，请指定子文件夹';
+  if (!p.startsWith('/') && !p.startsWith('~/')) return '请输入以 / 或 ~/ 开头的绝对路径';
+  return '';
+}
+export function ldSameDirPath(a, b, platform) {
+  var os = ldPlatform(platform);
+  var na = ldNormalizeDirPath(a, os), nb = ldNormalizeDirPath(b, os);
+  if (!na || !nb) return na === nb;
+  return os === 'win' ? na.toLowerCase() === nb.toLowerCase() : na === nb;
 }
 export function ldInsideWorkspace(path) {
   return String(path || '').startsWith(LD_WORKSPACE_ROOT + '/') && !String(path).split('/').includes('..') && !/[\\\x00-\x1f]/.test(String(path));
@@ -418,11 +512,12 @@ export function ldAttentionProjects() {
 
 /* ---------- 空间目录 ---------- */
 /* 记录空间目录绑定（任务执行读同一份）；mode 为 auto（默认目录）或 existing（更改过的目录） */
-export function ldBindDir(projectId, path, mode) {
+export function ldBindDir(projectId, path, mode, platform) {
+  var normalized = ldNormalizeDirPath(path, platform);
   var info = ldRepoInfo(ldTargetProject(projectId));
-  if (!info || ldCheckDir(projectId, path)) return false;
+  if (!info || ldCheckDir(projectId, normalized, platform)) return false;
   var mine = ldMine(), auth = mine.auths[info.host], bindingKey = ldBindingKey(projectId);
-  mine.repoBindings[bindingKey] = { repo:info.repo, repoKey:info.repoKey, path:path, mode:mode, protocol:ldAuthProtocol(auth), branch:info.baseBranch, writable:ldPushCheck(auth), pushIssue:ldPushIssue(auth), syncedAt:ldNow() };
+  mine.repoBindings[bindingKey] = { repo:info.repo, repoKey:info.repoKey, path:normalized, mode:mode, protocol:ldAuthProtocol(auth), branch:info.baseBranch, writable:ldPushCheck(auth), pushIssue:ldPushIssue(auth), syncedAt:ldNow() };
   if (info.spaceId) mine.scopeBindings[ldScopeBindingKey(info)] = bindingKey;
   if (!ldSaveMine(mine)) return false;
   ldRefresh(); return true;
@@ -438,16 +533,18 @@ export function ldRepoHasRunningTasks(repoKey) {
     return task.repoSnapshot && ldRemoteKey(task.repoSnapshot.repo) === repoKey && !['done', 'cancelled'].includes(task.status);
   });
 }
-export function ldCheckDir(projectId, path) {
+export function ldCheckDir(projectId, path, platform) {
+  var normalized = ldNormalizeDirPath(path, platform);
   var info = ldRepoInfo(ldTargetProject(projectId)), mine = ldMine();
   if (!info) return '请先配置代码仓库';
   var bindingKey = ldBindingKey(projectId), current = mine.repoBindings[bindingKey];
   var scopeError = ldScopeDirectoryChangeError(info,bindingKey); if (scopeError) return scopeError;
-  if (!ldInsideWorkspace(path) || /outside/i.test(path)) return '本机目录必须在本机根目录（' + LD_WORKSPACE_ROOT + '）内';
-  if (current && current.path !== path && (ldBindingHasRunningTasks(bindingKey) || /busy/i.test(current.path))) return '该仓库还有进行中的任务，请完成后再更改本机目录';
-  if (/other|别的/.test(path)) return '目录里的仓库与当前仓库地址不一致';
-  if (Object.keys(mine.repoBindings).some(function (key) { return key !== bindingKey && mine.repoBindings[key].path === path; })) return '该目录已有绑定，请选择列表中的已有目录或使用不同目录';
-  if (/conflict/i.test(path)) return '目录里已有同名文件，未覆盖；请移走或改名后重试';
+  var pathError = ldValidateDirPath(normalized, platform);
+  if (pathError) return pathError;
+  if (current && !ldSameDirPath(current.path, normalized, platform) && (ldBindingHasRunningTasks(bindingKey) || /busy/i.test(current.path))) return '该仓库还有进行中的任务，请完成后再更改本机目录';
+  if (/other|别的/.test(normalized)) return '目录里的仓库与当前仓库地址不一致';
+  if (Object.keys(mine.repoBindings).some(function (key) { return key !== bindingKey && ldSameDirPath(mine.repoBindings[key].path, normalized, platform); })) return '该目录已有绑定，请选择列表中的已有目录或使用不同目录';
+  if (/conflict/i.test(normalized)) return '目录里已有同名文件，未覆盖；请移走或改名后重试';
   return '';
 }
 export function ldForgetRepoBinding(repoKey) {

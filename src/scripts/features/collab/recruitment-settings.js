@@ -111,8 +111,8 @@ function pendingJoinRow({ req, catalogRow }, editable, scope) {
     +'<span class="cv-recruit-copy"><span class="cv-recruit-name"><strong title="'+xesc(name)+'">'+xesc(name)+'</strong><span class="cv-recruit-badge">'+kindText+'</span>'+verBadge+'</span><span class="cv-recruit-desc" title="'+xesc(metaLine)+'">'+xesc(metaLine)+'</span>'+tagsHtml(catalogRow)+'</span></button>'+actions+'</li>';
 }
 const KIND_LABEL = { expert: '智能体', team: '智能体团队', pending: '待审核' };
-/* 设置 ›「智能体/智能体团队」：顶部为带数量的类型药丸（智能体 / 智能体团队 / 待审核）+ 右侧「添加」，
-   下方为卡片列表。只有空间创建者和管理员能添加、移除及审核加入申请，其他人只读。 */
+/* 设置 ›「智能体/智能体团队」：页头标题为「开发智能体管理」，与其他分类一致（左标题、右侧「添加」），其下为带数量的类型药丸
+   （智能体 / 智能体团队 / 待审核），再往下为卡片列表。只有空间创建者和管理员能添加、移除及审核加入申请，其他人只读。 */
 export function renderRecruitmentSettings(target) {
   host = target; host.dataset.recruitmentPage = 'true';
   const {p,ws,editable} = capabilityContext();
@@ -139,7 +139,7 @@ export function renderRecruitmentSettings(target) {
       ? '<ul class="cv-recruit-rows">'+rows.map(row=>recruitRow(row,editable,scope)).join('')+'</ul>'
       : '<div class="cv-recruit-empty">暂无已添加的'+KIND_LABEL[kind]+(editable?'，点击右上角「添加'+KIND_LABEL[kind]+'」选择。':'，请联系空间创建者或管理员添加。')+'</div>';
   }
-  host.innerHTML='<p class="cv-basic-scope">'+xesc(ws ? ws.name : p.name)+'</p><div class="cv-basic-heading cv-recruit-head">'+tabs+add+'</div>'+body;
+  host.innerHTML='<p class="cv-basic-scope">'+xesc(ws ? ws.name : p.name)+'</p><div class="cv-basic-heading cv-recruit-head"><div><h2>开发智能体管理</h2></div>'+add+'</div>'+tabs+body;
 }
 function syncRecruitFooter() {
   byId('cvRecruitCount').textContent='已选 '+dialog.selected.size+' 个';

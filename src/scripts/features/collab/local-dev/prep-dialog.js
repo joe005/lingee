@@ -7,7 +7,7 @@ import { tkCurrentUserId, tkGetTasks, tkProjectById } from '../../tasks-v2/data.
 import { ldOpenSpaceDirDialog } from './space-dir-dialog.js';
 import { ldOpenAuth } from './auth-dialog.js';
 import { ldGitInstallHtml } from './git-install.js';
-import { ldBackgroundSpaceInit, ldCancelSpaceInit, ldNewSpaceForm, ldRunSpaceInit, ldSpaceFormChange, ldSpaceFormClick, ldSpaceFormHtml, ldSpaceFormTarget } from './space-form.js';
+import { ldBackgroundSpaceInit, ldCancelSpaceInit, ldNewSpaceForm, ldRunSpaceInit, ldSpaceFormChange, ldSpaceFormClick, ldSpaceFormHtml, ldSpaceFormInput, ldSpaceFormNormalize, ldSpaceFormTarget } from './space-form.js';
 import { LD_ICONS } from './ui.js';
 
 /* 本地开发 · 准备执行环境弹窗（#ldPrepOverlay）。
@@ -130,10 +130,29 @@ export function initPrepDialog() {
     }
     if (ldSpaceFormClick(form, t)) {
       render();
-      if (t.closest('[data-ld-form-folder]')) overlay.querySelector('.ld-dir-picker summary')?.focus();
+      if (t.closest('[data-ld-form-folder]')) overlay.querySelector('[data-ld-form-path]')?.focus();
     }
   });
-  overlay.addEventListener('change', function (e) { if (form && ldSpaceFormChange(form, e.target)) render(); });
+  overlay.addEventListener('change', function (e) {
+    if (!form || !ldSpaceFormChange(form, e.target)) return;
+    render();
+    if (form.mode === 'existing') overlay.querySelector('[data-ld-form-path]')?.focus();
+  });
+  function syncPrepPathLive() {
+    if (!form || multiTask()) return;
+    var status = ldProjectStatus(form.projectId), target = ldSpaceFormTarget(form);
+    $('#ldPrepDone').disabled = ldMine().gitMissing || !status.authOk || !target;
+    var desc = overlay.querySelector('[data-ld-dir-desc="existing"]');
+    if (desc) { var txt = target || '输入或选择已有项目目录'; desc.textContent = txt; desc.title = txt; }
+    overlay.querySelector('[data-ld-form-path]')?.removeAttribute('aria-invalid');
+    overlay.querySelector('.ld-warn[role="alert"]')?.remove();
+  }
+  overlay.addEventListener('input', function (e) { if (form && ldSpaceFormInput(form, e.target)) syncPrepPathLive(); });
+  overlay.addEventListener('paste', function (e) {
+    if (!form || !(e.target instanceof HTMLInputElement) || !e.target.hasAttribute('data-ld-form-path')) return;
+    setTimeout(function () { if (form && ldSpaceFormNormalize(form, e.target)) syncPrepPathLive(); }, 0);
+  });
+  overlay.addEventListener('focusout', function (e) { if (form && ldSpaceFormNormalize(form, e.target)) syncPrepPathLive(); });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || !ldVisible('#ldPrepOverlay') || ldVisible('#ldAuthOverlay') || ldVisible('#ldSpaceDirOverlay')) return;
     e.stopPropagation();

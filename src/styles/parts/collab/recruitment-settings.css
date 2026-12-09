@@ -33,8 +33,9 @@
 :is(#cvRecruitOverlay, #cvMemberAddOverlay) :is(button,input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 :is(#cvRecruitOverlay, #cvMemberAddOverlay) .cv-basic-error { margin: 0; color: var(--danger); font-size: var(--font-size-12); }
 
-/* 设置 ›「智能体/智能体团队」列表（2026-11-18）：页头为类型药丸 + 添加按钮，下方单个描边列表，行内字标、名称、描述、移除 */
+/* 设置 ›「智能体/智能体团队」列表：页头为标题 + 添加按钮，其下为类型药丸，再往下为列表 */
 #view-collab .cv-recruit-head { align-items: center; }
+#view-collab .cv-recruit-head + .cv-recruit-tabs { margin-bottom: 16px; }
 #view-collab .cv-recruit-add { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 #view-collab .cv-recruit-rows { margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); overflow: hidden; }
 #view-collab .cv-recruit-row { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 16px 24px; }

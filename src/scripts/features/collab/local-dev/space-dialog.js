@@ -1,8 +1,8 @@
 import { $ } from '../../../core/dom.js';
 import { toast } from '../../../core/toast.js';
 import { ldJobOf } from './init-jobs.js';
-import { ldBindingFor, ldTargetProject, ldEsc, ldHide, ldProjectStatus, ldRepoInfo, ldShow, ldVisible } from './core.js';
-import { ldBackgroundSpaceInit, ldCancelSpaceInit, ldNewSpaceForm, ldRunSpaceInit, ldSpaceFormChange, ldSpaceFormClick, ldSpaceFormHtml, ldSpaceFormTarget } from './space-form.js';
+import { ldBindingFor, ldTargetProject, ldEsc, ldHide, ldProjectStatus, ldRepoInfo, ldSameDirPath, ldShow, ldVisible } from './core.js';
+import { ldBackgroundSpaceInit, ldCancelSpaceInit, ldNewSpaceForm, ldRunSpaceInit, ldSpaceFormChange, ldSpaceFormClick, ldSpaceFormHtml, ldSpaceFormInput, ldSpaceFormNormalize, ldSpaceFormTarget } from './space-form.js';
 
 /* 本地开发 · 初始化仓库 / 本机目录设置弹窗（#ldSpaceOverlay）。 */
 var form = null;
@@ -35,7 +35,7 @@ function render() {
   var needsGit = status.key === 'git';
   var running = !!form.pulling, target = ldSpaceFormTarget(form);
   var bindingMode = status.binding?.mode === 'existing' ? 'existing' : 'auto';
-  var unchanged = settings && status.ready && target === status.binding?.path && form.mode === bindingMode;
+  var unchanged = settings && status.ready && ldSameDirPath(target, status.binding?.path) && form.mode === bindingMode;
   var gitAction = needsGit ? '<button type="button" class="ld-btn" data-ld-git-install="' + ldEsc(form.projectId) + '">安装 Git</button>' : '';
   body.innerHTML = (!form.pulling && (needsGit || settings && !status.ready)
     ? '<div class="ld-warn"><span>' + ldEsc(status.reason) + '</span>' + gitAction + '</div>' : '') + ldSpaceFormHtml(form)
@@ -81,10 +81,32 @@ export function initSpaceDialog() {
     if (t.closest('#ldSpaceDone')) { submit(); return; }
     if (ldSpaceFormClick(form, t)) {
       render();
-      if (t.closest('[data-ld-form-folder]')) overlay.querySelector('.ld-dir-picker summary')?.focus();
+      if (t.closest('[data-ld-form-folder]')) overlay.querySelector('[data-ld-form-path]')?.focus();
     }
   });
-  overlay.addEventListener('change', function (e) { if (form && ldSpaceFormChange(form, e.target)) render(); });
+  overlay.addEventListener('change', function (e) {
+    if (!form || !ldSpaceFormChange(form, e.target)) return;
+    render();
+    if (form.mode === 'existing') overlay.querySelector('[data-ld-form-path]')?.focus();
+  });
+  function syncPathLive() {
+    if (!form) return;
+    var status = ldProjectStatus(form.projectId);
+    var target = ldSpaceFormTarget(form);
+    var bindingMode = status.binding?.mode === 'existing' ? 'existing' : 'auto';
+    var unchanged = settings && status.ready && ldSameDirPath(target, status.binding?.path) && form.mode === bindingMode;
+    $('#ldSpaceDone').disabled = !status.authOk || status.key === 'git' || !target || unchanged;
+    var desc = overlay.querySelector('[data-ld-dir-desc="existing"]');
+    if (desc) { var txt = target || '输入或选择已有项目目录'; desc.textContent = txt; desc.title = txt; }
+    overlay.querySelector('[data-ld-form-path]')?.removeAttribute('aria-invalid');
+    overlay.querySelector('.ld-warn[role="alert"]')?.remove();
+  }
+  overlay.addEventListener('input', function (e) { if (form && ldSpaceFormInput(form, e.target)) syncPathLive(); });
+  overlay.addEventListener('paste', function (e) {
+    if (!form || !(e.target instanceof HTMLInputElement) || !e.target.hasAttribute('data-ld-form-path')) return;
+    setTimeout(function () { if (form && ldSpaceFormNormalize(form, e.target)) syncPathLive(); }, 0);
+  });
+  overlay.addEventListener('focusout', function (e) { if (form && ldSpaceFormNormalize(form, e.target)) syncPathLive(); });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || !ldVisible('#ldSpaceOverlay') || ldVisible('#ldAuthOverlay')) return;
     e.stopPropagation();

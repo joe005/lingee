@@ -54,7 +54,7 @@ capabilities.setCapabilityCatalog(() => [{key:'team:repo-test',kind:'team',versi
 assert.equal(capabilities.capabilitySave(p,'',{mode:'independent',keys:['team:repo-test'],defaultKey:'team:repo-test'}),'');
 assert.equal(capabilities.capabilityChange(p,'api','install','team:repo-test'),'');
 executable.teamId='repo-test';
-const executionDeps={...repositories,...capabilities,...core,tkCurrentUserId:()=>currentUser,tkCurrentStageHandlerId:task=>task.assignee,tkCanViewTask:()=>true,tkProjectById:dependencies.tkProjectById,tkUpdateTask:(id,patch)=>Object.assign(tasks.find(task=>task.id===id),patch)};
+const executionDeps={...repositories,...capabilities,...core,prepareUpstreamArtifactsForStage:()=>({ok:true}),tkCurrentUserId:()=>currentUser,tkCurrentStageHandlerId:task=>task.assignee,tkCanViewTask:()=>true,tkProjectById:dependencies.tkProjectById,tkUpdateTask:(id,patch)=>Object.assign(tasks.find(task=>task.id===id),patch)};
 const execution=new Function(...Object.keys(executionDeps),executionSource.replace(/^import .*;\n/gm,'').replace(/\bexport /g,'')+'\nreturn {'+executionNames.join(',')+'};')(...Object.values(executionDeps));
 assert.equal(execution.startTaskStage(executable).ok,true);
 assert.equal(executable.repoSnapshot.repoKey,b);
@@ -197,7 +197,7 @@ currentUser='another-user';assert.equal(core.ldBindingKey(scopeTarget),a);
 assert.equal(core.ldBindingFor(scopeTarget),null,'other users do not inherit private directory choices');
 console.log('独立目录、默认复用、范围选择、任务目录冻结、按目录加锁与个人隔离回归通过');
 
-// A different folder is selected from the picker and only becomes active after reinitialization.
+// A different folder can be pasted or selected from the picker and only becomes active after reinitialization.
 currentUser='tester';
 const spaceFormSource=readFileSync(new URL('../src/scripts/features/collab/local-dev/space-form.js',import.meta.url),'utf8');
 let tick, finish;
@@ -210,13 +210,16 @@ const form=spaceForm.ldNewSpaceForm(scopeTarget);
 const originalPath=core.ldBindingFor(scopeTarget).path;
 form.mode='existing';
 const directoryHtml=spaceForm.ldSpaceFormHtml(form);
-assert.match(directoryHtml, /data-ld-form-folder="0"/);
-assert.doesNotMatch(directoryHtml, /type="text"/);
+assert.match(directoryHtml, /type="text"/);
+assert.match(directoryHtml, /data-ld-form-path/);
+assert.match(directoryHtml, /data-ld-form-browse/);
+assert.equal(spaceForm.ldSpaceFormClick(form,{closest:selector=>selector === '[data-ld-form-browse]' ? {} : null}),true);
+assert.match(spaceForm.ldSpaceFormHtml(form), /data-ld-form-folder="0"/);
 const folderButton={dataset:{ldFormFolder:'0'}};
 assert.equal(spaceForm.ldSpaceFormClick(form,{closest:selector=>selector === '[data-ld-form-folder]' ? folderButton : null}),true);
 const chosenPath=spaceForm.ldSpaceFormTarget(form);
 assert.notEqual(chosenPath,originalPath);
-assert.ok(core.ldInsideWorkspace(chosenPath));
+assert.equal(core.ldValidateDirPath(chosenPath), '');
 let completed=false;
 assert.equal(spaceForm.ldRunSpaceInit(form,{render:()=>{},done:()=>{completed=true;}}),true);
 assert.equal(core.ldBindingFor(scopeTarget).path,originalPath,'selecting or starting initialization must not replace the previous binding');
@@ -225,7 +228,27 @@ finish();
 assert.equal(completed,true);
 assert.equal(core.ldBindingFor(scopeTarget).path,chosenPath);
 assert.ok(core.ldBindingFor(scopeTarget).initializedAt);
-console.log('自定义目录选择与重新初始化回归通过');
+
+// Windows & macOS pasted path normalization and validation.
+assert.equal(core.ldNormalizeDirPath('  "/Users/kingdee/My Project/"  ','mac'),'/Users/kingdee/My Project');
+assert.equal(core.ldNormalizeDirPath('/Users/kingdee/My\\ Project/','mac'),'/Users/kingdee/My Project');
+assert.equal(core.ldValidateDirPath('/Users/kingdee/Projects/cosmic-dev','mac'),'');
+assert.equal(core.ldValidateDirPath('~/Projects/cosmic-dev','mac'),'');
+assert.ok(core.ldValidateDirPath('/','mac'));
+assert.ok(core.ldValidateDirPath('D:\\work\\cosmic-dev','mac'));
+assert.ok(core.ldValidateDirPath('relative/path','mac'));
+
+assert.equal(core.ldNormalizeDirPath(' "d:/work/cosmic-dev/" ','win'),'D:\\work\\cosmic-dev');
+assert.equal(core.ldNormalizeDirPath('"\\\\server\\share\\cosmic-dev\\"','win'),'\\\\server\\share\\cosmic-dev');
+assert.equal(core.ldValidateDirPath('"D:\\work\\cosmic-dev"','win'),'');
+assert.equal(core.ldValidateDirPath('\\\\server\\share\\cosmic-dev','win'),'');
+assert.ok(core.ldValidateDirPath('C:\\','win'));
+assert.ok(core.ldValidateDirPath('/Users/kingdee/cosmic-dev','win'));
+assert.ok(core.ldValidateDirPath('D:\\work\\bad*name','win'));
+assert.ok(core.ldValidateDirPath('D:\\work\\CON','win'));
+assert.ok(core.ldValidateDirPath('D:\\work\\trailing.','win'));
+assert.equal(core.ldSameDirPath('D:\\Work\\App\\','d:/work/app','win'),true);
+console.log('自定义目录粘贴（Windows/macOS）、选择与重新初始化回归通过');
 
 // Legacy custom bindings could point at the same path as the default directory.
 assert.equal(core.ldBindDir(scopeTarget,originalPath,'existing'),true);
