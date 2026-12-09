@@ -12,6 +12,7 @@ import equipmentBillHtml from '../../artifacts/equipment-repair-bill.html?raw';
 import tokensCss from '../../styles/tokens.css?raw';
 import helpdeskAppHtml from '../../artifacts/helpdesk-app.html?raw';
 import { initAppCardMenus, openAppDetail } from './app-detail.js';
+import { initCosmicAssets } from './cosmic-assets.js';
 /* 应用开发：卡片、搜索、新建下拉、新建应用弹窗、右键菜单
    拆分自 src/scripts/main.js，逻辑逐行保留；副作用集中在下方 init* 函数里，
    由 main.js 按拆分前的原始顺序调用。 */
@@ -246,11 +247,12 @@ function setPreviewBrowserMode(on){
 export function initApps() {
   /* ---------- 我的应用 (apps view) ---------- */
   initAppCardMenus();
+  initCosmicAssets();
   $('.btn-new:not(.apps-new-btn)') && $('.btn-new:not(.apps-new-btn)').addEventListener('click',function(){});
-  $$('#view-apps .apps-refresh,#view-agents .apps-refresh,#view-skills .apps-refresh').forEach(function(b){
+  $$('#view-apps .apps-refresh,#view-agents .apps-refresh,#view-skills .apps-refresh,#view-components .apps-refresh').forEach(function(b){
     b.addEventListener('click',function(){ toast('已刷新'); });
   });
-  $$('#view-skills .btn-tool').forEach(function(b){
+  $$('#view-skills .btn-tool,#view-components .btn-tool').forEach(function(b){
     b.addEventListener('click',function(){ toast(b.getAttribute('data-toast')||''); });
   });
   $$('.app-card').forEach(function(c){
@@ -305,7 +307,7 @@ export function initApps() {
   });
 
   /* ---------- 应用/智能体/技能：页签筛选与搜索 ---------- */
-  ['#view-apps','#view-agents','#view-skills'].forEach(function(root){
+  ['#view-apps','#view-agents','#view-skills','#view-components'].forEach(function(root){
     var appsSearchInput=$(root+' .apps-search input');
     var appsGrid=$(root+' .apps-grid');
     if(!appsSearchInput||!appsGrid) return;
@@ -425,8 +427,13 @@ export function initAppsNewDropdown() {
     });
     $$('.apps-new-item',appsNewDd).forEach(function(item){
       item.addEventListener('click',function(){
-        var mode=item.getAttribute('data-mode');
+        var action=item.getAttribute('data-action');
         appsNewDd.classList.remove('open');
+        if(action==='import-cosmic'){
+          document.dispatchEvent(new CustomEvent('lingee:cosmic-import-open'));
+          return;
+        }
+        var mode=item.getAttribute('data-mode');
         showView('newtask');
         setNavActive(mode);
         applyMode(mode,true);

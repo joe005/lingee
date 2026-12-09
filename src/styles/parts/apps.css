@@ -1,10 +1,10 @@
   /* ============ 应用开发 (我的应用) ============ */
-  #view-apps,#view-skills,#view-agents,#view-experts{background:#fafafa;overflow-y:auto;padding:34px 40px 56px;position:relative;align-items:center}
-  #view-apps:before,#view-skills:before,#view-agents:before,#view-experts:before{content:"";position:absolute;right:40px;bottom:40px;width:55%;height:60%;
+  #view-apps,#view-skills,#view-agents,#view-components,#view-experts{background:#fafafa;overflow-y:auto;padding:34px 40px 56px;position:relative;align-items:center}
+  #view-apps:before,#view-skills:before,#view-agents:before,#view-components:before,#view-experts:before{content:"";position:absolute;right:40px;bottom:40px;width:55%;height:60%;
     background-image:radial-gradient(circle, #ececec 1.4px, transparent 1.6px);
     background-size:22px 22px;-webkit-mask-image:linear-gradient(135deg,transparent 45%,#000);
     mask-image:linear-gradient(135deg,transparent 45%,#000);opacity:.55;pointer-events:none;z-index:0}
-  #view-apps>*,#view-skills>*,#view-agents>*,#view-experts>*{max-width:1100px;width:100%}
+  #view-apps>*,#view-skills>*,#view-agents>*,#view-components>*,#view-experts>*{max-width:1160px;width:100%}
   .apps-head{display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2;margin-bottom:22px}
   .apps-title{font-size:var(--font-size-24);font-weight:600;color:var(--text-title);letter-spacing:.5px}
   .apps-head-right{display:flex;align-items:center;gap:10px}
@@ -72,47 +72,47 @@
   @media(max-width:1160px){.apps-grid{grid-template-columns:repeat(2,1fr)}}
 
 
-  /* ============ 开发类列表页（应用/智能体/技能）：按设计稿还原 ============ */
-  :is(#view-apps,#view-agents,#view-skills){padding-top:22px}
-  :is(#view-apps,#view-agents,#view-skills):before{display:none}
-  :is(#view-apps,#view-agents,#view-skills) .apps-head{margin-bottom:20px}
-  :is(#view-apps,#view-agents,#view-skills) .apps-title{font-size:var(--font-size-18);letter-spacing:0}
-  :is(#view-apps,#view-agents,#view-skills) .apps-toolbar{gap:12px;flex-wrap:wrap;margin-bottom:16px}
-  :is(#view-apps,#view-agents,#view-skills) .apps-head-right{display:flex;align-items:center;gap:10px;min-width:0;margin-left:auto}
-  :is(#view-agents,#view-skills) .tabs{display:inline-flex;align-items:center;gap:4px;box-sizing:border-box;height:40px;padding:4px;border-radius:var(--asset-pill-radius);background:var(--hover)}
-  :is(#view-agents,#view-skills) .tab{box-sizing:border-box;display:flex;align-items:center;height:32px;padding:0 20px;border-radius:var(--asset-pill-radius);color:var(--text-secondary);font-size:var(--font-size-14);font-weight:400;line-height:1;white-space:nowrap;transition:background .15s,color .15s}
-  :is(#view-agents,#view-skills) .tab:hover{background:var(--active);color:var(--text)}
-  :is(#view-agents,#view-skills) .tab.active{background:var(--bg);color:var(--text);font-weight:500;box-shadow:var(--pill-shadow)}
-  :is(#view-apps,#view-agents,#view-skills) .apps-refresh{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text);cursor:pointer;transition:background .15s}
-  :is(#view-apps,#view-agents,#view-skills) .apps-refresh:hover{background:var(--hover)}
-  :is(#view-apps,#view-agents,#view-skills) .apps-refresh .ic{width:17px;height:17px}
-  :is(#view-apps,#view-agents,#view-skills) .apps-search{box-sizing:border-box;width:196px;height:34px;padding:0 12px;gap:8px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
+  /* ============ 开发类列表页（应用/智能体/技能/业务组件）：顶部页签与协作开发 #cvTabNav 零偏差对齐 ============ */
+  :is(#view-apps,#view-agents,#view-skills,#view-components){padding:0 16px 56px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components):before{display:none}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-head{display:flex;align-items:center;min-height:52px;margin:0 0 12px;padding:8px 0;box-sizing:border-box}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-title{font-size:var(--font-size-18);letter-spacing:0}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-toolbar{gap:12px;flex-wrap:wrap;margin-bottom:16px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-head-right{display:flex;align-items:center;gap:10px;min-width:0;margin-left:auto}
+  :is(#view-agents,#view-skills,#view-components) .tabs{display:inline-flex;align-items:center;gap:4px;box-sizing:border-box;height:40px;padding:4px;border-radius:var(--asset-pill-radius);background:var(--hover)}
+  :is(#view-agents,#view-skills,#view-components) .tab{box-sizing:border-box;display:flex;align-items:center;height:32px;padding:0 20px;border-radius:var(--asset-pill-radius);color:var(--text-secondary);font-size:var(--font-size-14);font-weight:400;line-height:1;white-space:nowrap;transition:background .15s,color .15s}
+  :is(#view-agents,#view-skills,#view-components) .tab:hover{background:var(--active);color:var(--text)}
+  :is(#view-agents,#view-skills,#view-components) .tab.active{background:var(--bg);color:var(--text);font-weight:500;box-shadow:var(--pill-shadow)}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-refresh{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text);cursor:pointer;transition:background .15s}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-refresh:hover{background:var(--hover)}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-refresh .ic{width:17px;height:17px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-search{box-sizing:border-box;width:196px;height:34px;padding:0 12px;gap:8px;border:1px solid var(--border);border-radius:10px;background:var(--bg)}
   #view-skills .apps-search{width:208px}
-  :is(#view-apps,#view-agents,#view-skills) .apps-search:focus-within{border-color:var(--brand)}
-  :is(#view-apps,#view-agents,#view-skills) .apps-search input{order:0;min-width:0;flex:1;font-size:var(--font-size-14)}
-  :is(#view-apps,#view-agents,#view-skills) .apps-search .ic{order:1;flex:none;width:15px;height:15px}
-  :is(#view-apps,#view-agents,#view-skills) .apps-search-clear{order:2}
-  :is(#view-apps,#view-agents,#view-skills) .btn-new{height:34px;box-sizing:border-box;padding:0 14px;gap:5px;border-radius:10px;font-size:var(--font-size-14);font-weight:500;white-space:nowrap;box-shadow:none}
-  :is(#view-apps,#view-agents,#view-skills) .btn-new .ic{width:14px;height:14px}
-  :is(#view-apps,#view-agents,#view-skills) .btn-new .dd-chev{width:13px;height:13px;margin-left:1px}
-  #view-skills .btn-new-outline{background:var(--bg);color:var(--brand);border:1px solid var(--brand)}
-  #view-skills .btn-new-outline:hover{background:var(--brand-fill)}
-  #view-skills .btn-tool{display:inline-flex;align-items:center;gap:6px;height:34px;box-sizing:border-box;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;font-size:var(--font-size-14);white-space:nowrap;cursor:pointer;transition:background .15s}
-  #view-skills .btn-tool:hover{background:var(--hover)}
-  #view-skills .btn-tool .ic{width:15px;height:15px}
-  :is(#view-apps,#view-agents,#view-skills) :is(.btn-new,.btn-tool,.apps-refresh,.tab):focus-visible{outline:2px solid var(--border-focus);outline-offset:2px}
-  :is(#view-apps,#view-agents,#view-skills) .apps-new-dropdown{border-radius:12px}
-  :is(#view-apps,#view-agents,#view-skills) .apps-grid{gap:16px}
-  @media(max-width:760px){:is(#view-apps,#view-agents,#view-skills) .apps-head-right{flex:1 1 100%;flex-wrap:wrap}:is(#view-apps,#view-agents,#view-skills) .apps-search{flex:1;width:auto}}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-search:focus-within{border-color:var(--brand)}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-search input{order:0;min-width:0;flex:1;font-size:var(--font-size-14)}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-search .ic{order:1;flex:none;width:15px;height:15px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-search-clear{order:2}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .btn-new{height:34px;box-sizing:border-box;padding:0 14px;gap:5px;border-radius:10px;font-size:var(--font-size-14);font-weight:500;white-space:nowrap;box-shadow:none}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .btn-new .ic{width:14px;height:14px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .btn-new .dd-chev{width:13px;height:13px;margin-left:1px}
+  :is(#view-skills,#view-components) .btn-new-outline{background:var(--bg);color:var(--brand);border:1px solid var(--brand)}
+  :is(#view-skills,#view-components) .btn-new-outline:hover{background:var(--brand-fill)}
+  :is(#view-skills,#view-components) .btn-tool{display:inline-flex;align-items:center;gap:6px;height:34px;box-sizing:border-box;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text);font:inherit;font-size:var(--font-size-14);white-space:nowrap;cursor:pointer;transition:background .15s}
+  :is(#view-skills,#view-components) .btn-tool:hover{background:var(--hover)}
+  :is(#view-skills,#view-components) .btn-tool .ic{width:15px;height:15px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) :is(.btn-new,.btn-tool,.apps-refresh,.tab):focus-visible{outline:2px solid var(--border-focus);outline-offset:2px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-new-dropdown{border-radius:12px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .apps-grid{gap:16px}
+  @media(max-width:760px){:is(#view-apps,#view-agents,#view-skills,#view-components) .apps-head-right{flex:1 1 100%;flex-wrap:wrap}:is(#view-apps,#view-agents,#view-skills,#view-components) .apps-search{flex:1;width:auto}}
 
-  :is(#view-apps,#view-agents,#view-skills) .app-card{box-sizing:border-box;border:0;border-radius:18px;padding:18px;background:var(--bg);box-shadow:0 0 0 1px rgba(0,0,0,.015)}
-  :is(#view-apps,#view-agents,#view-skills) .app-card:hover{box-shadow:0 6px 20px rgba(0,0,0,.06)}
-  :is(#view-apps,#view-agents,#view-skills) .card-title{font-size:var(--font-size-16);font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:22px}
-  :is(#view-apps,#view-agents,#view-skills) .card-desc{margin:0;color:var(--text-secondary);font-size:var(--font-size-14);line-height:1.6}
-  :is(#view-apps,#view-agents,#view-skills) .card-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-  :is(#view-apps,#view-agents) .app-card{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-content:start;min-height:98px}
-  #view-agents .app-card{min-height:132px;grid-template-rows:1fr auto}
-  :is(#view-apps,#view-agents) .card-icon{margin-top:2px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .app-card{box-sizing:border-box;border:0;border-radius:18px;padding:18px;background:var(--bg);box-shadow:0 0 0 1px rgba(0,0,0,.015)}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .app-card:hover{box-shadow:0 6px 20px rgba(0,0,0,.06)}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .card-title{font-size:var(--font-size-16);font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:22px}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .card-desc{margin:0;color:var(--text-secondary);font-size:var(--font-size-14);line-height:1.6}
+  :is(#view-apps,#view-agents,#view-skills,#view-components) .card-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+  :is(#view-apps,#view-agents,#view-components) .app-card{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-content:start;min-height:98px}
+  :is(#view-agents,#view-components) .app-card{min-height:132px;grid-template-rows:1fr auto}
+  :is(#view-apps,#view-agents,#view-components) .card-icon{margin-top:2px}
   #view-apps .card-icon-app{width:38px;height:38px;border-radius:10px;background:var(--brand-fill);color:var(--brand)}
   #view-apps .card-icon-app .ic{width:20px;height:20px}
   #view-agents .card-icon-agent{width:30px;height:30px;margin-top:0;border-radius:50%;color:#fff}

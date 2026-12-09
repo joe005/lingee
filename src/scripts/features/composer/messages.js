@@ -192,7 +192,20 @@ function createArtifactCard(options){
   card.innerHTML='<div class="artifact-preview">'+previewIcon+'</div>'
     +'<div class="artifact-info"><div class="artifact-title">'+escapeHtml(options?.title || '采购订单')+'</div>'
     +(options?.desc?'<div class="artifact-desc">'+escapeHtml(options.desc)+'</div>':'')+'</div>'
+    +(options?.onAccept ? '<button type="button" class="artifact-accept-btn">' + (options.accepted ? '✓ 已验收' : '确认验收') + '</button>' : '')
     +'<div class="artifact-action">'+actionSvg+'</div>';
+  var acceptBtn=card.querySelector('.artifact-accept-btn');
+  if(acceptBtn&&options?.onAccept){
+    if(options.accepted){ acceptBtn.classList.add('is-accepted'); acceptBtn.disabled=true; }
+    acceptBtn.addEventListener('click',function(e){
+      e.stopPropagation();
+      if(acceptBtn.disabled) return;
+      acceptBtn.disabled=true;
+      acceptBtn.classList.add('is-accepted');
+      acceptBtn.textContent='✓ 已验收';
+      options.onAccept();
+    });
+  }
   function openPreview(){
     if (options?.onOpen) { options.onOpen(); return; }
     var view=document.getElementById('view-chat');

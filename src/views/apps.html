@@ -1,8 +1,17 @@
   <div class="view hidden" id="view-apps">
     <div class="apps-head">
-      <div class="apps-title">应用开发</div>
+      <nav class="da-tabs" role="tablist" aria-label="开发资产">
+        <button type="button" class="da-tab" data-da-tab="skills" role="tab" aria-selected="false">技能</button>
+        <button type="button" class="da-tab" data-da-tab="agents" role="tab" aria-selected="false">智能体</button>
+        <button type="button" class="da-tab active" data-da-tab="apps" role="tab" aria-selected="true">应用</button>
+        <button type="button" class="da-tab" data-da-tab="components" role="tab" aria-selected="false">业务组件</button>
+      </nav>
     </div>
     <div class="apps-toolbar">
+      <div class="apps-segment" role="tablist" aria-label="开发资产类型">
+        <button type="button" class="apps-segment-btn active" data-apps-seg="cosmic" role="tab" aria-selected="true">苍穹开发资产</button>
+        <button type="button" class="apps-segment-btn" data-apps-seg="general" role="tab" aria-selected="false">通用应用</button>
+      </div>
       <div class="apps-head-right">
         <button class="apps-refresh" type="button" aria-label="刷新" title="刷新"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
         <div class="apps-search"><input type="text" placeholder="搜索"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
@@ -10,11 +19,55 @@
           <button class="lingee-create btn-new apps-new-btn" type="button"><svg class="create-plus" width="10" height="10" viewBox="0 0 11 11" fill="none" aria-hidden="true"><path d="M5.25 0C5.66421 0 6 0.335786 6 0.75V4.5H9.75C10.1642 4.5 10.5 4.83579 10.5 5.25C10.5 5.66421 10.1642 6 9.75 6H6V9.75C6 10.1642 5.66421 10.5 5.25 10.5C4.83579 10.5 4.5 10.1642 4.5 9.75V6H0.75C0.335786 6 0 5.66421 0 5.25C0 4.83579 0.335786 4.5 0.75 4.5H4.5V0.75C4.5 0.335786 4.83579 0 5.25 0Z" fill="currentColor"/></svg>新建<svg class="ic dd-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
           <div class="apps-new-dropdown" id="appsNewDropdown">
             <div class="apps-new-item" data-mode="苍穹应用">苍穹应用</div>
+            <div class="apps-new-item" data-action="import-cosmic">引入已有对象</div>
             <div class="apps-new-item" data-mode="通用应用">通用应用</div>
           </div>
         </div>
       </div>
     </div>
+    <section class="ca-panel" id="cosmicAssetsPanel" aria-label="苍穹开发资产">
+      <div class="ca-bar">
+        <div class="ca-filters" role="group" aria-label="对象筛选">
+          <button type="button" class="ca-filter-pill active" data-ca-filter="all">全部对象</button>
+          <button type="button" class="ca-filter-pill" data-ca-filter="recent">最近访问</button>
+          <button type="button" class="ca-filter-pill" data-ca-filter="mine">我创建的</button>
+          <span class="ca-filter-sep" aria-hidden="true"></span>
+          <div class="ca-app-wrap">
+            <button type="button" class="ca-app-btn" id="caAppBtn" aria-haspopup="menu" aria-expanded="false">
+              <span id="caAppLabel">全部应用</span>
+              <svg class="ca-app-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
+            </button>
+            <div class="ca-app-menu" id="caAppMenu" role="menu" hidden></div>
+          </div>
+        </div>
+        <div class="ca-env-wrap">
+          <button type="button" class="ca-env-btn" id="caEnvBtn" aria-haspopup="menu" aria-expanded="false">
+            <span class="ca-env-dot" aria-hidden="true"></span>
+            <span id="caEnvLabel">scm-dev</span>
+          </button>
+          <div class="ca-env-menu" id="caEnvMenu" role="menu" hidden></div>
+        </div>
+      </div>
+      <div class="ca-env-alert" id="caEnvAlert" role="status" hidden>
+        <span>当前 ERP 环境未连接或授权已失效，无法实时同步最新业务对象。</span>
+        <button type="button" class="ca-act-btn is-primary" id="caEnvAlertFix">去配置环境</button>
+      </div>
+      <div class="ca-table-card">
+        <table class="ca-table">
+          <thead>
+            <tr>
+              <th>对象名称</th>
+              <th>对象编码</th>
+              <th>类型</th>
+              <th>所属应用</th>
+              <th>最近更新</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="caObjectTbody"></tbody>
+        </table>
+      </div>
+    </section>
     <div class="apps-grid">
         <div class="app-card">
           <span class="card-icon card-icon-app"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m8 10 3 2-3 2M13 15h3"/></svg></span>
@@ -92,5 +145,52 @@
           <span class="card-icon card-icon-app"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m8 10 3 2-3 2M13 15h3"/></svg></span>
           <div class="card-body"><div class="card-title">Helpdesk Ticketing System</div></div>
         </div>
+    </div>
+  </div>
+  <div class="view hidden" id="view-components">
+    <div class="apps-head">
+      <nav class="da-tabs" role="tablist" aria-label="开发资产">
+        <button type="button" class="da-tab" data-da-tab="skills" role="tab" aria-selected="false">技能</button>
+        <button type="button" class="da-tab" data-da-tab="agents" role="tab" aria-selected="false">智能体</button>
+        <button type="button" class="da-tab" data-da-tab="apps" role="tab" aria-selected="false">应用</button>
+        <button type="button" class="da-tab active" data-da-tab="components" role="tab" aria-selected="true">业务组件</button>
+      </nav>
+    </div>
+    <div class="apps-toolbar">
+      <div class="tabs">
+        <div class="tab active" data-status="">全部</div>
+        <div class="tab" data-status="待提交">待提交</div>
+        <div class="tab" data-status="审核中">审核中</div>
+        <div class="tab" data-status="已发布">已发布</div>
+        <div class="tab" data-status="已驳回">已驳回</div>
+      </div>
+      <div class="apps-head-right">
+        <button class="apps-refresh" type="button" aria-label="刷新" title="刷新"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
+        <div class="apps-search"><input type="text" placeholder="搜索"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
+        <button class="btn-tool btn-new-outline" type="button" data-toast="导入业务组件"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>导入</button>
+        <button class="lingee-create btn-new" type="button"><svg class="create-plus" width="10" height="10" viewBox="0 0 11 11" fill="none" aria-hidden="true"><path d="M5.25 0C5.66421 0 6 0.335786 6 0.75V4.5H9.75C10.1642 4.5 10.5 4.83579 10.5 5.25C10.5 5.66421 10.1642 6 9.75 6H6V9.75C6 10.1642 5.66421 10.5 5.25 10.5C4.83579 10.5 4.5 10.1642 4.5 9.75V6H0.75C0.335786 6 0 5.66421 0 5.25C0 4.83579 0.335786 4.5 0.75 4.5H4.5V0.75C4.5 0.335786 4.83579 0 5.25 0Z" fill="currentColor"/></svg>新建</button>
+      </div>
+    </div>
+    <div class="apps-grid">
+      <div class="app-card" data-status="待提交">
+        <span class="comp-badge is-purple">H</span>
+        <div class="card-body"><div class="card-title">HelpDesk Solution Confirmation</div><div class="card-desc">HelpDesk solution confirmation card</div></div>
+        <div class="comp-foot"><span class="comp-state">待提交</span><span class="comp-built">已构建</span></div>
+      </div>
+      <div class="app-card" data-status="待提交">
+        <span class="comp-badge is-amber">H</span>
+        <div class="card-body"><div class="card-title">HelpDesk Ticket Confirmation</div><div class="card-desc">HelpDesk ticket confirmation card that displays AI-generated draft and supports...</div></div>
+        <div class="comp-foot"><span class="comp-state">待提交</span><span class="comp-built">已构建</span></div>
+      </div>
+      <div class="app-card" data-status="待提交">
+        <span class="comp-badge is-purple">H</span>
+        <div class="card-body"><div class="card-title">HelpDesk Ticket List</div><div class="card-desc">HelpDesk ticket list display component</div></div>
+        <div class="comp-foot"><span class="comp-state">待提交</span><span class="comp-built">已构建</span></div>
+      </div>
+      <div class="app-card" data-status="待提交">
+        <span class="comp-badge is-rose">H</span>
+        <div class="card-body"><div class="card-title">HelpDesk Ticket Progress</div><div class="card-desc">View ticket details, processing trajectory, and SLA status, with support for confirmin...</div></div>
+        <div class="comp-foot"><span class="comp-state">待提交</span><span class="comp-built">已构建</span></div>
+      </div>
     </div>
   </div>

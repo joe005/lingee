@@ -21,6 +21,7 @@ import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, refreshMounted
 import { chatPreviewCloseBtn, chatResizer, listBodyEl, listCheckAll, previewRefreshBtn, previewUrlInput, previewVp, renderMcpList, sortState, sortTypeMap, switchPreviewTab } from './preview.js';
 import { chatDoSend, chatInput, chatSendBtn, doSend, refreshChatSend } from './send.js';
 import { bindAddDropdown } from './plus-menu.js';
+import { getActiveCosmicEntityFieldSets } from '../cosmic-form-catalog.js';
 import { initTaskMention, taskPicker } from './task-mention.js';
 import { initLocalEnvChat } from './local-env-chat.js';
 import { initGitInstallChat } from './git-install-chat.js';
@@ -309,7 +310,8 @@ function initComposer() {
       $$('.entity-left-item').forEach(function(n){n.classList.remove('active')});
       node.classList.add('active');
       var idx=parseInt(node.getAttribute('data-entity-idx'),10);
-      var fields=entityFieldSets[idx];
+      var dynamicSets=getActiveCosmicEntityFieldSets();
+      var fields=(dynamicSets&&dynamicSets[idx])||entityFieldSets[idx];
       var tb=$('#entityFieldsBody');
       if(fields&&tb){
         tb.innerHTML=fields.map(function(f){

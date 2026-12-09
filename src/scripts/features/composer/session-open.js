@@ -44,6 +44,7 @@ function openChatSession(sessionId) {
     clearPick();
   }
   showView('chat',{cosmicApp:!!session.cosmicAppName});
+  document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-hide'));
   if(session.cosmicAppName){
     selectChatApp(session.cosmicAppName);
     chatAppDd.classList.add('disabled');

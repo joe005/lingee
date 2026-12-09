@@ -103,6 +103,8 @@
 .platform-import-file span{color:var(--text-secondary);font-size:var(--tb-small-size)}
 .platform-dialog .platform-import-note-label textarea{border-color:var(--border-hover);background:var(--bg);color:var(--text);border-radius:var(--tb-radius)}
 .platform-dialog .platform-import-note-label textarea:focus{outline:2px solid var(--border-focus);outline-offset:1px}
+.platform-import-submit-check{display:flex;align-items:center;gap:8px;margin-top:16px;font-size:var(--font-size-13);font-weight:500;color:var(--text);cursor:pointer}
+.platform-import-submit-check input{margin:0;accent-color:var(--brand)}
 
 .platform-update-options{display:grid;gap:12px;margin:20px 0}
 .platform-update-options label{display:flex;align-items:center;gap:8px;color:var(--text);font-size:var(--tb-body-size)}
