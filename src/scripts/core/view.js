@@ -20,8 +20,11 @@ function navText(n){
   clone.querySelectorAll('.menu-badge').forEach(function(badge){ badge.remove(); });
   return clone.textContent.trim();
 }
+var lastDevAssetView='apps';
 function setNavActive(name){
   if(name==='任务') name='协作开发';
+  if(name==='新会话') name='新任务';
+  if(name==='应用开发'||name==='苍穹应用'||name==='技能开发'||name==='智能体开发'||name==='业务组件') name='开发资产';
   navItems.forEach(function(n){ n.classList.toggle('active', navText(n)===name); });
 }
 /* 新页面的侧栏项写 data-nav-view="视图名"，按视图名高亮，不依赖菜单文字 */
@@ -72,6 +75,14 @@ function showView(which,{cosmicApp=false}={}){
   if(which!=='chat')document.dispatchEvent(new Event('lingee:chat-leave'));
   if(which!=='collab'&&which!=='tasks')document.dispatchEvent(new Event('lingee:project-tasks-leave'));
   if(which==='newtask') document.dispatchEvent(new Event('lingee:new-conversation'));
+  if(which==='skills'||which==='agents'||which==='apps'||which==='components'){
+    lastDevAssetView=which;
+    $$('.da-tab').forEach(function(t){
+      var on=t.getAttribute('data-da-tab')===which;
+      t.classList.toggle('active',on);
+      t.setAttribute('aria-selected',on?'true':'false');
+    });
+  }
   allViews.forEach(function(v){
     /* 任务视图可嵌在协作开发的项目详情里，此时随协作开发一起显示 */
     if(v===viewTasks) v.classList.toggle('hidden', which!=='tasks' && !(which==='collab' && viewTasks.classList.contains('pj-embedded-task-view')));
@@ -115,8 +126,8 @@ export function initSidebarNav() {
       var name=navText(n);
       if(n.dataset.navView){ setNavActiveByView(n.dataset.navView); showView(n.dataset.navView); return; }
       setNavActive(name);
-      if(name==='应用开发' || name==='苍穹应用'){
-        showView('apps');
+      if(name==='开发资产'||name==='应用开发'||name==='苍穹应用'){
+        showView(lastDevAssetView||'apps');
       }else if(name==='技能开发'){
         showView('skills');
       }else if(name==='智能体开发'){
@@ -132,7 +143,7 @@ export function initSidebarNav() {
       }else if(n.dataset.platformNav){
         viewPlatform.dataset.platformMode=n.dataset.platformNav;
         showView('platform');
-      }else if(name==='新会话'){
+      }else if(name==='新任务'||name==='新会话'){
         showView('newtask');
         input.setAttribute('data-placeholder','布置开发任务，输入 / 调用技能或命令');
         appDd.classList.add('hidden');
@@ -200,13 +211,21 @@ export function initHomeCards() {
     brandEl.style.cursor='pointer';
     brandEl.addEventListener('click',function(){
       showView('newtask');
-      setNavActive('新会话');
+      setNavActive('新任务');
       input.setAttribute('data-placeholder','布置开发任务，输入 / 调用技能或命令');
       appDd.classList.add('hidden');
       modeItems.forEach(function(m){m.classList.remove('checked')});
       input.focus();
     });
   }
+  $$('.da-tab[data-da-tab]').forEach(function(tab){
+    tab.addEventListener('click',function(){
+      var target=tab.getAttribute('data-da-tab');
+      if(!target) return;
+      setNavActive('开发资产');
+      showView(target);
+    });
+  });
 }
 
 export { applyMode, brandEl, input, isTasksEmbedded, modeItems, navItems, setNavActive, setNavActiveByView, setTasksEmbedded, setTasksInProject, setUrlState, showView, viewChat, viewDesign, viewTasks };

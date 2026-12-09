@@ -153,10 +153,16 @@ function renderChatSessions() {
   var query = String(document.getElementById('sbSearchInput')?.value || '').trim().toLowerCase();
   function projectId(session) {
     var task = tkGetTasks().find(function (row) { return row.id === Number(session.taskId); });
-    return session.projectId || task?.project || '';
+    var raw = session.projectId || task?.project || '';
+    if (String(raw).indexOf('cosmic:') === 0) return 'cosmic-dev';
+    return raw;
   }
   /* 含管理板块建的项目（研发任务写入开发板块，项目在管理板块） */
-  function projectName(id) { return tkGetProjectName(id); }
+  function projectName(id) {
+    if (id === 'cosmic-dev' || String(id).indexOf('cosmic:') === 0) return '苍穹应用开发';
+    if (id === 'personal-sessions') return '个人会话';
+    return tkGetProjectName(id);
+  }
   function sessionHtml(session, displayTitle) {
     var running = session.demoState === 'running' || session.exchanges.some(function (exchange) { return !exchange.done && !exchange.waiting; });
     var waiting = session.demoState === 'question' && !session.demoQuestion?.answer || session.exchanges.some(function (exchange) { return !!exchange.waiting; });
@@ -271,7 +277,7 @@ function renderChatSessions() {
 }
 function createChatSession(title, taskId, cosmicAppName = '') {
   var task = tkGetTasks().find(function (row) { return row.id === taskId; });
-  var projectId = task?.project || '';
+  var projectId = task?.project || (cosmicAppName ? 'cosmic-dev' : 'personal-sessions');
   var teamId = task?.teamId || (activePick.kind === 'team' ? activePick.id : '');
   var session = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: title, taskId: taskId, stageId: task?.executionStageId || '', projectId: projectId, teamId: teamId, ownerId: tkCurrentUserId(), executionPick: {...activePick}, exchanges: [] };
   if (cosmicAppName) session.cosmicAppName = cosmicAppName;

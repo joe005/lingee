@@ -139,6 +139,7 @@ function clearChatTaskSide() {
 }
 /* 从应用/智能体卡片打开独立演示对话：脱离上一个任务会话并收起产物预览 */
 function resetChatForStandalone() {
+  document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-hide'));
   clearChatTaskSide();
   closeChatDocViewer();
   set_chatViewerTabs([]);

@@ -2,6 +2,8 @@ import { $ } from '../../core/dom.js';
 import { toast } from '../../core/toast.js';
 import { input, showView } from '../../core/view.js';
 import { appChip, appDd, chatAppDd, selectChatApp } from '../attach-app.js';
+import { syncTogglePreviewBtn } from '../chat.js';
+import { closePropEditor } from '../cosmic-prop-editor.js';
 import { appendAskCard, appendAutoNote, autoMatch } from '../expert/automatch.js';
 import { renderExpertChips } from '../expert/chips.js';
 import { MODEL_TIERS, pendingInputs } from '../expert/data.js';
@@ -18,6 +20,7 @@ import { simulateAIResponse } from './stream.js';
 import { handleLocalEnvSend } from './local-env-chat.js';
 import { handleGitInstallSend } from './git-install-chat.js';
 import { renderPreviewRepairConversation } from './preview-repair.js';
+import { resolveCosmicFormTemplate } from '../cosmic-form-catalog.js';
 /* 对话：新会话与对话页的发送、发送拦截器（拆自 composer.js） */
 
 /* 演示流程（如新会话里用智能体开发创建设备故障诊断助手）可接管首页发送；返回 true 表示已处理 */
@@ -47,6 +50,15 @@ function doSend(automatic){
   var cosmicAppName = !linkedTask && currentMode==='苍穹应用' && !appChip.classList.contains('muted')
     ? $('.chip-label',appChip).textContent.trim() : '';
   showView('chat',{cosmicApp:!!cosmicAppName});
+  document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-hide'));
+  /* 发起新会话时先收起上一个会话残留的右侧预览面板与属性抽屉，待本次生成完成后再展开新预览 */
+  var chatViewEl = $('#view-chat');
+  var previewSideEl = $('#chatPreviewSide');
+  if (chatViewEl) chatViewEl.classList.remove('preview-open');
+  if (previewSideEl) { previewSideEl.style.width = ''; previewSideEl.style.maxWidth = ''; }
+  closePropEditor();
+  syncTogglePreviewBtn();
+  try { localStorage.setItem('chatPreviewOpen', '0'); } catch (e) {}
   messagesList.innerHTML = '';
   hideTaskQuestionPanel();
   set_activeSessionTaskId(linkedTask ? linkedTask.id : null);
@@ -82,8 +94,9 @@ function doSend(automatic){
     selectChatApp('');
     chatAppDd.classList.remove('disabled');
   } else {
-    /* 独立演示会话沿用示例应用。 */
-    selectChatApp(cosmicAppName || '采购订单管理');
+    /* 独立演示会话按输入内容匹配对应苍穹示例应用。 */
+    var matchedTpl = resolveCosmicFormTemplate(t);
+    selectChatApp(cosmicAppName || (matchedTpl ? matchedTpl.app : '采购订单管理'));
     chatAppDd.classList.add('disabled');
   }
 }

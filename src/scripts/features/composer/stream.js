@@ -6,6 +6,7 @@ import { activeResponseRun, activeSessionId, chatSessions, renderChatSessions, s
 import { switchPreviewTab } from './preview.js';
 import { appendTurnFooter } from './turn-footer.js';
 import { appendTurnProcess } from './turn-process.js';
+import { applyCosmicPreviewTemplate, buildCosmicFollowUpProcess, buildCosmicFollowUpReply, buildCosmicProcess, buildCosmicReply, classifyCosmicDevPrompt, getActiveCosmicTemplate, resolveCosmicFollowUp, resolveCosmicFormTemplate } from '../cosmic-form-catalog.js';
 /* 对话：Markdown 渲染、流式输出、模拟 AI 回复（拆自 composer.js） */
 
 /* 苍穹应用开发会话的演示脚本，按客户端真实会话的节奏编排：先过程（叙述 + 工具汇总），再给收尾汇总和产物卡片 */
@@ -370,6 +371,49 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
       renderChatSessions();
     }
   }
+  var viewChatEl = document.getElementById('view-chat');
+  var isCosmicMode = !!(viewChatEl && viewChatEl.classList.contains('cosmic-app-session'));
+  var devIntent = task ? { isDev: false } : classifyCosmicDevPrompt(prompt, isCosmicMode);
+  var isPureQa = !task && !devIntent.isDev;
+  var curSession = chatSessions.find(function (row) { return row.id === activeSessionId; });
+  var isMultiTurn = !!(curSession && curSession.exchanges && curSession.exchanges.length > 1);
+  var followUp = (!task && !isPureQa && isMultiTurn) ? resolveCosmicFollowUp(prompt, getActiveCosmicTemplate()) : null;
+  var cosmicTpl = followUp
+    ? followUp.template
+    : ((!task && !isPureQa) ? resolveCosmicFormTemplate(prompt) : null);
+  var cosmicProcess = followUp
+    ? buildCosmicFollowUpProcess(cosmicTpl, followUp.actionSummary)
+    : (cosmicTpl ? buildCosmicProcess(cosmicTpl) : (isPureQa ? [{ say: '检索苍穹开发规范与接口文档，整理回答。', tools: [{ kind: 'search', text: String(prompt || '').slice(0, 28) }] }] : COSMIC_PROCESS));
+  var cosmicReply = followUp
+    ? buildCosmicFollowUpReply(cosmicTpl, followUp.actionSummary)
+    : (cosmicTpl
+      ? buildCosmicReply(cosmicTpl)
+      : (isPureQa
+        ? '这是一个只读查询/问答诉求，未触发开发变更流程。\n\n- **说明**：针对「' + String(prompt || '当前问题').slice(0, 40) + '」，可以直接参考苍穹开发文档或现有单据元数据配置，不会改动当前环境中的表单与插件。\n- **如需直接开发**：告诉我具体要新建的单据名称或需要修改的字段规则（例如「开发一个办公用品领用单」或「给费用报销单增加项目字段」），我将自动开启开发流程并同步实时预览。'
+        : COSMIC_REPLY));
+  var cosmicAssetDelivered = false;
+  if (!task && !isPureQa && cosmicTpl) {
+    document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-start', {
+      detail: {
+        template: cosmicTpl,
+        tier: followUp ? 'small' : (devIntent.tier || 'large'),
+        stageIdx: instant ? 2 : 1
+      }
+    }));
+  } else if (!task) {
+    document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-hide'));
+  }
+  function notifyCosmicAssetDelivered(){
+    if (task || isPureQa || !cosmicTpl || cosmicAssetDelivered) return;
+    cosmicAssetDelivered = true;
+    var appChipLabel = document.querySelector('#chatAppDropdown .chip-label');
+    var selectedApp = appChipLabel ? appChipLabel.textContent.trim() : '';
+    if (!selectedApp || selectedApp === '关联应用') selectedApp = cosmicTpl.app;
+    document.dispatchEvent(new CustomEvent('lingee:cosmic-asset-delivered', {
+      detail: { template: cosmicTpl, app: selectedApp, prompt: prompt || '' }
+    }));
+  }
+
   function showCompletedResult(){
     if(completed || run !== activeResponseRun || !responseEl.isConnected)return;
     if(cancelStream)cancelStream();
@@ -377,17 +421,18 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
     timeline.replaceChildren();
     var result=createFinalResult(false);
     timeline.appendChild(result);
-    var artifact=task ? null : createCosmicArtifactCard();
-    var finalText=task ? taskResultText : COSMIC_REPLY;
+    var artifact=(task || isPureQa) ? null : createCosmicArtifactCard(cosmicTpl);
+    var finalText=task ? taskResultText : cosmicReply;
     result.querySelector('.markdown-content').innerHTML=renderMarkdown(finalText);
-    if(task)appendTaskArtifact(result,task,true);else { result.appendChild(artifact); artifact._openPreview(); }
+    if(task)appendTaskArtifact(result,task,true);
+    else if (!isPureQa) { result.appendChild(artifact); artifact._openPreview(); notifyCosmicAssetDelivered(); }
     appendFooter(finalText);
     scrollChatBottom();
     finishRun();
   }
 
   if(instant){
-    process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : COSMIC_PROCESS,{instant:true,durationMs:displayMs,displayDurationMs:displayMs,before:timeline});
+    process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : cosmicProcess,{instant:true,durationMs:displayMs,displayDurationMs:displayMs,before:timeline});
     showCompletedResult();
     return;
   }
@@ -399,21 +444,42 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
     var result=createFinalResult(false);
     timeline.appendChild(result);
     var mc=result.querySelector('.markdown-content');
-    var text=task ? taskResultText : COSMIC_REPLY;
+    var text=task ? taskResultText : cosmicReply;
     cancelStream=streamText(mc,text,function(){
       if (completed || run !== activeResponseRun || !responseEl.isConnected) return;
       if (task) appendTaskArtifact(result,task,true);
-      else { var completedArtifact=createCosmicArtifactCard(); result.appendChild(completedArtifact); completedArtifact._openPreview(); }
+      else if (!isPureQa) { var completedArtifact=createCosmicArtifactCard(cosmicTpl); result.appendChild(completedArtifact); completedArtifact._openPreview(); notifyCosmicAssetDelivered(); }
       appendFooter(text);
       scrollChatBottom();
       finishRun();
     }, task ? TASK_STREAM_PACE : COSMIC_STREAM_PACE);
   }
-  process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : COSMIC_PROCESS,{before:timeline,displayDurationMs:displayMs,onDone:beginStream});
+  process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : cosmicProcess,{before:timeline,displayDurationMs:displayMs,onDone:beginStream});
 }
-/* 苍穹应用产物卡片：与客户端一致，标题 + 「查看实体、插件、页面等配置结果」，点击打开右侧预览 */
-function createCosmicArtifactCard(){
-  return createArtifactCard({title:'采购订单',desc:'查看实体、插件、页面等配置结果',variant:'app'});
+/* 苍穹应用产物卡片：与客户端一致，标题 + 「查看实体、插件、页面等配置结果」，点击打开右侧对应单据预览 */
+function createCosmicArtifactCard(tpl){
+  var activeTpl = tpl || resolveCosmicFormTemplate('');
+  return createArtifactCard({
+    title: activeTpl.title,
+    desc: '查看实体、插件、页面等配置结果',
+    variant: 'app',
+    onAccept: function () {
+      document.dispatchEvent(new CustomEvent('lingee:cosmic-asset-accepted', {
+        detail: { template: activeTpl, code: activeTpl.code, title: activeTpl.title }
+      }));
+    },
+    onOpen: function () {
+      var view = document.getElementById('view-chat');
+      var side = document.getElementById('chatPreviewSide');
+      if (side) side.classList.remove('is-browser');
+      applyCosmicPreviewTemplate(activeTpl);
+      if (view) view.classList.add('preview-open');
+      try { localStorage.setItem('chatPreviewOpen', '1'); } catch (e) {}
+      var savedW = localStorage.getItem('chatPreviewWidth');
+      if (savedW && side) side.style.width = savedW;
+      document.dispatchEvent(new CustomEvent('lingee:cosmic-preview-ready', { detail: { template: activeTpl } }));
+    }
+  });
 }
 
 export { appendTaskReadingSummary, renderMarkdown, simulateAIResponse };

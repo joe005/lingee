@@ -1,6 +1,7 @@
 import { $, $$ } from '../core/dom.js';
 import { toast } from '../core/toast.js';
 import { initChatHeaderActions } from './chat-header-actions.js';
+import { closePropEditor, initCosmicPropEditor, openPropEditor } from './cosmic-prop-editor.js';
 /* 会话页：产物预览、预览展开、历史版本面板
    拆分自 src/scripts/main.js，逻辑逐行保留；副作用集中在下方 init* 函数里，
    由 main.js 按拆分前的原始顺序调用。 */
@@ -28,8 +29,10 @@ function setPickMode(on){
       if(!d.body.classList.contains('pick-mode'))return;
       e.preventDefault(); e.stopPropagation();
       var t=e.target;
-      var n=t.tagName.toLowerCase()+(t.className?'.'+String(t.className).split(' ').join('.'):'');
-      toast('已选中 '+n);
+      var fieldEl=t.closest&&t.closest('.kd-field');
+      var label=(fieldEl&&fieldEl.dataset.fieldLabel)||(t.textContent||'').trim().slice(0,18)||t.tagName.toLowerCase();
+      openPropEditor(label,fieldEl||t);
+      toast('已选中控件：'+label);
     },true);
   }
   if(!on&&d._hovered){ d._hovered.style.outline=''; d._hovered=null; }
@@ -80,6 +83,10 @@ function popPreviewUrl(){
 }
 
 export function initPreview() {
+  initCosmicPropEditor();
+  document.addEventListener('lingee:cosmic-preview-ready', function () {
+    syncTogglePreviewBtn();
+  });
   /* 其他模块要在对话页右侧开关面板时发 lingee:chat-side-panel（detail.panel / detail.open），由这里改对话页 */
   document.addEventListener('lingee:chat-side-panel', function (event) {
     var detail = event.detail || {}, view = $('#view-chat');
@@ -95,14 +102,16 @@ export function initPreview() {
       var on=!previewEditBtn.classList.contains('on');
       previewEditBtn.classList.toggle('on',on);
       previewEditBtn.setAttribute('aria-pressed',on?'true':'false');
-      var d=previewDoc(); if(d) d.designMode=on?'on':'off';
       if(on&&previewPickBtn&&previewPickBtn.classList.contains('on')){
         previewPickBtn.classList.remove('on');
         previewPickBtn.setAttribute('aria-pressed','false');
         setPickMode(false);
+        closePropEditor();
       }
-      if(on) pushPreviewUrl('https://feature.kingdee.com:1026/feature_vb/?byPageId=root1e74498fa8d347ae969274e1708de3cb&isCosmicUI=true');
-      else popPreviewUrl();
+      if(on){
+        pushPreviewUrl('https://feature.kingdee.com:1026/feature_vb/?byPageId=root1e74498fa8d347ae969274e1708de3cb&isCosmicUI=true');
+        toast('已进入苍穹设计器（拖拽布局，复用原生并发修改控制）');
+      }else popPreviewUrl();
     });
   }
   if(previewPickBtn){
@@ -113,9 +122,14 @@ export function initPreview() {
       if(on&&previewEditBtn&&previewEditBtn.classList.contains('on')){
         previewEditBtn.classList.remove('on');
         previewEditBtn.setAttribute('aria-pressed','false');
-        var d=previewDoc(); if(d) d.designMode='off';
+        popPreviewUrl();
       }
       setPickMode(on);
+      if(on){
+        var doc=previewDoc();
+        var firstField=doc&&doc.querySelector('.kd-field');
+        openPropEditor(firstField&&firstField.dataset.fieldLabel||'supplier',firstField);
+      } else closePropEditor();
     });
   }
   if(togglePreviewBtn){

@@ -45,7 +45,7 @@ import './tasks-v2/task-sessions.js';
 
 export { appendAssistantMessage, appendUserMessage, createArtifactCard, messagesList, refreshSend, scrollChatBottom, setComposerTaskReference } from './composer/messages.js';
 export { openTaskExceptionHistory, openTaskSessionHistory } from './composer/task-history.js';
-export { restoreChatSession, taskConversationNeedsReply, taskConversationQuestion } from './composer/sessions.js';
+export { addSessionExchange, createChatSession, finishSessionExchange, restoreChatSession, taskConversationNeedsReply, taskConversationQuestion } from './composer/sessions.js';
 export { startTaskCreationChat } from './composer/task-create-chat.js';
 export { startAssetCreationChat, startAssetEditChat } from './composer/asset-chat.js';
 import './composer/session-open.js';
