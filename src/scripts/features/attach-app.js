@@ -1,4 +1,5 @@
-import { $, $$ } from '../core/dom.js';
+import { $, $$, focusAtEnd } from '../core/dom.js';
+import { fileTypeIcon } from '../core/file-type-icon.js';
 import { toast } from '../core/toast.js';
 import { openNewAppModal } from './apps.js';
 import { closeAll } from './dropdown.js';
@@ -15,7 +16,7 @@ var appSearchInput=$('#appSearchInput');
 var appList=$('#appList');
 var appItems=$$('.app-item',appList);
 var fullAppData=[
-  {app:'采购订单管理',code:'po_mgmt',cloud:'供应链云'},
+  {app:'采购管理',code:'po_mgmt',cloud:'供应链云'},
   {app:'报价单管理',code:'quote_mgmt',cloud:'供应链云'},
   {app:'资产领用',code:'asset_use',cloud:'财务云'},
   {app:'请假管理',code:'leave_mgmt',cloud:'人力云'},
@@ -42,6 +43,12 @@ function appDisplayName(d,list){
   return dup&&d.code?(d.app+' ('+d.code+')'):d.app;
 }
 var recentApps=[]; // 最多5个
+function chooseHomeApp(name){
+  selectApp(name);
+  toast('已关联应用：'+name);
+  appDd.classList.remove('open');
+  focusAtEnd($('#composerInput'));
+}
 function buildAppList(){
   appList.innerHTML='';
   fullAppData.forEach(function(d){
@@ -54,9 +61,7 @@ function buildAppList(){
   appItems.forEach(function(item){
     item.addEventListener('click',function(e){
       e.stopPropagation();
-      var v=item.getAttribute('data-app');
-      selectApp(v); toast('已关联应用：'+v);
-      appDd.classList.remove('open');
+      chooseHomeApp(item.getAttribute('data-app'));
     });
   });
 }
@@ -70,8 +75,7 @@ function renderAppList(list){
     el.innerHTML='<div class="app-item-info"><div class="app-item-name">'+appDisplayName(d,list)+'</div><div class="app-item-cloud">'+d.cloud+'</div></div>';
     el.addEventListener('click',function(e){
       e.stopPropagation();
-      selectApp(d.app); toast('已关联应用：'+d.app);
-      appDd.classList.remove('open');
+      chooseHomeApp(d.app);
     });
     appList.appendChild(el);
   });
@@ -108,12 +112,12 @@ function openAppDropdown(){
   closeAll(appDd);
   appDd.classList.add('open');
   appSearchInput.value='';
+  appFocusedIdx=0;
   renderAppList(fullAppData);
   requestAnimationFrame(function(){
-    appSearchInput.focus();
+    if(appDd.classList.contains('open')) appSearchInput.focus();
   });
 }
-var appHoverT=null;
 function selectApp(name){
   appDd.classList.remove('error');
   appItems.forEach(function(i){i.classList.remove('checked')});
@@ -126,7 +130,7 @@ function selectApp(name){
     if(d) recentApps.unshift(d);
     if(recentApps.length>5) recentApps.pop();
   }else{
-    appLabel.textContent='关联应用'; appChip.classList.add('muted'); appChip.classList.remove('selected');
+    appLabel.textContent='选择应用'; appChip.classList.add('muted'); appChip.classList.remove('selected');
   }
 }
 /* 新建按钮（底部固定） */
@@ -222,16 +226,26 @@ function openFilePicker(){
   var fi=document.createElement('input');
   fi.type='file';
   fi.addEventListener('change',function(){
-    if(fi.files.length>0) toast('已选择文件：'+fi.files[0].name);
+    const file = fi.files[0];
+    if (!file) return;
+    const name = document.createElement('span');
+    name.textContent = file.name;
+    toast('已选择文件：<img class="attach-toast-file-icon" src="' + fileTypeIcon(file.name) + '" alt="">' + name.innerHTML);
   });
   fi.click();
 }
 
 export function initAttachApp() {
   buildAppList();
+  /* 默认选中「采购管理」，新会话打开即已关联该应用 */
+  selectApp('采购管理');
   appSearchInput.addEventListener('input',function(){ filterApps(this.value); });
   appSearchInput.addEventListener('keydown',function(e){
-    if(e.key==='Escape'){ appDd.classList.remove('open'); return; }
+    if(e.key==='Escape'){
+      appDd.classList.remove('open');
+      appChip.focus();
+      return;
+    }
     if(e.key==='ArrowDown' || e.key==='ArrowDown2' || e.key==='ArrowUp'){
       e.preventDefault();
       var visible=getVisibleAppItems();
@@ -246,16 +260,13 @@ export function initAttachApp() {
       if(visible.length) visible[appFocusedIdx].click();
     }
   });
-  appDd.addEventListener('mouseenter',function(){
-    clearTimeout(appHoverT);
-    appHoverT=setTimeout(function(){ openAppDropdown(); },300);
+  appChip.addEventListener('click',function(){
+    if(appDd.classList.contains('open')) appDd.classList.remove('open');
+    else openAppDropdown();
   });
-  appDd.addEventListener('mouseleave',function(){
-    clearTimeout(appHoverT);
-    appDd._closeT=setTimeout(function(){
-      if(!appDd.querySelector(':hover')) appDd.classList.remove('open');
-    },200);
-  });
+  new MutationObserver(function(){
+    appChip.setAttribute('aria-expanded',String(appDd.classList.contains('open')));
+  }).observe(appDd,{attributes:true,attributeFilter:['class']});
   if(expandAppBtn){
     expandAppBtn.addEventListener('click',function(e){
       e.stopPropagation();

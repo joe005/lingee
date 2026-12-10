@@ -148,6 +148,11 @@ function taskConversationQuestion(task) {
 }
 function renderChatSessions() {
   seedCosmicDemoSessions();
+  var activeDemo = chatSessions.some(session => session.id === activeSessionId && session.cosmicRequirementsDemo);
+  var requirementsEntry = document.querySelector('[data-session="cosmic-requirements-demo"]');
+  requirementsEntry?.classList.toggle('active', activeDemo);
+  if (activeDemo) requirementsEntry?.setAttribute('aria-current', 'true');
+  else requirementsEntry?.removeAttribute('aria-current');
   var folders = document.getElementById('chatProjectFolders');
   if (!folders) return;
   var query = String(document.getElementById('sbSearchInput')?.value || '').trim().toLowerCase();
@@ -159,7 +164,8 @@ function renderChatSessions() {
   }
   /* 含管理板块建的项目（研发任务写入开发板块，项目在管理板块） */
   function projectName(id) {
-    if (id === 'cosmic-dev' || String(id).indexOf('cosmic:') === 0) return '苍穹应用开发';
+    if (id === 'cosmic-app-dev') return '协作开发场景';
+    if (id === 'cosmic-dev' || String(id).indexOf('cosmic:') === 0) return '苍穹应用会话';
     if (id === 'personal-sessions') return '个人会话';
     return tkGetProjectName(id);
   }
@@ -168,7 +174,8 @@ function renderChatSessions() {
     var waiting = session.demoState === 'question' && !session.demoQuestion?.answer || session.exchanges.some(function (exchange) { return !!exchange.waiting; });
     var state = session.demoState === 'blocked' ? 'red' : running ? 'blue' : waiting || session.demoState === 'review' ? 'orange' : 'green';
     var label = displayTitle || String(session.title);
-    return '<button type="button" class="chat-session-entry' + (session.id === activeSessionId ? ' active' : '') + '" data-chat-session="' + session.id + '" title="' + escapeHtml(label) + '">' + (session.viewed ? '' : '<span class="dot ' + state + '"></span>') + '<span class="txt">' + escapeHtml(label) + '</span></button>';
+    var dotClass = 'dot ' + state + (session.viewed ? ' is-read' : '');
+    return '<button type="button" class="chat-session-entry' + (session.id === activeSessionId ? ' active' : '') + '" data-chat-session="' + session.id + '" title="' + escapeHtml(label) + '"><span class="' + dotClass + '"></span><span class="txt">' + escapeHtml(label) + '</span></button>';
   }
   function taskGroupRows(task, groupSessions) {
     var plan = Array.isArray(task?.executionPlan) ? task.executionPlan : [];
@@ -238,7 +245,7 @@ function renderChatSessions() {
       + chev + fld + '<span class="txt">' + escapeHtml(groupTitle) + '</span><span class="chat-task-group-count">' + items.length + '</span></button>'
       + '<div class="chat-task-group-list">' + items.map(function (r) { return sessionHtml(r.session, r.displayTitle); }).join('') + '</div></div>';
   }
-  var mySessions = chatSessions.filter(isMyChatSession);
+  var mySessions = chatSessions.filter(function (session) { return isMyChatSession(session) && !session.cosmicEnvInstall && !session.cosmicRequirementsDemo; });
   var groups = new Map();
   var projectActionsHtml = document.querySelector('.sb-proj-head .grp-actions')?.outerHTML || '';
   mySessions.forEach(function (session) {
@@ -284,7 +291,7 @@ function createChatSession(title, taskId, cosmicAppName = '') {
   if (projectId) collapsedChatProjects.delete(projectId);
   chatSessions.unshift(session);
   var regularCount = 0;
-  chatSessions = chatSessions.filter(function (row) { return row.demoState || ++regularCount <= 30; });
+  chatSessions = chatSessions.filter(function (row) { return row.demoState || row.cosmicRequirementsDemo || ++regularCount <= 30; });
   activeSessionId = session.id;
   rememberActiveChatSession(session.id);
   saveChatSessions();
@@ -295,7 +302,12 @@ function addSessionExchange(prompt) {
   var session = chatSessions.find(function (row) { return row.id === activeSessionId; });
   if (!session) return null;
   session.exchanges.forEach(function (exchange) { exchange.done = true; });
-  session.exchanges.push({ prompt: prompt, done: false });
+  var exchange = { prompt: prompt, done: false };
+  if (session.draftAttachments?.length) {
+    exchange.attachments = session.draftAttachments;
+    delete session.draftAttachments;
+  }
+  session.exchanges.push(exchange);
   session.executionLocked = true;
   saveChatSessions();
   renderChatSessions();
@@ -307,7 +319,10 @@ function finishSessionExchange(sessionId, index) {
   session.exchanges[index].done = true;
   saveChatSessions();
   renderChatSessions();
-  if (sessionId === activeSessionId) renderChatTaskSide();
+  if (sessionId === activeSessionId) {
+    renderChatTaskSide();
+    document.dispatchEvent(new Event('lingee:chat-turn-finished'));
+  }
 }
 /* 以下变量由同目录其他模块写入；import 绑定只读，所以走 setter */
 function set_activeSessionTaskId(v){ activeSessionTaskId=v; return v; }

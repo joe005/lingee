@@ -232,6 +232,8 @@ Lingee 是面向企业工作与 AI 开发协作的工作台：人和智能体在
 | 弹窗容器 | 全局旧版 | `.modal-overlay` / `.modal-box` / `.modal-head` | `parts/modal-attach.css` | 存量 |
 | 右键菜单与下拉 | 全站 | `.ctxmenu` / `.dropdown` / `.ctx-item` | `parts/ctxmenu.css` | 菜单项高 32px，14px，图标 16px |
 | 下拉选择 | 现行页面普通单选字段 | `initSelectDropdowns` / `initPageSelectDropdowns`、`.niu-select-trigger` / `.niu-person-popup` | `core/select-dropdown.js`、`parts/tasks/10-unified-controls.css`、`parts/tasks/figma-task-detail-create.css`；通用触发器在 `parts/shared-select.css`，项目分支触发器在 `parts/manager/11-detail-target.css` | 复用原生 select 数据与 change 事件；统一箭头、选中标记和键盘操作 |
+| 场景模板 | 苍穹应用新会话 | `.nt-templates` / `.nt-capability-card` | `styles/pages/newtask.css` | 复用场景模板标题、刷新按钮和卡片网格，默认无选中项，选中为品牌浅底与描边 |
+| 会话底部提问 | 开发会话 | `.ld-ask` / `.ld-ask-option` / `.ld-ask-custom` | `parts/collab/local-dev.css`、`features/composer/ask-question.js` | 白底、`--r-card`、`--card-shadow`；选项编号与品牌浅底标记选中项，主按钮用 `--brand`，自定义回答沿用输入框描边与焦点令牌 |
 | Toast 提示 | 全站 | `.toast` | `parts/ctxmenu.css` | — |
 | 设置页卡片与分段页签 | 协作开发「设置」 | `.ld-settings-tabs` / `.ld-settings-tab`、`.ld-space-card`、`.ld-git-card`、`.ld-space-btn` | `parts/collab/local-dev/settings-page.css` | 页签按目标规格；卡片圆角 12px、`--card-shadow`；行内按钮高 28px，主操作为 `--brand` 描边 |
 | Git 账号卡片 | 协作开发「设置 › Git 账号」 | `.ld-acct-card`、`.ld-acct-header`、`.ld-acct-details` | `parts/collab/local-dev/git-accounts.css` | 采用两列白卡、12px 圆角与 `1px solid var(--border)` 描边，无阴影；上方账号、状态和主机，下方账号与登录方式；更多操作常显 |

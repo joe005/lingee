@@ -3,6 +3,7 @@ import { toast } from '../core/toast.js';
 import { showView } from '../core/view.js';
 
 import { chatResizer } from './composer.js';
+import { setChatSplitWidth } from './composer/split-layout.js';
 import { LOGIN_KEY, REMEMBER_KEY, loginError, loginForm, showLogin } from './login.js';
 /* 侧边栏：滚动条、用户菜单、图标功能、分段页签、分组折叠
    拆分自 src/scripts/main.js，逻辑逐行保留；副作用集中在下方 init* 函数里，
@@ -78,7 +79,7 @@ var _prevWishW=null;
 function absorbSidebarDelta(fn){
   var view=document.getElementById('view-chat');
   var ps=document.getElementById('chatPreviewSide');
-  var open=view&&view.classList.contains('preview-open')&&ps;
+  var open=view&&view.classList.contains('preview-open')&&ps&&chatResizer?.offsetWidth;
   var before=open?sidebarEl.offsetWidth:0;
   fn();
   if(!open)return;
@@ -86,12 +87,9 @@ function absorbSidebarDelta(fn){
   if(!delta)return;
   var want=(_prevWishW==null?ps.offsetWidth:_prevWishW)+delta;
   _prevWishW=want;
-  var w=want;
-  var maxW=view.offsetWidth-360-(chatResizer?chatResizer.offsetWidth:1);
-  if(w>maxW)w=maxW;
-  if(w<200)w=200;
-  ps.style.width=w+'px';
-  try{localStorage.setItem('chatPreviewWidth',w+'px')}catch(e){}
+  if (!chatResizer.offsetWidth) return;
+  setChatSplitWidth(view, ps, want, chatResizer);
+  try{localStorage.setItem('chatPreviewWidth',ps.style.width)}catch(e){}
 }
 /* 收起/展开侧边栏（折叠状态持久化到 localStorage） */
 function syncCollapseIcon(){
@@ -166,7 +164,9 @@ export function initUserMenu() {
   }
   if(userMenuLogout) userMenuLogout.addEventListener('click',function(){
     closeUserMenu();
+    try{ localStorage.removeItem(LOGIN_KEY); }catch(e){}
     try{ sessionStorage.removeItem(LOGIN_KEY); }catch(e){}
+    try{ localStorage.removeItem('lingee_demo_role'); }catch(e){}
     try{ sessionStorage.removeItem('lingee_demo_role'); }catch(e){}
     if(document.body) document.body.removeAttribute('data-role');
     if(loginForm) loginForm.reset();

@@ -13,6 +13,7 @@ import tokensCss from '../../styles/tokens.css?raw';
 import helpdeskAppHtml from '../../artifacts/helpdesk-app.html?raw';
 import { initAppCardMenus, openAppDetail } from './app-detail.js';
 import { initCosmicAssets } from './cosmic-assets.js';
+import { initDevAssetTabs } from './dev-asset-tabs.js';
 /* 应用开发：卡片、搜索、新建下拉、新建应用弹窗、右键菜单
    拆分自 src/scripts/main.js，逻辑逐行保留；副作用集中在下方 init* 函数里，
    由 main.js 按拆分前的原始顺序调用。 */
@@ -245,7 +246,14 @@ function setPreviewBrowserMode(on){
 }
 
 export function initApps() {
+  initDevAssetTabs();
   /* ---------- 我的应用 (apps view) ---------- */
+  var generalAppsGrid = $('#view-apps .apps-grid');
+  if (generalAppsGrid) {
+    $$('.app-card', generalAppsGrid)
+      .sort((a, b) => (Date.parse(b.dataset.createdAt) || 0) - (Date.parse(a.dataset.createdAt) || 0))
+      .forEach(card => generalAppsGrid.appendChild(card));
+  }
   initAppCardMenus();
   initCosmicAssets();
   $('.btn-new:not(.apps-new-btn)') && $('.btn-new:not(.apps-new-btn)').addEventListener('click',function(){});
@@ -483,7 +491,7 @@ export function initAppsNewDropdown() {
       appendUserMessage('帮我开发'+title+'功能');
       var responseEl=appendAssistantMessage();
       simulateAIResponse(responseEl,true);
-      selectChatApp('采购订单管理');
+      selectChatApp('采购管理');
       chatAppDd.classList.add('disabled');
       navItems.forEach(function(n){n.classList.remove('active')});
     });

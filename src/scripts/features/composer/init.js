@@ -17,21 +17,36 @@ import { handleAssetCreateMessage, renderAssetCreateChat, startAssetCreationChat
 import { openChatSession } from './session-open.js';
 import { answerTaskQuestion, renderChatTaskSide, renderConversationTaskReference } from './task-conversation.js';
 import { clearChatTaskSide, confirmChatStage } from './task-stage-confirm.js';
-import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, refreshMountedTaskDetail, initChatDocViewerResize, openChatTaskViewer, renderChatViewerTab, setChatDocViewerWidth, set_chatViewerActiveKey } from './doc-viewer.js';
-import { chatPreviewCloseBtn, chatResizer, listBodyEl, listCheckAll, previewRefreshBtn, previewUrlInput, previewVp, renderMcpList, sortState, sortTypeMap, switchPreviewTab } from './preview.js';
+import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, refreshMountedTaskDetail, openChatTaskViewer, renderChatViewerTab, set_chatViewerActiveKey } from './doc-viewer.js';
+import { initChatSplitResize } from './split-layout.js';
+import { chatPreviewCloseBtn, chatResizer, closePurchaseDevelopmentPreview, listBodyEl, listCheckAll, previewRefreshBtn, previewUrlInput, previewVp, renderMcpList, sortState, sortTypeMap, switchPreviewTab } from './preview.js';
 import { chatDoSend, chatInput, chatSendBtn, doSend, refreshChatSend } from './send.js';
 import { bindAddDropdown } from './plus-menu.js';
 import { getActiveCosmicEntityFieldSets } from '../cosmic-form-catalog.js';
 import { initTaskMention, taskPicker } from './task-mention.js';
 import { initLocalEnvChat } from './local-env-chat.js';
+import { initAskQuestion } from './ask-question.js';
+import { initCosmicEnvInstallChat } from './cosmic-env-install.js';
+import { initCosmicRequirementsDemo } from './cosmic-requirements-demo.js';
+import { renderDraftAttachments } from './attachments.js';
+import { clearPredictedPrompt, handlePredictedPromptKey } from './predicted-prompt.js';
 import { initGitInstallChat } from './git-install-chat.js';
 import { sessionHasConversation } from './session-policy.js';
 import { initPreviewRepairChat } from './preview-repair.js';
+import { initChatNextPrompts } from './next-prompts.js';
 /* 对话：initComposer / initPlusMenu 事件接线（拆自 composer.js），由 main.js 按原顺序调用 */
 
 function initComposer() {
+  initAskQuestion();
   initLocalEnvChat();
   initGitInstallChat();
+  initCosmicEnvInstallChat();
+  initCosmicRequirementsDemo();
+  document.addEventListener('lingee:chat-leave', () => {
+    renderDraftAttachments();
+    clearPredictedPrompt(chatInput);
+  });
+  document.addEventListener('lingee:chat-turn-finished', refreshChatSend);
   document.addEventListener('lingee:asset-import-chat',function(event){
     startAssetCreationChat(event.detail.kind,event.detail);
   });
@@ -44,6 +59,7 @@ function initComposer() {
     saveChatSessions();
   });
   initPreviewRepairChat();
+  initChatNextPrompts();
   $('#chatTaskProjectSelect').addEventListener('change',function(event){
     var session=chatSessions.find(function(row){return row.id===activeSessionId&&row.taskCreate;});
     var projectId=event.target.value;
@@ -178,10 +194,7 @@ function initComposer() {
       if (tab) { set_chatViewerActiveKey(chatViewerTabs[Number(tab.dataset.chatPreviewTab)]?.key || null); renderChatViewerTab(); }
     });
     var chatDocResize = document.getElementById('chatDocViewerResize');
-    if (chatDocResize) initChatDocViewerResize(chatDocResize, chatDocViewer);
-    window.addEventListener('resize', function () {
-      if (!chatDocViewer.hidden) setChatDocViewerWidth(chatDocViewer);
-    });
+    if (chatDocResize) initChatSplitResize(viewChat, chatDocViewer, chatDocResize);
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && !chatDocViewer.hidden) closeChatDocViewer();
     });
@@ -200,8 +213,11 @@ function initComposer() {
   sendBtn.addEventListener('click',doSend);
   initTaskMention(input);
   initTaskMention(chatInput);
+  document.addEventListener('lingee:chat-leave', closePurchaseDevelopmentPreview);
+  $('[data-open-purchase-form]').addEventListener('click', () => switchPreviewTab('preview'));
   if(chatPreviewCloseBtn){
     chatPreviewCloseBtn.addEventListener('click',function(){
+      closePurchaseDevelopmentPreview();
       var view=document.getElementById('view-chat');
       var ps=document.getElementById('chatPreviewSide');
       view.classList.remove('preview-open');
@@ -334,6 +350,7 @@ function initComposer() {
     previewUrlInput.addEventListener('focus',function(){ this.select(); });
     previewUrlInput.addEventListener('keydown',function(e){
       if(e.key==='Enter'){
+        if(this.readOnly) return;
         var v=this.value.trim();
         if(!v) return;
         if(!/^[a-z][a-z0-9+.-]*:/i.test(v)) v='https://'+v;
@@ -349,52 +366,20 @@ function initComposer() {
   if(previewRefreshBtn){
     previewRefreshBtn.addEventListener('click',function(){
       var frame=document.getElementById('chatPreviewFrame');
-      if(frame&&frame.src){frame.src=frame.src}
+      if(frame?.hasAttribute('srcdoc')) frame.srcdoc=frame.srcdoc;
+      else if(frame&&frame.src){frame.src=frame.src}
     });
   }
   if(chatResizer){
-    var _dragging=false;
-    var _startX=0;
-    var _startW=0;
-    var _maxW=0;
-    chatResizer.addEventListener('mousedown',function(e){
-      _dragging=true;
-      chatResizer.classList.add('dragging');
-      document.body.style.cursor='col-resize';
-      document.body.style.userSelect='none';
-      var view=document.getElementById('view-chat');
-      var ps=document.getElementById('chatPreviewSide');
-      var cc=view.querySelector('.chat-container');
-      view.classList.add('resizing');
-      _startX=e.clientX;
-      _startW=ps.offsetWidth;
-      _maxW=view.offsetWidth-480-chatResizer.offsetWidth;
-      if(_maxW<200)_maxW=200;
-      if(cc)cc.style.minWidth='0';
-      e.preventDefault();
-    });
-    document.addEventListener('mousemove',function(e){
-      if(!_dragging)return;
-      var delta=_startX-e.clientX;
-      var w=_startW+delta;
-      if(w<200)w=200;
-      if(w>_maxW)w=_maxW;
-      document.getElementById('chatPreviewSide').style.width=w+'px';
-    });
-    document.addEventListener('mouseup',function(){
-      if(_dragging){
-        _dragging=false;
-        chatResizer.classList.remove('dragging');
-        var view=document.getElementById('view-chat');
-        view.classList.remove('resizing');
-        var cc=view.querySelector('.chat-container');
-        if(cc)cc.style.minWidth='';
-        document.body.style.cursor='';
-        document.body.style.userSelect='';
-        var ps=document.getElementById('chatPreviewSide');
+    const panel = $('#chatPreviewSide');
+    initChatSplitResize(viewChat, panel, chatResizer, {
+      divider:chatResizer,
+      onResizeEnd() {
         set__prevWishW(null);
-        if(ps&&ps.style.width)localStorage.setItem('chatPreviewWidth',ps.style.width);
-      }
+        if (panel.style.width) {
+          try { localStorage.setItem('chatPreviewWidth', panel.style.width); } catch {}
+        }
+      },
     });
   }
   /* 所有下拉面板关闭时恢复焦点到输入框 */
@@ -415,9 +400,12 @@ function initComposer() {
     refreshChatSend();
     if((this.textContent||'').trim()==='') this.innerHTML='';
   });
+  chatInput.addEventListener('compositionstart', () => clearPredictedPrompt(chatInput));
+  chatInput.addEventListener('compositionend', refreshChatSend);
   chatInput.addEventListener('keydown',function(e){
+    if (e.isComposing || e.keyCode === 229 || (taskPicker && !taskPicker.hidden)) return;
+    if (handlePredictedPromptKey(e, chatInput, chatSessions.find(row => row.id === activeSessionId))) return;
     if(e.key==='Enter' && !e.shiftKey){
-      if(taskPicker && !taskPicker.hidden) return;
       e.preventDefault(); chatDoSend();
     }
   });

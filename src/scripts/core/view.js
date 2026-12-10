@@ -1,4 +1,4 @@
-import { $, $$ } from './dom.js';
+import { $, $$, focusAtEnd } from './dom.js';
 import { appDd } from '../features/attach-app.js';
 import { closeAll } from '../features/dropdown.js';
 import { withBase } from './base-path.js';
@@ -36,8 +36,12 @@ function applyMode(mode,fromChip){
   appDd.classList.remove('error');
   input.setAttribute('data-placeholder',mode?'布置'+mode+'任务':'布置开发任务，输入 / 调用技能或命令');
   appDd.classList.toggle('hidden', mode!=='苍穹应用');
-  if(mode!=='苍穹应用'){ appDd.classList.remove('open'); }
-  input.focus();
+  if(mode!=='苍穹应用'){
+    appDd.classList.remove('open');
+    input.focus();
+  }else{
+    focusAtEnd(input);
+  }
 }
 
 /* ---------- view switching ---------- */

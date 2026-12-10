@@ -91,13 +91,13 @@ var LOGIN_PEOPLE_IDS={
 };
 export function getLoginPersonId(){ return LOGIN_PEOPLE_IDS[getAuthedUser()] || ''; }
 export function getLoginAccount(){ return getAuthedUser() || ''; }
-/* 受限菜单只授权给张工：原厂管理（云端），以及协作开发的「项目」「设置」页签。企业资产入口面向全员可见。
+/* 受限菜单只授权给张工：原厂管理（云端），以及协作开发的「项目」「设置」页签。
+   企业资产菜单已隐藏（2026-12-10），页面保留但不放入口；恢复时在 sidebar.html 去掉该项的 hidden。
    其他账号不显示入口，直接用地址或旧链接打开也会被退回默认页面。 */
 var RESTRICTED_MENU_PERSON_ID='p01';
 export function canAccessRestrictedMenus(){ return getLoginPersonId()===RESTRICTED_MENU_PERSON_ID; }
 function applyRestrictedMenuAccess(){
   var allowed=canAccessRestrictedMenus();
-  document.querySelectorAll('[data-platform-nav="tenant"]').forEach(function(item){ item.classList.remove('hidden'); });
   document.querySelectorAll('[data-platform-nav="factory"],#cvTabNav [data-cvview="members"],#cvTabNav [data-cvview="config"]').forEach(function(item){ item.classList.toggle('hidden',!allowed); });
 }
 export function getPlatformIdentity(){
@@ -126,8 +126,8 @@ var DEMO_ROLES=[
   {id:'ops',  label:'运维',  name:'周杰',  avatar:'周', desc:'部署发布 · 运维产物'}
 ];
 var ROLE_KEY='lingee_demo_role';
-function getRole(){ try{ var role=sessionStorage.getItem(ROLE_KEY)||'owner'; return role==='project_manager'?'pm':role; }catch(e){ return 'owner'; } }
-function setRole(r){ try{ sessionStorage.setItem(ROLE_KEY,r); }catch(e){} }
+function getRole(){ try{ var role=localStorage.getItem(ROLE_KEY)||'owner'; return role==='project_manager'?'pm':role; }catch(e){ return 'owner'; } }
+function setRole(r){ try{ localStorage.setItem(ROLE_KEY,r); }catch(e){} }
 /* 按角色在 body 上打标记，具体可见性交给 CSS（data-perm 属性） */
 function applyRole(){ if(document.body) document.body.setAttribute('data-role',getRole()); }
 function applyRoleUser(r){
@@ -143,10 +143,10 @@ function applyRoleUser(r){
 }
 
 function getAuthedUser(){
-  try{ return sessionStorage.getItem(LOGIN_KEY)||null; }catch(e){ return null; }
+  try{ return localStorage.getItem(LOGIN_KEY)||null; }catch(e){ return null; }
 }
 function setAuthed(user){
-  try{ sessionStorage.setItem(LOGIN_KEY,user); }catch(e){}
+  try{ localStorage.setItem(LOGIN_KEY,user); }catch(e){}
 }
 function applyUserInfo(user){
   var acc=ACCOUNTS[user]||{name:'吴晓锋',avatar:'吴',role:'owner'};

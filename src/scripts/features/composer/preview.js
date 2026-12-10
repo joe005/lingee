@@ -1,19 +1,26 @@
+import purchasePreviewTemplate from '../../../artifacts/cosmic-team-purchase-preview.html?raw';
+import tokensCss from '../../../styles/tokens.css?raw';
 import { $, $$ } from '../../core/dom.js';
+import { syncTogglePreviewBtn } from '../chat.js';
 /* 对话：产物预览页签、MCP 列表、预览视口（拆自 composer.js） */
 
 /* 预览面板关闭按钮 */
 var chatPreviewCloseBtn=$('#chatPreviewClose');
 /* 预览面板页签切换 */
 function switchPreviewTab(target){
+  var purchasePreview = $('#chatPreviewSide').hasAttribute('data-purchase-preview');
   $$('.preview-tab').forEach(function(t){t.classList.toggle('active',t.getAttribute('data-tab')===target)});
   var bodies={preview:$('#previewBodyPreview'),list:$('#previewBodyList'),entity:$('#previewBodyEntity'),plugin:$('#previewBodyPlugin'),api:$('#previewBodyApi'),mcp:$('#previewBodyMcp')};
   Object.keys(bodies).forEach(function(k){
-    if(bodies[k]){bodies[k].classList.toggle('hidden',k!==target)}
+    if(bodies[k]){bodies[k].classList.toggle('hidden',k!==target||(purchasePreview&&k!=='preview'))}
+  });
+  $$('[data-purchase-tab]').forEach(function(panel){
+    panel.classList.toggle('hidden', !purchasePreview || panel.dataset.purchaseTab !== target);
   });
   var nav=$('#previewNav');
-  if(nav){nav.classList.toggle('hidden',target!=='preview'&&target!=='list')}
+  if(nav){nav.classList.toggle('hidden',target!=='preview'&&(purchasePreview||target!=='list'))}
   var urlInput=$('#previewUrlText');
-  if(urlInput){
+  if(urlInput&&!purchasePreview){
     var cur=urlInput.value||'';
     if(target==='list'&&cur.indexOf('formId=bos_list')===-1){
       urlInput.dataset.formUrl=cur;
@@ -22,7 +29,45 @@ function switchPreviewTab(target){
       urlInput.value=urlInput.dataset.formUrl;
     }
   }
-  try{localStorage.setItem('chatPreviewTab',target)}catch(e){}
+  if(!purchasePreview) try{localStorage.setItem('chatPreviewTab',target)}catch(e){}
+}
+
+let previousPreviewControls;
+
+export function openPurchaseDevelopmentPreview(){
+  const side = $('#chatPreviewSide');
+  if(!previousPreviewControls){
+    const address = $('#previewUrlText');
+    const controls = ['#previewBack', '#previewEdit'].map(selector => $(selector));
+    previousPreviewControls = { address:address.value, disabled:controls.map(control => control.disabled) };
+    address.value = '采购申请单';
+    address.readOnly = true;
+    controls.forEach(control => { control.disabled = true; });
+  }
+  side.setAttribute('data-purchase-preview', '');
+  side.classList.remove('is-browser');
+  $('#chatPreviewFrame').srcdoc = purchasePreviewTemplate
+    .replace('/* 令牌由 tokens.css 注入 */', tokensCss.replace(/\/\*[\s\S]*?\*\//g, '').trim())
+    .replace('<span class="bill-title">采购订单</span>', '<span class="bill-title">采购申请单</span>');
+  $('#view-chat').classList.add('preview-open');
+  switchPreviewTab('preview');
+  syncTogglePreviewBtn();
+}
+
+export function closePurchaseDevelopmentPreview(){
+  if(!previousPreviewControls) return;
+  $('#chatPreviewSide').removeAttribute('data-purchase-preview');
+  $('#chatPreviewFrame').removeAttribute('srcdoc');
+  $('#view-chat').classList.remove('preview-open');
+  const address = $('#previewUrlText');
+  address.value = previousPreviewControls.address;
+  address.readOnly = false;
+  ['#previewBack', '#previewEdit'].forEach((selector, index) => {
+    $(selector).disabled = previousPreviewControls.disabled[index];
+  });
+  previousPreviewControls = null;
+  try{switchPreviewTab(localStorage.getItem('chatPreviewTab') || 'preview')}catch(e){switchPreviewTab('preview')}
+  syncTogglePreviewBtn();
 }
 /* MCP 工具列表渲染 */
 var mcpData=[

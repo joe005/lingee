@@ -849,6 +849,31 @@ function addAuthEnvRow(name,dataCenterId,granted){
   list.appendChild(item);
 }
 
+function addCredentialEnvRow({ name, url, product, dataCenter, clientId, clientSecret, gateway, isDef }){
+  var item=document.createElement('div');
+  item.className='env-item';
+  item.dataset.envProduct=product;
+  item.dataset.envSource='local';
+  item.dataset.envDataCenter=dataCenter;
+  item.dataset.envClientId=clientId;
+  item.dataset.envClientSecret=clientSecret;
+  item.dataset.normalAccessToken='true';
+  if(product==='XK') item.dataset.envGateway=gateway;
+  item.innerHTML='<div class="env-main"><div class="env-head"><span class="env-name"></span>'
+    +(isDef?'<span class="env-tag def">启用</span>':'')
+    +'<span class="env-tag '+item.dataset.envSource+'">'+(item.dataset.envSource==='cloud'?'云端':'本地')+'</span></div>'
+    +'<div class="env-url"></div></div>'
+    +'<div class="env-more-wrap"><button class="env-more" data-tooltip="更多" aria-label="更多" aria-haspopup="true">'
+    +'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>'
+    +'<div class="env-menu"><div class="env-mi" data-act="edit">编辑</div><div class="env-mi" data-act="test">测试连接</div><div class="env-mi" data-act="copy">复制地址</div><div class="env-mi-sep"></div><div class="env-mi danger" data-act="delete">删除</div></div></div>';
+  item.querySelector('.env-name').textContent=name;
+  item.querySelector('.env-url').textContent=url;
+  item.dataset.envConn='cred';
+  syncConnTag(item);
+  bindEnvMore(item.querySelector('.env-more'));
+  $('#view-settings .env-list').appendChild(item);
+}
+
 /* ---------- 对外接口：输入框里的环境选择器（features/env-picker.js）---------- */
 /* 授权类环境需要处理授权时返回状态（expired / revoked / none），其余为空串 */
 function envPendingState(item){
@@ -917,6 +942,17 @@ export function getEnvOptions(){
     };
   });
 }
+/* 安装会话的演示结果通过与设置页相同的环境列表提供给选择器。 */
+export function registerSimulatedCosmicEnv(name, url){
+  const existing = getEnvOptions().find(env => env.url === url);
+  if (existing) return existing.id;
+  addCredentialEnvRow({
+    name, url, product:'XK', dataCenter:ENV_DATA_CENTERS[1].id, clientId:'lingee-local-demo',
+    clientSecret:'', gateway:'demo-local', isDef:!enabledEnvItem()
+  });
+  return getEnvOptions().find(env => env.url === url).id;
+}
+
 var envsNotifyQueued=false;
 function notifyEnvsChanged(){
   if(envsNotifyQueued) return;
@@ -928,7 +964,10 @@ function notifyEnvsChanged(){
 }
 
 export function initEnvConfig() {
-  $$('#view-settings .env-item').forEach(hydrateEnvItem);
+  const seeds = $$('#view-settings .env-item');
+  const emptyDemo = new URLSearchParams(location.search).get('erp-env') === 'empty';
+  if (emptyDemo) seeds.forEach(item => item.remove());
+  else seeds.forEach(hydrateEnvItem);
   $$('.env-more').forEach(bindEnvMore);
   var envListEl=$('#view-settings .env-list');
   syncEnableSwitches();
@@ -1125,7 +1164,6 @@ export function initEnvDisconnect() {
       if(!validateEnvForm()) return;
       var name=($('#envName').value||'').trim();
       var url=($('#envUrl').value||'').trim();
-      var type=envProduct==='XK'?'AI 套件':'AI 星瀚';
       var list=$('#view-settings .env-list');
       if(envMode==='edit'&&envEditItem){
         envEditItem.querySelector('.env-name').textContent=name;
@@ -1157,28 +1195,11 @@ export function initEnvDisconnect() {
       }
       if(!enabledEnvItem()) isDef=true;
       if(isDef) $$('.env-tag.def',list).forEach(function(t){t.remove()});
-      var item=document.createElement('div');
-      item.className='env-item';
-      item.dataset.envProduct=envProduct;
-      item.dataset.envSource='local';
-      item.dataset.envDataCenter=$('#envDataCenter').value;
-      item.dataset.envClientId=($('#envClientId').value||'').trim();
-      item.dataset.envClientSecret=($('#envClientSecret').value||'').trim();
-      item.dataset.normalAccessToken='true';
-      if(envProduct==='XK') item.dataset.envGateway=($('#envGateway').value||'').trim();
-      item.innerHTML='<div class="env-main"><div class="env-head"><span class="env-name"></span>'
-        +(isDef?'<span class="env-tag def">启用</span>':'')
-        +'<span class="env-tag '+item.dataset.envSource+'">'+(item.dataset.envSource==='cloud'?'云端':'本地')+'</span></div>'
-        +'<div class="env-url"></div></div>'
-        +'<div class="env-more-wrap"><button class="env-more" data-tooltip="更多" aria-label="更多" aria-haspopup="true">'
-        +'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>'
-        +'<div class="env-menu"><div class="env-mi" data-act="edit">编辑</div><div class="env-mi" data-act="test">测试连接</div><div class="env-mi" data-act="copy">复制地址</div><div class="env-mi-sep"></div><div class="env-mi danger" data-act="delete">删除</div></div></div>';
-      item.querySelector('.env-name').textContent=name;
-      item.querySelector('.env-url').textContent=url;
-      item.dataset.envConn='cred';
-      syncConnTag(item);
-      bindEnvMore(item.querySelector('.env-more'));
-      list.appendChild(item);
+      addCredentialEnvRow({
+        name, url, product:envProduct, dataCenter:$('#envDataCenter').value,
+        clientId:($('#envClientId').value||'').trim(), clientSecret:($('#envClientSecret').value||'').trim(),
+        gateway:($('#envGateway').value||'').trim(), isDef
+      });
       closeEnvModal();
       toast('已新增环境：'+name);
     });

@@ -1,4 +1,5 @@
 import { $, $$ } from '../core/dom.js';
+import { fileTypeIcon } from '../core/file-type-icon.js';
 import { toast } from '../core/toast.js';
 import { setNavActive, showView } from '../core/view.js';
 import { syncTogglePreviewBtn } from './chat.js';
@@ -372,7 +373,7 @@ function finishSceneBuild(key, box) {
 var SALES_PO = 'PO-20260930-001-CN.pdf';
 var FILE_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
 function fileChipHtml(name) {
-  return '<span class="ad-file-chip"><span class="ad-file-ic">' + FILE_IC + '</span><span><strong>' + esc(name) + '</strong><small>PDF · 328.9 KB</small></span></span>';
+  return '<span class="ad-file-chip"><img class="ad-file-ic" src="' + fileTypeIcon(name) + '" alt=""><span><strong>' + esc(name) + '</strong><small>PDF · 328.9 KB</small></span></span>';
 }
 function attachSamplePo() {
   var input = chatInput();

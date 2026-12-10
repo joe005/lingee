@@ -1,9 +1,11 @@
 /* 新会话页视觉单独维护，业务交互继续由 composer 与 expert 模块负责。 */
 import '../../styles/pages/newtask.css';
 import templates from '../features/newtask-templates.js';
+import { initNewtaskCosmicCapabilities } from '../features/newtask-cosmic-capabilities.js';
+import { focusAtEnd } from '../core/dom.js';
 import { setNavActive, showView } from '../core/view.js';
 
-/* 场景模板（与客户端一致）：模式按钮下方三张模板卡，右上「换一换」随机换一批；
+/* 场景模板：模式按钮下方三张模板卡，右上「换一换」按批循环展示本模式的模板；
    选中某个模式时只出该模式的模板，没选模式时从全部模板里取；点卡片切到对应模式并把提示词填进输入框。 */
 var COUNT = 3;
 var MODE_ICON = {
@@ -14,15 +16,14 @@ var MODE_ICON = {
   '苍穹应用': '<path d="m9 8-4 4 4 4"/><path d="m15 8 4 4-4 4"/><path d="m13 6-2 12"/>',
   '业务组件': '<path d="M6 4h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h9"/><circle cx="6" cy="4" r="1.5"/><circle cx="18" cy="16" r="1.5"/>'
 };
-var picked = [];
+const templatePages = new Map();
 
 function esc(text) { return String(text).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function currentMode() {
   var checked = document.querySelector('#view-newtask .mode-item.checked');
   return checked ? checked.getAttribute('data-val') : '';
 }
-function pool() {
-  var mode = currentMode();
+function pool(mode) {
   return mode ? templates.filter(function (row) { return row.mode === mode; }) : templates;
 }
 function shuffle(list) {
@@ -32,15 +33,26 @@ function shuffle(list) {
 }
 function render(refresh) {
   var grid = document.getElementById('ntTemplateGrid');
-  if (!grid) return;
-  var rows = pool();
-  if (refresh || !picked.length || picked.some(function (row) { return rows.indexOf(row) < 0; })) {
-    var others = rows.filter(function (row) { return picked.indexOf(row) < 0; });
-    picked = shuffle(others.length >= COUNT ? others : rows).slice(0, COUNT);
+  const mode = currentMode();
+  let page = templatePages.get(mode);
+  if (!page) {
+    const titles = new Set();
+    const prompts = new Set();
+    const unique = pool(mode).filter(row => {
+      if (titles.has(row.title) || prompts.has(row.prompt)) return false;
+      titles.add(row.title);
+      prompts.add(row.prompt);
+      return true;
+    });
+    page = { rows:shuffle(unique), offset:0 };
+    templatePages.set(mode, page);
   }
+  if (refresh && page.rows.length > COUNT) page.offset = (page.offset + COUNT) % page.rows.length;
+  const picked = Array.from({ length:Math.min(COUNT, page.rows.length) },
+    (_, index) => page.rows[(page.offset + index) % page.rows.length]);
   grid.innerHTML = picked.map(function (row) {
     var index = templates.indexOf(row);
-    return '<button type="button" class="nt-template-card" data-template="' + index + '" title="' + esc(row.prompt) + '">'
+    return '<button type="button" class="nt-template-card" data-template="' + index + '" data-template-prompt="' + esc(row.prompt) + '">'
       + '<span class="nt-template-type"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (MODE_ICON[row.mode] || '') + '</svg>' + esc(row.mode) + '</span>'
       + '<span class="nt-template-title">' + esc(row.title) + '</span></button>';
   }).join('');
@@ -52,19 +64,81 @@ function applyTemplate(row) {
   if (!input) return;
   input.textContent = row.prompt;
   input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.focus();
-  var range = document.createRange();
-  range.selectNodeContents(input);
-  range.collapse(false);
-  var selection = window.getSelection();
-  selection.removeAllRanges();
-  selection.addRange(range);
+  focusAtEnd(input);
+}
+
+function initTemplatePreview(box) {
+  const input = document.getElementById('composerInput');
+  const tagRow = input.previousElementSibling;
+  let hovered = null;
+  let focused = null;
+
+  function updateIndent() {
+    if (!input.hasAttribute('data-template-preview') || !input.matches(':empty') || currentMode() !== '苍穹应用') return;
+    const indent = Math.max(0, input.getBoundingClientRect().left - tagRow.getBoundingClientRect().left);
+    input.style.setProperty('--template-preview-indent', indent + 'px');
+  }
+
+  function cardOf(target) {
+    const card = target instanceof Element ? target.closest('[data-template-prompt]') : null;
+    return card && box.contains(card) ? card : null;
+  }
+  function update() {
+    const card = hovered || focused;
+    if (card) {
+      input.dataset.templatePreview = card.dataset.templatePrompt;
+      updateIndent();
+    } else {
+      input.removeAttribute('data-template-preview');
+      input.style.removeProperty('--template-preview-indent');
+    }
+  }
+  function clear() {
+    hovered = null;
+    focused = null;
+    update();
+  }
+  box.addEventListener('pointerover', event => {
+    if (event.pointerType === 'touch') return;
+    hovered = cardOf(event.target);
+    update();
+  });
+  box.addEventListener('pointerout', event => {
+    if (event.pointerType === 'touch') return;
+    hovered = cardOf(event.relatedTarget);
+    update();
+  });
+  box.addEventListener('focusin', event => {
+    focused = cardOf(event.target);
+    update();
+  });
+  box.addEventListener('focusout', event => {
+    focused = cardOf(event.relatedTarget);
+    update();
+  });
+  box.addEventListener('click', clear, true);
+  document.addEventListener('lingee:new-conversation', clear);
+  const resize = new ResizeObserver(updateIndent);
+  resize.observe(input);
+  resize.observe(tagRow);
+  return clear;
 }
 
 export function init() {
   var box = document.getElementById('ntTemplates');
   if (!box) return;
-  render(true);
+  var capabilities = document.getElementById('ntCosmicCapabilities');
+  var refreshCosmicTemplates = initNewtaskCosmicCapabilities(capabilities);
+  var templateGrid = document.getElementById('ntTemplateGrid');
+  var clearTemplatePreview = initTemplatePreview(box);
+  function updateModeContent() {
+    clearTemplatePreview();
+    var cosmic = currentMode() === '苍穹应用';
+    capabilities.hidden = !cosmic;
+    templateGrid.hidden = cosmic;
+    if (!cosmic) render(false);
+  }
+  updateModeContent();
   /* 其他页面要带模式打开新会话时发 lingee:newtask-open（detail.mode），由本页切视图和模式 */
   document.addEventListener('lingee:newtask-open', function (event) {
     var mode = event.detail && event.detail.mode;
@@ -74,11 +148,18 @@ export function init() {
     if (pill && !pill.classList.contains('checked')) pill.click();
   });
   box.addEventListener('click', function (event) {
-    if (event.target.closest('[data-template-refresh]')) { render(true); return; }
+    if (event.target.closest('[data-template-refresh]')) {
+      if (currentMode() === '苍穹应用') {
+        refreshCosmicTemplates();
+      } else {
+        render(true);
+      }
+      return;
+    }
     var card = event.target.closest('[data-template]');
     if (card) applyTemplate(templates[Number(card.dataset.template)]);
   });
   /* 模式按钮选中状态变化（点选、取消技能标签）后按新模式重排 */
   var bar = document.querySelector('#view-newtask .mode-bar');
-  if (bar) new MutationObserver(function () { render(false); }).observe(bar, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  if (bar) new MutationObserver(updateModeContent).observe(bar, { subtree: true, attributes: true, attributeFilter: ['class'] });
 }

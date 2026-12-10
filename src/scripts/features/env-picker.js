@@ -18,17 +18,16 @@ function emit(action, id) {
 
 export function initEnvPicker() {
   const roots = $$('[data-env-picker]');
-  const modal = $('#envEnableConfirmModal');
   let options = [];
-  let pendingSwitch = null;
-  let pickerTrigger = null;
 
   function refresh() {
     options = getEnvOptions();
     const enabled = options.find(env => env.enabled);
     roots.forEach(root => {
       const chip = $('[data-chip]', root);
-      const label = enabled?.name || (options.length ? '未启用环境' : '配置环境');
+      const emptyMenu = $('.env-pick-empty', root);
+      const fallback = emptyMenu ? '选择环境' : (options.length ? '未启用环境' : '配置环境');
+      const label = enabled?.name || fallback;
       const reason = enabled?.pending ? authorization[enabled.pending][0] : '';
       root.classList.toggle('is-empty', !options.length);
       root.classList.toggle('is-warn', !enabled || !!reason);
@@ -39,7 +38,11 @@ export function initEnvPicker() {
         if (options.length) chip.setAttribute('aria-haspopup', 'listbox');
         else {
           chip.removeAttribute('aria-haspopup');
-          root.classList.remove('open');
+          if (!emptyMenu) root.classList.remove('open');
+        }
+        if (emptyMenu) {
+          emptyMenu.hidden = !!options.length;
+          $('.env-pick-foot', root).hidden = !options.length;
         }
       } else {
         $('[data-env-state]', root).textContent = enabled?.name || (options.length ? '未启用' : '');
@@ -68,12 +71,6 @@ export function initEnvPicker() {
     });
   }
 
-  function closeConfirm() {
-    modal.classList.remove('show');
-    pendingSwitch = null;
-    pickerTrigger?.focus();
-  }
-
   function choose(id) {
     const target = options.find(env => env.id === id);
     if (!target) return;
@@ -81,26 +78,19 @@ export function initEnvPicker() {
       emit('reauth', id);
       return;
     }
-    if (target.enabled) return;
-    const enabled = options.find(env => env.enabled);
-    if (!enabled) {
-      emit('enable', id);
-      return;
-    }
-    pendingSwitch = { from: enabled.id, to: id };
-    $('#envEnableConfirmFrom').textContent = enabled.name;
-    $('#envEnableConfirmTo').textContent = target.name;
-    modal.classList.add('show');
-    $('#envEnableConfirmCancel').focus();
+    if (!target.enabled) emit('enable', id);
   }
 
   roots.forEach(root => {
     const chip = $('[data-chip]', root);
     const list = $('.env-pick-list', root);
     const toggle = $('[data-env-toggle]', root);
+    const emptyMenu = $('.env-pick-empty', root);
     const trigger = chip || toggle;
     function focusOption(step) {
-      const items = $$('.env-pick-item', list);
+      const items = options.length
+        ? [...$$('.env-pick-item', list), ...(emptyMenu ? $$('.env-pick-foot button', root) : [])]
+        : $$('button', emptyMenu);
       const current = items.indexOf(document.activeElement);
       const next = current < 0 ? (step > 0 ? 0 : items.length - 1) : (current + step + items.length) % items.length;
       items[next]?.focus();
@@ -108,7 +98,6 @@ export function initEnvPicker() {
     function selectOption(item) {
       closeAll(null);
       trigger.focus();
-      pickerTrigger = trigger;
       choose(item.dataset.envId);
     }
 
@@ -116,8 +105,19 @@ export function initEnvPicker() {
       chip.addEventListener('click', () => {
         const open = root.classList.contains('open');
         closeAll(null);
-        if (!options.length) emit('create');
+        if (!options.length && !emptyMenu) emit('create');
         else if (!open) root.classList.add('open');
+      });
+      $('.env-pick-menu', root).addEventListener('click', event => {
+        const action = event.target.closest('[data-env-act]')?.dataset.envAct;
+        if (!action) return;
+        closeAll(null);
+        if (action === 'create') {
+          chip.focus();
+          emit('create');
+        } else if (action === 'install') {
+          document.dispatchEvent(new Event('lingee:cosmic-env-install'));
+        }
       });
       new MutationObserver(() => {
         chip.setAttribute('aria-expanded', String(root.classList.contains('open')));
@@ -155,7 +155,7 @@ export function initEnvPicker() {
         event.stopPropagation();
         closeAll(null);
         trigger.focus();
-      } else if (options.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      } else if ((options.length || emptyMenu) && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault();
         if (!open) trigger.click();
         focusOption(event.key === 'ArrowDown' ? 1 : -1);
@@ -164,36 +164,20 @@ export function initEnvPicker() {
         selectOption(event.target);
       }
     });
-    $('.env-pick-manage', root)?.addEventListener('click', () => {
+    $('.env-pick-foot .env-pick-manage:not([data-env-act])', root)?.addEventListener('click', () => {
       showView('settings');
       $$('.nav-item').forEach(item => item.classList.remove('active'));
     });
   });
 
   document.addEventListener('lingee:envs-changed', refresh);
-  document.addEventListener('lingee:env-authorized', event => {
+  document.addEventListener('lingee:env-select', event => {
     refresh();
     choose(event.detail.id);
   });
-  $('#envEnableConfirmClose').addEventListener('click', closeConfirm);
-  $('#envEnableConfirmCancel').addEventListener('click', closeConfirm);
-  $('#envEnableConfirmOk').addEventListener('click', () => {
-    const request = pendingSwitch;
-    closeConfirm();
-    if (request && options.find(env => env.enabled)?.id === request.from) emit('enable', request.to);
-  });
-  modal.addEventListener('click', event => { if (event.target === modal) closeConfirm(); });
-  modal.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      closeConfirm();
-    } else if (event.key === 'Tab') {
-      const controls = $$('button', modal);
-      const edge = event.shiftKey ? controls[0] : controls.at(-1);
-      if (document.activeElement !== edge) return;
-      event.preventDefault();
-      (event.shiftKey ? controls.at(-1) : controls[0]).focus();
-    }
+  document.addEventListener('lingee:env-authorized', event => {
+    refresh();
+    choose(event.detail.id);
   });
   refresh();
 }

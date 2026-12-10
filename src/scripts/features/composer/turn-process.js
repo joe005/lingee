@@ -59,12 +59,13 @@ function stepHtml(step) {
 }
 
 /* steps: [{say, tools:[{kind:'shell'|'tool'|'think'|'search'|'edit'|'skill', name, text}]}]
-   opts.instant：历史回复直接显示收起后的结果；opts.durationMs：历史回复的耗时；opts.before：插在该元素之前；opts.onDone：过程走完后回调 */
+   opts.instant：历史回复直接显示收起后的结果；opts.pending：由调用方推进的执行状态；opts.durationMs：历史回复的耗时；opts.before：插在该元素之前；opts.onDone：过程走完后回调 */
 function appendTurnProcess(responseEl, steps, opts) {
   opts = opts || {};
   var startedAt = Date.now();
   var box = document.createElement('section');
   box.className = 'turn-process';
+  if (opts.pending) box.setAttribute('role', 'status');
   box.innerHTML = '<button type="button" class="turn-process-head" aria-expanded="true"><span class="turn-process-title">正在思考...</span>'
     + '<span class="turn-process-chevron">' + icon('chevron') + '</span><span class="turn-process-duration"></span></button>'
     + '<div class="turn-process-body"></div>';
@@ -103,9 +104,9 @@ function appendTurnProcess(responseEl, steps, opts) {
     if (opts.onDone) opts.onDone();
   }
 
-  if (opts.instant) {
+  if (opts.instant || opts.pending) {
     body.innerHTML = steps.map(stepHtml).join('');
-    finish(opts.durationMs || 60000);
+    if (opts.instant) finish(opts.durationMs || 60000);
     return { finish: finish };
   }
   /* 流式：叙述逐字打出；工具逐条执行，执行中列表展开、汇总计数随之增加，一段走完后收成汇总行 */

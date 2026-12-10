@@ -1,5 +1,5 @@
 import { $ } from '../../core/dom.js';
-import { showView, viewChat } from '../../core/view.js';
+import { setNavActive, showView, viewChat } from '../../core/view.js';
 import { chatAppDd, selectChatApp } from '../attach-app.js';
 import { syncTogglePreviewBtn } from '../chat.js';
 import { appendAskCard } from '../expert/automatch.js';
@@ -9,7 +9,7 @@ import { hideAssetEditorPanel } from '../expert/editor-panel.js';
 import { clearPick, set_activePick } from '../expert/store.js';
 import { tkGetTasks } from '../tasks-v2/data.js';
 import { appendAssistantMessage, appendUserMessage, createChatResultArtifactCard, createFinalResult, demoExchangeText, escapeHtml, messagesList, resolveChatTeam, scrollChatBottom, setComposerTaskReference, taskStageArtifact } from './messages.js';
-import { activeResponseRun, activeSessionId, activeSessionTaskId, chatSessions, finishSessionExchange, isMyChatSession, rememberActiveChatSession, renderChatSessions, saveChatSessions, set_activeResponseRun, set_activeSessionId, set_activeSessionTaskId } from './sessions.js';
+import { activeResponseRun, activeSessionId, activeSessionTaskId, chatSessions, createChatSession, finishSessionExchange, isMyChatSession, rememberActiveChatSession, renderChatSessions, saveChatSessions, set_activeResponseRun, set_activeSessionId, set_activeSessionTaskId } from './sessions.js';
 import { hideTaskQuestionPanel, renderTaskCreateChat, setTaskCreateChipLabel } from './task-create-chat.js';
 import { renderAssetCreateChat, renderAssetEditChat } from './asset-chat.js';
 import { renderChatTaskSide, renderTaskQuestion } from './task-conversation.js';
@@ -17,14 +17,40 @@ import { refreshChatStageConfirm } from './task-stage-confirm.js';
 import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, openChatDocViewer, set_chatViewerActiveKey, set_chatViewerTabs } from './doc-viewer.js';
 import { appendTaskReadingSummary, renderMarkdown, simulateAIResponse } from './stream.js';
 import { chatInput } from './send.js';
+import { closePurchaseDevelopmentPreview } from './preview.js';
 import { openLocalEnvSession } from './local-env-chat.js';
+import { openCosmicEnvInstallSession } from './cosmic-env-install.js';
+import { openCosmicRequirementsDemo } from './cosmic-requirements-demo.js';
+import { renderDraftAttachments } from './attachments.js';
+import { clearPredictedPrompt } from './predicted-prompt.js';
+import { openCodeRuleSession } from './cosmic-coderule-chat.js';
+import { openCosmicTeamDevelopment } from './cosmic-team-dev.js';
 import { openGitInstallSession } from './git-install-chat.js';
 import { renderPreviewRepairConversation } from './preview-repair.js';
+import { renderChatNextPrompts } from './next-prompts.js';
 /* 对话：打开历史会话（拆自 composer.js） */
+
+export function openChatWithAttachments(object, docs) {
+  if (!docs.length) return;
+  const title = docs.length === 1 ? docs[0].title.replace(/\.[^.]+$/, '') : object.name;
+  const session = createChatSession(title, null, object.app);
+  session.executionPick = { kind:null, id:'', auto:false };
+  session.teamId = '';
+  session.draftAttachments = docs.map(({ id, title, type, content }) => ({ id, title, type, content }));
+  saveChatSessions();
+  chatInput.textContent = '';
+  openChatSession(session.id);
+  setNavActive('新会话');
+  viewChat.classList.remove('preview-open');
+  syncTogglePreviewBtn();
+  chatInput.focus();
+}
 
 function openChatSession(sessionId) {
   var session = chatSessions.find(function (row) { return row.id === sessionId; });
   if (!session || !isMyChatSession(session)) return;
+  clearPredictedPrompt(chatInput);
+  closePurchaseDevelopmentPreview();
   if (session.taskId != null && !session.stageId) {
     var sessionTask = tkGetTasks().find(function (row) { return row.id === Number(session.taskId); });
     var promptMatch = /^执行「([^」]+)」/.exec(session.exchanges?.[0]?.prompt || '');
@@ -35,6 +61,7 @@ function openChatSession(sessionId) {
   set_activeResponseRun(activeResponseRun + 1);
   set_activeSessionId(session.id);
   rememberActiveChatSession(session.id);
+  renderChatNextPrompts();
   set_activeSessionTaskId(session.taskId == null ? null : Number(session.taskId));
   document.getElementById('chatCurrentStageToggle').setAttribute('aria-expanded', 'false');
   document.getElementById('chatCurrentStageDetails').hidden = true;
@@ -50,6 +77,7 @@ function openChatSession(sessionId) {
     chatAppDd.classList.add('disabled');
   }
   messagesList.innerHTML = '';
+  renderDraftAttachments(session);
   hideTaskQuestionPanel();
   closeChatDocViewer();
   hideAssetEditorPanel();
@@ -77,6 +105,10 @@ function openChatSession(sessionId) {
   }
   if (session.localEnv) { openLocalEnvSession(session); return; }
   if (session.gitInstall) { openGitInstallSession(session); return; }
+  if (session.cosmicEnvInstall) { openCosmicEnvInstallSession(session); return; }
+  if (session.cosmicRequirementsDemo) { openCosmicRequirementsDemo(session); return; }
+  if (session.cosmicCodeRule) { openCodeRuleSession(session); return; }
+  if (session.cosmicTeamDev) { openCosmicTeamDevelopment(session); return; }
   if (session.taskCreate) {
     set_activePick({kind:'expert', id:'software-product-manager', auto:false});
     renderExpertChips();
@@ -94,6 +126,7 @@ function openChatSession(sessionId) {
   }
   chatInput.contentEditable = 'true';
   chatInput.setAttribute('data-placeholder', '布置开发任务，输入 / 调用技能或命令');
+  chatInput.dispatchEvent(new Event('input', { bubbles:true }));
   var task = tkGetTasks().find(function (row) { return row.id === activeSessionTaskId; });
   $('#chatTitle').textContent = task ? task.title : session.title;
   if (session.demoState && session.demoState !== 'running') {
@@ -142,7 +175,7 @@ function openChatSession(sessionId) {
     return;
   }
   session.exchanges.forEach(function (exchange, index) {
-    appendUserMessage(exchange.prompt, session.cosmicAppName ? {skill:'cosmic-app-builder', app:session.cosmicAppName} : null);
+    appendUserMessage(exchange.prompt, session.cosmicAppName && exchange.prompt ? {skill:'cosmic-app-builder', app:session.cosmicAppName} : null, exchange.attachments);
     if (exchange.waiting) { appendAskCard(pendingInputs(exchange.prompt)); return; }
     var response = appendAssistantMessage(resolveChatTeam(session, task));
     if (exchange.failure) {
@@ -155,7 +188,7 @@ function openChatSession(sessionId) {
       response.appendChild(failedResult);
       return;
     }
-    simulateAIResponse(response, !!exchange.done, task, exchange.prompt, function () { finishSessionExchange(session.id, index); });
+    simulateAIResponse(response, !!exchange.done, task, exchange.prompt, function () { finishSessionExchange(session.id, index); }, exchange.attachments);
   });
   if (session.demoState === 'running' && task?.status === 'in_review' && session.exchanges.some(function (exchange) { return exchange.done; })) {
     var readyArtifact = taskStageArtifact(task);

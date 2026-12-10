@@ -1,7 +1,7 @@
   <!-- ===================== LOGIN ===================== -->
   <div class="login-overlay" id="loginOverlay">
     <script>
-      try { if (sessionStorage.getItem('lingee_auth_session')) document.getElementById('loginOverlay').classList.add('hidden'); } catch(e) {}
+      try { if (localStorage.getItem('lingee_auth_session') || sessionStorage.getItem('lingee_auth_session')) document.getElementById('loginOverlay').classList.add('hidden'); } catch(e) {}
     </script>
     <div class="login-card">
       <div class="login-brand">

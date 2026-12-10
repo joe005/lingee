@@ -63,7 +63,7 @@ export function initRoute() {
       appendUserMessage('帮我开发'+title+'功能');
       var responseEl=appendAssistantMessage();
       simulateAIResponse(responseEl,true);
-      selectChatApp('采购订单管理');
+      selectChatApp('采购管理');
       if(chatAppDd) chatAppDd.classList.add('disabled');
     }
 

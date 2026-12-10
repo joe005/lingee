@@ -9,16 +9,17 @@ import { LD_QUIET_ENV, ldAdoptLocalCred, ldAuthUser, ldFindLocalCred, ldLocalCon
 import { appendAssistantMessage, appendUserMessage, escapeHtml, messagesList, scrollChatBottom, setComposerTaskReference } from './messages.js';
 import { activeSessionId, chatSessions, createChatSession, isMyChatSession, rememberActiveChatSession, renderChatSessions, saveChatSessions, set_activeSessionId, set_activeSessionTaskId } from './sessions.js';
 import { renderChatTaskSide } from './task-conversation.js';
+import { renderChatNextPrompts } from './next-prompts.js';
 import { hideTaskQuestionPanel } from './task-create-chat.js';
 import { closeChatDocViewer } from './doc-viewer.js';
 import { chatInput, refreshChatSend } from './send.js';
+import { hideAskQuestion, showAskQuestion } from './ask-question.js';
 /* 一期本地配置：仅检测 HTTPS 凭据，确认已有账号；没有账号时使用与设置页相同的登录弹窗。
    目录使用共享「初始化项目」弹窗，默认沿用当前 HTTPS 目录或推荐目录；更改位置使用目录选择器。
    凭据不进入对话；配置失败时可在当前流程修复，完成后继续任务。 */
 var ENV_VERSION = 6;
 var busySessions = new Set();
 var readyCallbacks = new Map();   /* 会话 id → 就绪后「继续执行任务」的回调，只在本次页面有效 */
-var askSelection = -1;
 
 /* ---------- 工具 ---------- */
 function findSession(id) { return chatSessions.find(function (row) { return row.id === id && row.localEnv?.version === ENV_VERSION; }); }
@@ -179,38 +180,20 @@ function renderLocalEnvChat(session) {
 }
 
 /* ---------- 渲染：提问面板（在输入框位置，与客户端 AskUserQuestion 一致） ---------- */
-var SPARK_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><path d="m12 8 1.5 2.5L16 12l-2.5 1.5L12 16l-1.5-2.5L8 12l2.5-1.5z"/></svg>';
-function removeAsk() {
-  document.getElementById('ldAskPanel')?.remove();
-  document.querySelector('#view-chat .chat-container')?.classList.remove('ld-asking');
-}
 function renderAsk(session) {
   var q = session.localEnv.question;
-  if (!q || session.localEnv.phase !== 'ask') { removeAsk(); askSelection = -1; return; }
-  var container = document.querySelector('#view-chat .chat-container');
-  if (!container) return;
-  var panel = document.getElementById('ldAskPanel');
-  if (!panel) {
-    panel = document.createElement('section');
-    panel.id = 'ldAskPanel';
-    panel.className = 'ld-ask';
-    panel.setAttribute('aria-label', '需要你的决定');
-    container.insertBefore(panel, document.getElementById('chatComposerWrap'));
-  }
-  if (panel.dataset.key !== q.title) { askSelection = -1; panel.dataset.key = q.title; }
-  container.classList.add('ld-asking');
-  panel.innerHTML = '<div class="ld-ask-head"><strong id="ldAskTitle">' + q.title + '</strong></div>'
-    + '<div class="ld-ask-options" role="radiogroup" aria-labelledby="ldAskTitle">' + q.options.map(function (option, index) {
-      return '<button type="button" class="ld-ask-option' + (askSelection === index ? ' is-on' : '') + '" role="radio" aria-checked="' + (askSelection === index) + '" data-ld-ask="' + index + '">'
-        + '<span class="ld-ask-no">' + (index + 1) + '</span><span class="ld-ask-body"><span class="ld-ask-label">' + escapeHtml(option.label) + (option.rec ? '<em>推荐</em>' : '') + '</span>'
-        + '<span class="ld-ask-desc">' + escapeHtml(option.desc) + '</span></span></button>';
-    }).join('') + '</div>'
-    + '<div class="ld-ask-foot"><button type="button" class="ld-ask-rec" data-ld-ask-rec>' + SPARK_ICON + '全选推荐</button>'
-    + '<button type="button" class="ld-ask-skip" data-ld-ask-skip>跳过</button>'
-    + '<button type="button" class="ld-ask-ok" data-ld-ask-ok' + (askSelection < 0 ? ' disabled' : '') + '>确定</button></div>';
+  if (!q || session.localEnv.phase !== 'ask') { hideAskQuestion(session.id); return; }
+  showAskQuestion(session.id, {
+    key:q.title, titleHtml:q.title, options:q.options, cancelLabel:'跳过',
+    onAnswer:index => submitAsk(session, index),
+    onCancel:() => submitAsk(session, -1, true),
+    onRecommend:index => {
+      session.localEnv.autoRec = true;
+      submitAsk(session, index);
+    },
+  });
 }
 function submitAsk(session, index, skip) {
-  askSelection = -1;
   answer(session, index, skip);
   saveChatSessions();
   renderLocalEnvChat(session);
@@ -258,6 +241,7 @@ function startLocalEnvChat(detail) {
   if (session) {
     set_activeSessionId(session.id);
     rememberActiveChatSession(session.id);
+    renderChatNextPrompts();
   } else {
     session = createChatSession('配置本地环境 · ' + projectName(id), null);
     session.localEnv = freshEnv(id);
@@ -305,8 +289,6 @@ function handleLocalEnvSend(text) {
 /* ---------- 事件接线（composer/init.js 的 initComposer 调用） ---------- */
 function initLocalEnvChat() {
   document.addEventListener('lingee:local-env-chat', function (e) { startLocalEnvChat(e.detail || {}); });
-  /* 切到别的会话时消息区会重绘，此时收起提问面板 */
-  new MutationObserver(function () { if (!activeEnvSession()) removeAsk(); }).observe(messagesList, { childList:true });
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!(t instanceof Element) || !t.closest('#view-chat')) return;
@@ -315,15 +297,6 @@ function initLocalEnvChat() {
     var env = session.localEnv;
     var tool = t.closest('[data-ld-tool]');
     if (tool) { var block = env.blocks[Number(tool.getAttribute('data-ld-tool'))]; if (block) { block.open = !block.open; saveChatSessions(); renderLocalEnvChat(session); } return; }
-    var option = t.closest('[data-ld-ask]');
-    if (option) { askSelection = Number(option.getAttribute('data-ld-ask')); renderAsk(session); return; }
-    if (t.closest('[data-ld-ask-ok]') && askSelection >= 0) { submitAsk(session, askSelection); return; }
-    if (t.closest('[data-ld-ask-skip]')) { submitAsk(session, -1, true); return; }
-    if (t.closest('[data-ld-ask-rec]') && env.question) {
-      env.autoRec = true;
-      submitAsk(session, Math.max(0, env.question.options.findIndex(function (o) { return o.rec; })));
-      return;
-    }
     if (t.closest('[data-ld-chat-resume]')) {
       var done = readyCallbacks.get(session.id);
       readyCallbacks.delete(session.id);
@@ -344,15 +317,6 @@ function initLocalEnvChat() {
       setNavActive('协作开发');
       document.dispatchEvent(new CustomEvent('lingee:collab-nav', { detail:{ tab:'local' } }));
     }
-  });
-  /* 提问面板的键盘操作：数字键选择，回车确定 */
-  document.addEventListener('keydown', function (e) {
-    var panel = document.getElementById('ldAskPanel');
-    var session = activeEnvSession();
-    if (!panel || !session?.localEnv.question || e.target instanceof HTMLInputElement || (e.target instanceof HTMLElement && e.target.isContentEditable)) return;
-    var n = Number(e.key);
-    if (n >= 1 && n <= session.localEnv.question.options.length) { askSelection = n - 1; renderAsk(session); e.preventDefault(); return; }
-    if (e.key === 'Enter' && askSelection >= 0 && !(e.target instanceof HTMLButtonElement)) { submitAsk(session, askSelection); e.preventDefault(); }
   });
 }
 

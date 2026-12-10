@@ -217,7 +217,7 @@
 #view-chat .ld-msg-hint{margin:-4px 0 12px;font-size:var(--font-size-14);line-height:20px;color:var(--text-secondary)}
 #view-chat .ld-msg-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 
-/* 提问面板：占据输入框位置，与客户端 AskUserQuestion 一致 */
+/* 会话提问面板占据输入框位置。 */
 #view-chat .chat-container.ld-asking #chatComposerWrap{display:none}
 #view-chat .ld-ask{box-sizing:border-box;flex:none;width:min(900px,calc(100% - 40px));max-height:50vh;margin:0 auto 20px;padding:20px;overflow-y:auto;border-radius:var(--r-card);background:var(--bg);box-shadow:var(--card-shadow)}
 #view-chat .ld-ask-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
@@ -227,7 +227,7 @@
 #view-chat .ld-ask-options{display:flex;flex-direction:column;gap:4px}
 #view-chat .ld-ask-option{display:flex;align-items:center;gap:16px;width:100%;box-sizing:border-box;padding:12px 16px;border:0;border-radius:12px;background:transparent;font:inherit;text-align:left;cursor:pointer;transition:background .15s}
 #view-chat .ld-ask-option:hover{background:var(--fill-1)}
-#view-chat .ld-ask-option.is-on{background:var(--hover)}
+#view-chat .ld-ask-option.is-on{background:var(--brand-fill)}
 #view-chat .ld-ask-option:focus-visible{outline:2px solid var(--focus-ring);outline-offset:-2px}
 #view-chat .ld-ask-no{display:inline-grid;flex:none;place-items:center;width:28px;height:28px;box-sizing:border-box;border:1px solid var(--border-hover);border-radius:50%;font-size:var(--font-size-14);color:var(--text-secondary)}
 #view-chat .ld-ask-option.is-on .ld-ask-no{border-color:var(--brand);background:var(--brand);color:var(--bg)}
@@ -235,7 +235,13 @@
 #view-chat .ld-ask-label{display:flex;align-items:center;gap:8px;font-size:var(--font-size-16);line-height:24px;color:var(--text)}
 #view-chat .ld-ask-label em{padding:0 8px;border:1px solid var(--border-focus);border-radius:999px;background:var(--brand-fill);font-size:var(--font-size-12);font-style:normal;font-weight:500;line-height:20px;color:var(--brand)}
 #view-chat .ld-ask-desc{font-size:var(--font-size-14);line-height:22px;color:var(--text-secondary);overflow-wrap:anywhere}
-#view-chat .ld-ask-foot{display:flex;align-items:center;gap:16px;margin-top:16px}
+#view-chat .ld-ask-custom{padding:8px 16px 0}
+#view-chat [data-ld-ask-custom]{box-sizing:border-box;width:100%;min-height:var(--control-h);padding:6px 12px;border:1px solid var(--border-hover);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:var(--font-size-14)}
+#view-chat [data-ld-ask-custom]::placeholder{color:var(--text-secondary)}
+#view-chat [data-ld-ask-custom]:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+#view-chat [data-ld-ask-custom][aria-invalid="true"]{border-color:var(--danger)}
+#view-chat .ld-ask-error{margin:8px 0 0;color:var(--text-secondary);font-size:var(--font-size-12);line-height:var(--line-height-12)}
+#view-chat .ld-ask-foot{display:flex;align-items:center;justify-content:flex-end;gap:16px;margin-top:16px}
 #view-chat .ld-ask-rec{display:inline-flex;align-items:center;gap:6px;margin-right:auto;padding:0;border:0;background:none;font:inherit;font-size:var(--font-size-14);color:var(--text);cursor:pointer}
 #view-chat .ld-ask-rec:hover{color:var(--brand)}
 #view-chat .ld-ask-skip{padding:0;border:0;background:none;font:inherit;font-size:var(--font-size-14);color:var(--text);cursor:pointer}

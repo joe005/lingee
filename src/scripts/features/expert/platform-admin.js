@@ -130,26 +130,26 @@ function version(id,n){return (versions[id]||[]).find(row=>row.version===normali
 function active(id){return version(id,meta[id]?.activeVersion);}
 function visibleStatus(item){return item.pendingVersion?(item.reviewSubmitted?'review':'draft'):item.status;}
 function label(id){return latest(id)?.data?.name||meta[id]?.id||'未命名';}
-function identity(){try{return sessionStorage.getItem(LOGIN_KEY)?getPlatformIdentity():null;}catch(_){return null;}}
+function identity(){try{return localStorage.getItem(LOGIN_KEY)?getPlatformIdentity():null;}catch(_){return null;}}
 export function isFactoryAdmin(){return identity()?.role==='factory'&&platformMode()==='factory';}
 function platformExpertName(){return '智能体';}
 function platformMode(){return $('#view-platform').dataset.platformMode||identity()?.role||'tenant';}
 function previewTenantId(){const user=identity();return user?.role==='tenant'?user.tenantId:'ws-build';}
 function inScope(item){return !!item&&item.status!=='deleted'&&!retiredSeed(item)&&(platformMode()==='factory'?!item.tenantId:item.tenantId===previewTenantId());}
-export function canApprovePlatformReview(row){return !!sessionStorage.getItem(LOGIN_KEY)&&!!row&&(isFactoryAdmin()||platformMode()==='tenant'&&row.tenantId===previewTenantId());}
+export function canApprovePlatformReview(row){return !!localStorage.getItem(LOGIN_KEY)&&!!row&&(isFactoryAdmin()||platformMode()==='tenant'&&row.tenantId===previewTenantId());}
 function liveAssetKey(kind,id){return key(kind,nextAssetIdentity(kind,id,meta).id);}
 export function nextReviewVersion(kind,id){return bumpVersion(latest(liveAssetKey(kind,id))?.version);}
 export function currentPublishedVersion(kind,id){return meta[liveAssetKey(kind,id)]?.activeVersion||'';}
-export function canViewPlatformReview(row){return !!sessionStorage.getItem(LOGIN_KEY)&&!!row&&(platformMode()==='factory'||row.tenantId===previewTenantId());}
-function canEdit(){return !!sessionStorage.getItem(LOGIN_KEY)&&(platformMode()==='tenant'||identity()?.role===platformMode());}
+export function canViewPlatformReview(row){return !!localStorage.getItem(LOGIN_KEY)&&!!row&&(platformMode()==='factory'||row.tenantId===previewTenantId());}
+function canEdit(){return !!localStorage.getItem(LOGIN_KEY)&&(platformMode()==='tenant'||identity()?.role===platformMode());}
 /* 原型企业资产管理面向全员开放；真实产品再接角色权限，仍限定当前企业范围。 */
-function canImport(){return !!sessionStorage.getItem(LOGIN_KEY)&&(platformMode()==='tenant'||canEdit());}
+function canImport(){return !!localStorage.getItem(LOGIN_KEY)&&(platformMode()==='tenant'||canEdit());}
 function importIdentity(){return platformMode()==='tenant'?{role:'tenant',tenantId:previewTenantId()}:identity();}
 function canManage(item){return canEdit()&&inScope(item);}
 function currentTenant(){return identity()?.tenantId||cvWorkspace||'';}
 function availableToClient(item){return !retiredSeed(item)&&(!item.tenantId||item.tenantId===currentTenant()||!cvWorkspace&&cvCanAccessWorkspace(item.tenantId,cvCurrentUserName()));}
 function refreshAccess(){
-  const user=identity(),mode=platformMode(),signedIn=!!sessionStorage.getItem(LOGIN_KEY),editable=canEdit();
+  const user=identity(),mode=platformMode(),signedIn=!!localStorage.getItem(LOGIN_KEY),editable=canEdit();
   $('#platformDenied').classList.toggle('hidden',signedIn);$('#platformBody').classList.toggle('hidden',!signedIn);
   $('#view-platform h1').textContent='智能体管理';
   $('[data-platform-tab="expert"]').firstChild.textContent=platformExpertName()+' ';

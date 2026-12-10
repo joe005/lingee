@@ -30,7 +30,7 @@ var MODE_BUILDERS={
   '智能体开发':{id:'agent-builder',  ic:'<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V3"/><circle cx="12" cy="3" r="1.5" fill="currentColor"/><rect x="8" y="13" width="3" height="2" rx="1"/><rect x="13" y="13" width="3" height="2" rx="1"/>'},
   '原型探索':{id:'prototype-builder',   ic:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>'},
   '通用应用':{id:'general-app-builder', ic:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'},
-  '苍穹应用':{id:'cosmic-app-builder', ic:'<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>'},
+  '苍穹应用':{id:'cosmic-app-builder', homeLabel:'苍穹应用开发', ic:'<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>'},
   '业务组件':{id:'mcp-apps-builder', ic:'<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>'}
 };
 function renderModeTag(){
@@ -40,7 +40,7 @@ function renderModeTag(){
     var tags=$('#'+pfx+'Tags'); if(!tags) return;
     tags.innerHTML = b
       ? '<span class="ctag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+b.ic+'</svg>'
-        +'<span class="ctag-label">'+b.id+'</span>'
+        +'<span class="ctag-label">'+((pfx==='nt' && b.homeLabel) || b.id)+'</span>'
         +'<button type="button" class="ctag-x" data-clear-mode aria-label="移除">'
         +'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>'
         +'</button></span>'
@@ -200,7 +200,7 @@ function refloatTkFormMenu(){
   if(menu.offsetHeight>maxH){ menu.style.maxHeight=maxH+'px'; if(list) list.style.maxHeight=(maxH-56)+'px'; }
   refloatMenu(dd);
 }
-/* 首次选择共用同一个列表，以二级菜单展开；已选标签仍直接展开列表。 */
+/* 会话的添加菜单复用智能体列表，新会话直接从底栏打开。 */
 function restoreComposerSubmenu(dd){
   var state=dd._composerSubmenu; if(!state) return;
   dd.appendChild(state.menu);
@@ -267,21 +267,29 @@ function resetPickForNewSession(){
   closeAll(null);
 }
 
+function syncModeAfterComposerPick(pfx){
+  if(pfx==='tkForm') return;
+  if(pfx!=='nt'||!$('#view-newtask .mode-item.checked[data-val="苍穹应用"]')){
+    applyMode('',false); set_forcedBuilder(null); renderModeTag();
+  }
+  document.dispatchEvent(new CustomEvent('lingee:execution-pick-change',{detail:{scope:pfx,pick:{...activePick}}}));
+}
+
 export function initExpertChips() {
-  [['[data-open-home-expert]','nt'],['[data-open-chat-expert]','chat']].forEach(function(entry){
-    var trigger=document.querySelector(entry[0]); if(!trigger) return;
-    var dd=$('#'+entry[1]+'ExpertDropdown'), parent=trigger.closest('.add-dropdown');
+  var chatTrigger=document.querySelector('[data-open-chat-expert]');
+  if(chatTrigger){
+    var trigger=chatTrigger, dd=$('#chatExpertDropdown'), parent=trigger.closest('.add-dropdown');
     trigger.addEventListener('click',function(event){
       event.preventDefault();event.stopPropagation();
-      if(composerPickLocked(entry[1])) return;
-      if(dd._composerSubmenu) $('#'+entry[1]+'ExpertSearchInput')?.focus();
-      else openExpertPicker(entry[1],trigger);
+      if(composerPickLocked('chat')) return;
+      if(dd._composerSubmenu) $('#chatExpertSearchInput')?.focus();
+      else openExpertPicker('chat',trigger);
     });
     trigger.addEventListener('mouseenter',function(){
-      if(parent.classList.contains('open')&&!dd._composerSubmenu) openExpertPicker(entry[1],trigger,false);
+      if(parent.classList.contains('open')&&!dd._composerSubmenu) openExpertPicker('chat',trigger,false);
     });
     trigger.addEventListener('keydown',function(event){
-      if(event.key==='ArrowRight'){ event.preventDefault();openExpertPicker(entry[1],trigger); }
+      if(event.key==='ArrowRight'){ event.preventDefault();openExpertPicker('chat',trigger); }
     });
     trigger.parentNode.addEventListener('mouseleave',function(){
       if(dd._composerSubmenu&&!dd._composerSubmenu.menu.contains(document.activeElement)) restoreComposerSubmenu(dd);
@@ -295,7 +303,7 @@ export function initExpertChips() {
     }).observe(parent,{attributes:true,attributeFilter:['class']});
     window.addEventListener('resize',function(){ positionComposerSubmenu(dd); });
     document.addEventListener('scroll',function(){ positionComposerSubmenu(dd); },true);
-  });
+  }
   document.addEventListener('click',function(ev){
     if(ev.target.closest('[data-clear-mode]')){
       ev.stopPropagation();
@@ -304,8 +312,10 @@ export function initExpertChips() {
       set_forcedBuilder(null);
       renderModeTag(); return;
     }
-    if(ev.target.closest('.mode-item')){
-      clearPick(); set_forcedBuilder(null);
+    var modeItem=ev.target.closest('.mode-item');
+    if(modeItem){
+      if(!modeItem.matches('#view-newtask .mode-item[data-val="苍穹应用"]')) clearPick();
+      set_forcedBuilder(null);
       renderExpertChips(); renderModeTag();
     }
   });
@@ -366,10 +376,7 @@ export function initExpertChips() {
         var tid=n.getAttribute('data-pick-team');
         if(pfx==='tkForm'&&activePick.kind==='team'&&activePick.id===tid) clearPick();
         else set_activePick({kind:'team',id:tid,auto:false});
-        if(pfx!=='tkForm'){
-          applyMode('',false); set_forcedBuilder(null); renderModeTag();
-          document.dispatchEvent(new CustomEvent('lingee:execution-pick-change',{detail:{scope:pfx,pick:{...activePick}}}));
-        }
+        syncModeAfterComposerPick(pfx);
         saveTeams(); renderExpertChips(); dd.classList.remove('open'); closeAll(null);
         if(pfx!=='tkForm') chipEl.focus();
         return;
@@ -378,10 +385,7 @@ export function initExpertChips() {
         var eid=n.getAttribute('data-pick-expert');
         if(pfx==='tkForm'&&activePick.kind==='expert'&&activePick.id===eid) clearPick();
         else set_activePick({kind:'expert',id:eid,auto:false});
-        if(pfx!=='tkForm'){
-          applyMode('',false); set_forcedBuilder(null); renderModeTag();
-          document.dispatchEvent(new CustomEvent('lingee:execution-pick-change',{detail:{scope:pfx,pick:{...activePick}}}));
-        }
+        syncModeAfterComposerPick(pfx);
         saveTeams(); renderExpertChips(); dd.classList.remove('open'); closeAll(null);
         if(pfx!=='tkForm') chipEl.focus();
         return;

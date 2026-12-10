@@ -6,6 +6,7 @@ import { clearPick } from '../expert/store.js';
 import { appendAssistantMessage, appendUserMessage, escapeHtml, messagesList, scrollChatBottom, setComposerTaskReference } from './messages.js';
 import { activeSessionId, chatSessions, createChatSession, isMyChatSession, rememberActiveChatSession, renderChatSessions, saveChatSessions, set_activeSessionId, set_activeSessionTaskId } from './sessions.js';
 import { renderChatTaskSide } from './task-conversation.js';
+import { renderChatNextPrompts } from './next-prompts.js';
 import { hideTaskQuestionPanel } from './task-create-chat.js';
 import { closeChatDocViewer } from './doc-viewer.js';
 import { chatInput, refreshChatSend } from './send.js';
@@ -130,7 +131,7 @@ function show(session) {
 function startGitInstallChat(detail) {
   /* 安装还没结束时回到原对话，不重复新建 */
   var session = chatSessions.find(function (row) { return row.gitInstall?.version === VERSION && !['done', 'cancelled'].includes(row.gitInstall.phase) && isMyChatSession(row); });
-  if (session) { set_activeSessionId(session.id); rememberActiveChatSession(session.id); }
+  if (session) { set_activeSessionId(session.id); rememberActiveChatSession(session.id); renderChatNextPrompts(); }
   else if (detail?.action === 'open') return;
   else {
     session = createChatSession('安装 Git', null);

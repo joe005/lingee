@@ -1,15 +1,17 @@
 import '../../styles/parts/cosmic-assets.css';
 import { $, $$ } from '../core/dom.js';
+import { fileExtension, fileTypeIcon } from '../core/file-type-icon.js';
 import { toast } from '../core/toast.js';
 import { setNavActive, showView } from '../core/view.js';
 import { selectChatApp } from './attach-app.js';
 import { getEnvOptions } from './env.js';
 import { addSessionExchange, appendAssistantMessage, appendUserMessage, createArtifactCard, createChatSession, finishSessionExchange, messagesList, resetChatForStandalone } from './composer.js';
 import { activeSessionId, chatSessions } from './composer/sessions.js';
-import { openChatSession } from './composer/session-open.js';
+import { openChatSession, openChatWithAttachments } from './composer/session-open.js';
 import { syncTogglePreviewBtn } from './chat.js';
-import { applyCosmicPreviewTemplate, resolveCosmicFormTemplate } from './cosmic-form-catalog.js';
+import { applyCosmicPreviewTemplate, buildDynamicTemplate, resolveCosmicFormTemplate } from './cosmic-form-catalog.js';
 import { teamById } from './expert/store.js';
+import { cvPersonName } from './collab/data/people.js';
 import { tkGetTasks } from './tasks-v2/data.js';
 import { openTaskDetail } from './tasks-v2/index.js';
 
@@ -18,10 +20,11 @@ import { openTaskDetail } from './tasks-v2/index.js';
 const COSMIC_OBJECTS = [
   {
     id: 'obj-po',
+    createdAt: Date.parse('2026-12-07'),
     name: '采购订单',
     code: 'kdtest_scm_purorder',
     kind: '单据',
-    app: '采购订单管理',
+    app: '采购管理',
     env: 'scm-dev',
     createdByMe: true,
     recent: true,
@@ -29,13 +32,19 @@ const COSMIC_OBJECTS = [
     tier: 'large',
     evidence: { config: true, smoke: true, uat: false, released: false },
     docs: [
-      { id: 'd1', title: '采购订单需求规格说明书.md', stage: '需求分析', source: '协作 · 供应链空间', scope: 'collab', version: 'v1.3', canContinue: true, content: '# 采购订单需求规格\n\n- 单据头：供应商、采购组织、采购员、币别、付款条件、交货日期\n- 明细分录：物料编码、规格型号、数量、单价、税率、含税金额\n- 业务规则：数量/单价变化重算含税金额与表头总金额；审核按金额走分级审批。' },
-      { id: 'd2', title: '采购订单交互原型.html', stage: '原型探索', source: '本地会话', scope: 'local', version: 'v1.1', canContinue: true, content: '已确认主表双栏布局与明细分录合计栏，含金额自动汇总交互与必填提示。' },
-      { id: 'd3', title: 'PurOrderBillPlugin 实现摘要.md', stage: '开发实现', source: '协作 · 供应链空间', scope: 'collab', version: 'v1.0', canContinue: false, content: '类名：kdtest.scm.formplugin.PurOrderBillPlugin\nDCS 扫描：0 阻断；回读校验：已通过。' }
+      { id: 'd1', title: '采购订单-需求文档-v1.3.md', type: '需求文档', source: '协作 · 供应链空间', scope: 'collab', updatedAt: '12-09 09:20', version: 'v1.3', canContinue: true, content: '# 采购订单需求规格说明\n\n## 1. 业务目标\n支撑采购业务从请购到下单的标准流程，保证订单数据可追溯到供应商、价格与合同条款。\n\n## 2. 单据结构\n- 单据头：单据编号、供应商、采购组织、采购员、币别、付款条件、交货日期、备注\n- 明细分录：行号、物料编码、规格型号、计量单位、数量、单价、税率、含税金额\n- 财务信息：结算方式、付款账期、开票要求\n\n## 3. 关键规则\n1. 数量或单价变化时重算行含税金额与表头总金额，合计不允许手工改写\n2. 审核按金额分级：10 万以下采购经理审批，10 万至 50 万增加财务复核，50 万以上走总经理审批\n3. 已审核订单禁止直接改金额，需通过订单变更单处理\n4. 供应商停用或超出准入有效期时禁止下单\n\n## 4. 字段校验\n- 物料须为启用状态，且未被标记停用\n- 交货日期不得早于单据日期\n- 含税金额保留两位小数，税率取自物料税务档案\n\n## 5. 验收要点\n- 三级审批流转正确，审批意见与操作记录可追溯\n- 订单下推入库单后回写已入库数量' },
+      { id: 'd2', title: '采购订单-原型设计-v1.1.md', type: '原型设计', source: '本地会话', scope: 'local', updatedAt: '12-09 11:45', version: 'v1.1', canContinue: true, content: '# 采购订单交互原型说明\n\n## 1. 页面结构\n- 主表采用双栏布局：左侧基础信息，右侧金额汇总与审批状态\n- 明细分录固定表头，支持行内编辑、插入行、删除行\n- 底部合计栏常驻显示不含税金额、税额、价税合计\n\n## 2. 交互约定\n- 修改数量或单价后行金额实时重算，合计栏同步刷新\n- 必填字段校验在失焦时触发，错误提示显示在字段下方\n- 删除已下推过入库单的行时给出阻断提示\n\n## 3. 状态表现\n- 待审核：单据头显示黄色提示条与提交审批按钮\n- 审核中：金额字段只读，操作区仅保留催办\n- 已审核：页面顶部出现「变更」「下推入库单」入口\n\n## 4. 待确认项\n- 分批交货是否需要在明细行维护交货计划\n- 多币种订单的汇率取值时点（单据日期或审核日期）' },
+      { id: 'd3', title: '采购订单-架构设计-v1.0.md', type: '架构设计', source: '协作 · 供应链空间', scope: 'collab', updatedAt: '12-08 14:10', version: 'v1.0', canContinue: false, content: '# 采购订单插件实现说明\n\n## 1. 交付内容\n- 插件类：kdtest.scm.formplugin.PurOrderBillPlugin\n- 扩展点：单据保存前校验、金额重算、下推数据准备\n- 部署环境：scm-dev，已部署并生效\n\n## 2. 关键实现\n1. afterFieldChanged 中监听数量与单价，调用 recalcAmount 重算行金额\n2. beforeSave 校验供应商准入状态与物料启停状态，异常时抛出业务异常\n3. 下推入库单前组装行数据，校验未入库数量，超出时截断并提示\n\n## 3. 质量校验\n- DCS 静态扫描：0 阻断项\n- 回读校验：单据保存后金额字段与预期一致\n- 冒烟用例：新建 3 单（含多行、多币种）全部通过\n\n## 4. 遗留事项\n- 分批交货场景未覆盖，待需求确认后补做\n- 金额四舍五入规则需与财务口径再确认一次' },
+      {
+        id: 'd-demo-po-acceptance', title: '采购订单-测试报告-v1.0.csv', type: '测试报告',
+        source: '协作 · 供应链空间', scope: 'collab', updatedAt: '12-10 10:40', version: 'v1.0', canContinue: true,
+        content: "用例,操作,预期,结果\nPO-01,提交18万元采购订单,增加财务复核,通过\nPO-02,选用已停用供应商,阻断提交并提示更换,通过\nPO-03,分两次下推入库,分别回写已入库数量,待复测"
+      }
     ]
   },
   {
     id: 'obj-leave',
+    createdAt: Date.parse('2026-12-09T03:00:00Z'),
     name: '请假单',
     code: 'kdtest_hr_leave_bill',
     kind: '单据',
@@ -47,61 +56,20 @@ const COSMIC_OBJECTS = [
     tier: 'large',
     evidence: { config: true, smoke: true, uat: false, released: false },
     docs: [
-      { id: 'd4', title: '请假与销假整单需求规格.md', stage: '需求分析', source: '协作 · 人力空间', scope: 'collab', version: 'v2.0', canContinue: true, content: '# 请假与销假整单需求\n\n1. 请假单提交时校验可用假期额度，超额拦截\n2. 销假单审批通过后自动回补对应假期额度\n3. 涉及对象：请假单、销假单及假期额度校验插件。' },
-      { id: 'd5', title: '跨对象状态流实施设计.md', stage: '实施设计', source: '协作 · 人力空间', scope: 'collab', version: 'v1.2', canContinue: true, content: '先建基础资料与请假/销假单据元数据，再写额度扣减与回补事务插件，并由上游回读放行下游。' }
-    ]
-  },
-  {
-    id: 'obj-cancel-leave',
-    name: '销假单',
-    code: 'kdtest_hr_cancel_bill',
-    kind: '单据',
-    app: '假勤管理',
-    env: 'scm-dev',
-    createdByMe: true,
-    recent: true,
-    updatedAt: '今天 10:48',
-    tier: 'large',
-    evidence: { config: true, smoke: true, uat: false, released: false },
-    docs: [
-      { id: 'd4-c', title: '请假与销假整单需求规格.md', stage: '需求分析', source: '协作 · 人力空间', scope: 'collab', version: 'v2.0', canContinue: true, content: '# 请假与销假整单需求\n\n1. 销假单关联已审核请假单生成，校验销假天数不得超过原请假天数\n2. 销假单审批通过后自动回补对应假期额度。' },
-      { id: 'd5-c', title: '跨对象状态流实施设计.md', stage: '实施设计', source: '协作 · 人力空间', scope: 'collab', version: 'v1.2', canContinue: true, content: '销假单审批通过后调用假期额度回补接口，并回写原请假单实际请假天数。' }
-    ]
-  },
-  {
-    id: 'obj-exp',
-    name: '费用报销单',
-    code: 'fin_expense_bill',
-    kind: '单据',
-    app: '费用管理',
-    env: 'scm-dev',
-    createdByMe: false,
-    recent: true,
-    updatedAt: '昨天 18:40',
-    tier: 'small',
-    evidence: { config: true, smoke: true, uat: true, released: false },
-    docs: [
-      { id: 'd6', title: '报销列表新增项目字段说明.md', stage: '快速修改', source: '本地会话', scope: 'local', version: 'v1.0', canContinue: false, content: '在费用报销单列表展示现有项目字段，放在费用类型之后，支持按项目筛选。' }
-    ]
-  },
-  {
-    id: 'obj-contract',
-    name: '客户合同审批单',
-    code: 'kdtest_crm_contract_bill',
-    kind: '单据',
-    app: '合同收款应用',
-    env: 'scm-dev',
-    createdByMe: false,
-    recent: true,
-    updatedAt: '昨天 10:15',
-    tier: 'large',
-    evidence: { config: true, smoke: true, uat: true, released: false },
-    docs: [
-      { id: 'd10', title: '合同里程碑收款校验规范.md', stage: '实施设计', source: '协作 · 营销交付空间', scope: 'collab', version: 'v1.1', canContinue: true, content: '合同收款分录比例合计需等于 100%，审核通过后自动下推生成应收计划。' }
+      { id: 'd4', title: '请假单-需求文档-v2.0.md', type: '需求文档', source: '协作 · 人力空间', scope: 'collab', updatedAt: '12-08 16:35', version: 'v2.0', canContinue: true, content: '# 请假单需求规格说明\n\n## 1. 业务目标\n统一员工请假申请入口，请假额度扣减与审批结果实时联动，避免超额申请。\n\n## 2. 单据结构\n- 单据头：申请单号、申请人、所属部门、请假类型、开始时间、结束时间、请假天数、事由\n- 关联信息：假期额度记录、代理人、附件（病假证明等）\n\n## 3. 关键规则\n1. 提交时按请假类型查询可用额度，申请天数超过余额时拦截并提示剩余天数\n2. 请假天数按工作日计算，跨节假日自动扣减\n3. 半天假按 0.5 天计，时间区间必须落在上午或下午\n4. 病假超过 3 天必须上传证明材料\n5. 审批通过后扣减额度；驳回或撤单不扣减\n\n## 4. 字段校验\n- 开始时间不得早于当前时间，结束时间必须晚于开始时间\n- 请假类型为年假时校验证件有效期内的年假余额\n- 代理人不能是申请人本人\n\n## 5. 验收要点\n- 超额申请被正确拦截\n- 审批通过后额度记录出现对应扣减流水' },
+      { id: 'd22', title: '请假单-原型设计-v1.0.md', type: '原型设计', source: '协作 · 人力空间', scope: 'collab', updatedAt: '12-06 15:30', version: 'v1.0', canContinue: false, content: "# 请假单原型设计\n\n## 页面结构\n- 列表按申请人、请假类型、时间和状态筛选。\n- 新建页包含请假信息、额度提示和附件区。审批记录在详情页底部。\n\n## 操作与状态\n- 选年假时显示剩余额度；不足时保留用户录入的草稿并提示差额。\n- 病假超过三天时显示证明上传项。驳回后可修改并重新提交。"
+      },
+      { id: 'd5', title: '请假单-架构设计-v1.2.md', type: '架构设计', source: '协作 · 人力空间', scope: 'collab', updatedAt: '12-07 09:20', version: 'v1.2', canContinue: true, content: '# 请假销假状态流实施设计\n\n## 1. 对象关系\n- 请假单审核通过后，允许生成销假单并回写原单\n- 销假单必须引用已审核的请假单，且销假天数不超过原请假天数\n- 假期额度由额度记录对象统一维护，扣减与回补通过事务保证一致\n\n## 2. 状态流转\n1. 请假单：暂存 → 待审核 → 已审核 → 已销假（可选终止）\n2. 销假单：暂存 → 待审核 → 已审核（触发额度回补）\n3. 任一环节驳回回到暂存，允许修改后重新提交\n\n## 3. 实施顺序\n1. 先建假期额度基础资料与请假、销假单据元数据\n2. 编写额度扣减插件，绑定请假单审核事件\n3. 编写额度回补插件，绑定销假单审核事件并回写原请假单实际请假天数\n4. 最后由上游单据回读放行下游，验证跨对象数据一致\n\n## 4. 异常处理\n- 额度扣减失败时整体回滚，不允许出现单据已审核但额度未扣减\n- 回补金额或天数超出原单时记录异常日志并阻断审核' },
+      {
+        id: 'd-demo-leave-tests', title: '请假单-测试报告-v1.0.md', type: '测试报告',
+        source: '协作 · 人力空间', scope: 'collab', updatedAt: '12-09 17:30', version: 'v1.0', canContinue: true,
+        content: "# 请假单回归记录\n\n## 已通过\n- 可用年假 1.5 天时，申请 2 天被拦截，提示剩余额度。\n- 周五下午到周一上午共扣 1 天，周末不计入。\n\n## 待复测\n- 病假证明上传后，移动端返回草稿应保留附件。"
+      }
     ]
   },
   {
     id: 'obj-eqp',
+    createdAt: Date.parse('2026-12-03'),
     name: '设备维修记录',
     code: 'kd_eqp_repair_bill',
     kind: '单据',
@@ -114,15 +82,27 @@ const COSMIC_OBJECTS = [
     tier: 'large',
     evidence: { config: true, smoke: true, uat: true, released: true },
     docs: [
-      { id: 'd7', title: '设备维修记录验收报告.md', stage: '业务验收', source: '协作 · 设备运维空间', scope: 'collab', version: 'v1.0', canContinue: false, content: '42 条业务用例全部通过，维修记录自动归入设备履历并开放只读 MCP 服务。' }
+      {
+        id: 'd-demo-eqp-release', title: '设备维修记录-需求文档-v1.0.md', type: '需求文档',
+        source: '协作 · 设备运维空间', scope: 'collab', updatedAt: '12-06 16:25', version: 'v1.0', canContinue: true,
+        content: "# 设备维修记录需求\n\n- 维修人员记录故障设备、维修工序、更换备件、复机时间和费用。\n- 审核通过后，记录归入设备履历。运维人员能按设备编码查询并打开历史附件。\n- 优先支持维修记录和履历回查。备件采购与自动派工另行评审。"
+      },
+      {
+        id: 'd-demo-eqp-fields', title: '设备维修记录-原型设计-v1.0.md', type: '原型设计',
+        source: '本地会话', scope: 'local', updatedAt: '12-04 14:15', version: 'v1.0', canContinue: true,
+        content: "# 设备维修记录原型设计\n\n- 列表按设备、维修日期和状态筛选，提供故障分类和停机时长。\n- 详情分为故障信息、维修工序、备件明细和设备履历。\n- 未填写恢复时间时显示“停机中”。审核后表单只读，可跳转设备履历。"
+      },
+      { id: 'd25', title: '设备维修记录-架构设计-v1.1.md', type: '架构设计', source: '协作 · 设备运维空间', scope: 'collab', updatedAt: '12-04 09:30', version: 'v1.1', canContinue: true, content: '# 设备履历归档规则说明\n\n## 1. 归档触发\n维修记录审核通过后，按设备编号写入设备履历对象。\n\n## 2. 归档内容\n- 维修单号、设备编号、故障类型、维修方式、维修费用、维修人\n- 关联的巡检异常单号与更换备件清单\n\n## 3. 规则细节\n1. 同一维修单只归档一次，重复审核不重复写入\n2. 维修费用为 0 的保养记录仍归档，标注为保养类\n3. 设备报废后履历只读保留，不再新增记录\n\n## 4. 异常处理\n- 设备编号不存在时阻断归档并记录错误日志\n- 归档失败不阻断维修单审核，由补偿任务定时重试' },
+      { id: 'd7', title: '设备维修记录-测试报告-v1.0.md', type: '测试报告', source: '协作 · 设备运维空间', scope: 'collab', updatedAt: '12-05 11:45', version: 'v1.0', canContinue: false, content: '# 设备维修记录验收报告\n\n## 1. 验收范围\n维修记录单、设备履历归档、只读 MCP 服务开放。\n\n## 2. 验收结果\n- 业务用例 42 条全部通过\n- 维修记录审核后自动归入设备履历，履历查询可追溯全部维修历史\n- 只读 MCP 服务返回字段与权限校验符合预期\n\n## 3. 数据核对\n- 抽样 50 台设备，履历条数与维修记录一致\n- 维修费用汇总与财务台账差异为 0\n\n## 4. 结论\n验收通过，可发布至 UAT 环境。' }
     ]
   },
   {
     id: 'obj-po-inbound',
+    createdAt: Date.parse('2026-12-09T04:00:00Z'),
     name: '采购入库单',
     code: 'kdtest_scm_inbound',
     kind: '单据',
-    app: '采购订单管理',
+    app: '采购管理',
     env: 'scm-dev',
     createdByMe: false,
     recent: true,
@@ -131,20 +111,224 @@ const COSMIC_OBJECTS = [
     evidence: { config: true, smoke: true, uat: false, released: false },
     collab: { project: '供应链升级项目', taskId: 'TK-1205', owner: '李工', active: true },
     docs: [
-      { id: 'd11', title: '采购入库与订单联查需求.md', stage: '需求分析', source: '协作 · 供应链空间', scope: 'collab', version: 'v1.2', canContinue: false, content: '# 采购入库单\n\n- 从已审核采购订单下推生成\n- 实收数量不得超过未入库数量\n- 质检不合格行自动转退货待办' }
+      { id: 'd11', title: '采购入库单-需求文档-v1.2.md', type: '需求文档', source: '协作 · 供应链空间', scope: 'collab', updatedAt: '12-04 14:10', version: 'v1.2', canContinue: false, content: '# 采购入库单需求规格说明\n\n## 1. 业务目标\n承接采购订单到货入库，控制实收数量与质检结果，保证库存与订单数据一致。\n\n## 2. 单据结构\n- 单据头：入库单号、供应商、采购组织、仓库、入库日期、来源订单\n- 明细分录：物料编码、订单数量、实收数量、批次、质检状态\n\n## 3. 关键规则\n1. 入库单必须由已审核采购订单下推生成，不允许手工新建\n2. 实收数量不得超过未入库数量，超出部分截断并提示\n3. 质检不合格行自动转退货待办\n4. 入库审核后回写订单已入库数量并增加库存\n\n## 4. 字段校验\n- 仓库须为启用状态且允许收货\n- 批次管理物料必须录入批次号\n\n## 5. 验收要点\n- 多次入库的累计数量不超订单数量\n- 审核后库存台账与入库单一致' },
+      {
+        id: 'd-demo-inbound-plugin', title: '采购入库单-原型设计-v1.0.md', type: '原型设计',
+        source: '本地会话', scope: 'local', updatedAt: '12-08 13:20', version: 'v1.0', canContinue: true,
+        content: "# 采购入库单原型设计\n\n- 从已审核的采购订单下推入库，表头显示来源单号、仓库和到货日期。\n- 分录对照订单量、已入库量和本次实收量，可拆分批次。\n- 超过未入库量时高亮异常分录；质检不合格的分录单独标注并可查看退货待办。"
+      },
+      { id: 'd26', title: '采购入库单-架构设计-v1.0.md', type: '架构设计', source: '协作 · 供应链空间', scope: 'collab', updatedAt: '12-03 16:20', version: 'v1.0', canContinue: true, content: '# 采购入库单下推与联查实施设计\n\n## 1. 下推规则\n- 从采购订单按行下推，默认带出未入库数量\n- 支持整单下推与选中行下推两种方式\n\n## 2. 联查设计\n- 入库单可反查来源订单与后续退货单\n- 订单可正向查看全部入库单及累计入库数量\n\n## 3. 数量控制\n1. 下推时按「订单数量 - 已入库数量」计算可入库数\n2. 保存与审核双重校验，防止并发超收\n3. 超收时按可入库数截断并写入提示日志\n\n## 4. 验收要点\n- 双向联查数据一致\n- 并发下推同一订单不产生超收' },
+      {
+        id: 'd-demo-inbound-tests', title: '采购入库单-测试报告-v1.0.csv', type: '测试报告',
+        source: '协作 · 供应链空间', scope: 'collab', updatedAt: '12-09 11:05', version: 'v1.0', canContinue: true,
+        content: "用例,输入,预期,结果\nIN-01,应收100件且实收80件,订单剩余20件,通过\nIN-02,未入库20件但实收21件,阻断审核,通过\nIN-03,抽检发现5件不合格,不合格数量转退货待办,待复测"
+      }
+    ]
+  },
+  {
+    id: 'obj-supplier-entry',
+    createdAt: Date.parse('2026-12-08'),
+    name: '供应商准入申请',
+    code: 'kdtest_supplier_entry',
+    kind: '动态表单',
+    app: '供应商管理',
+    env: 'scm-dev',
+    createdByMe: true,
+    recent: true,
+    updatedAt: '12-08',
+    tier: 'large',
+    evidence: { config: true, smoke: true, uat: false, released: false },
+    docs: [
+      {
+        id: 'd-demo-supplier-prd', title: '供应商准入申请-需求文档-v1.0.md', type: '需求文档',
+        source: '协作 · 采购协作空间', scope: 'collab', updatedAt: '12-08 09:10', version: 'v1.0', canContinue: true,
+        content: "# 供应商准入申请需求\n\n## 表单范围\n- 采购专员填写供应商名称、统一社会信用代码、经营类别及证照。\n- 生产类供应商补充生产许可和质量体系证明。\n\n## 审批结果\n- 通过后生成供应商档案草稿，待主数据管理员确认。\n- 驳回后原申请可补齐材料并重新提交。"
+      },
+      { id: 'd-supplier-entry', title: '供应商准入申请-原型设计-v1.0.md', type: '原型设计', source: '本地会话', scope: 'local', updatedAt: '12-08 10:30', version: 'v1.0', canContinue: true, content: "# 供应商准入申请原型设计\n\n- 申请页按基本资料、业务类别和资质证明分组。\n- 选择生产类供应商时展开生产许可证和质量体系证明。\n- 已上传证照显示有效期，过期项高亮，驳回后显示审批意见并保留原资料。"
+      },
+      {
+        id: 'd-demo-supplier-rules', title: '供应商准入申请-架构设计-v1.0.json', type: '架构设计',
+        source: '本地会话', scope: 'local', updatedAt: '12-08 14:05', version: 'v1.0', canContinue: true,
+        content: "{\n  \"uniqueKey\": \"creditCode\",\n  \"requiredDocuments\": {\n    \"default\": [\"营业执照\"],\n    \"manufacturer\": [\"营业执照\", \"生产许可证\"]\n  },\n  \"duplicateDraftAction\": \"提示打开原申请\"\n}"
+      },
+      {
+        id: 'd-demo-supplier-tests', title: '供应商准入申请-测试报告-v1.0.csv', type: '测试报告',
+        source: '协作 · 采购协作空间', scope: 'collab', updatedAt: '12-09 09:40', version: 'v1.0', canContinue: true,
+        content: "用例,场景,预期,结果\nSUP-01,信用代码重复,提示打开已有申请,通过\nSUP-02,生产许可证已过期,突出对应证照项,通过\nSUP-03,驳回后补传有效证照,沿用原申请编号,待复测"
+      }
+    ]
+  },
+  {
+    id: 'obj-inv-turnover',
+    createdAt: Date.parse('2026-12-06'),
+    name: '库存周转分析报表',
+    code: 'kdtest_inv_turnover',
+    kind: '报表',
+    app: '库存管理',
+    env: 'scm-dev',
+    createdByMe: false,
+    recent: false,
+    updatedAt: '12-06',
+    tier: 'large',
+    evidence: { config: true, smoke: true, uat: true, released: false },
+    docs: [
+      {
+        id: 'd-demo-turnover-prd', title: '库存周转分析报表-需求文档-v1.0.md', type: '需求文档',
+        source: '协作 · 供应链空间', scope: 'collab', updatedAt: '12-04 16:10', version: 'v1.0', canContinue: true,
+        content: "# 库存周转报表需求\n\n- 支持按月查看库存周转率和周转天数。\n- 汇总行可按库存组织钻取到物料分类和物料明细。\n- 结果仅包含当前用户有权限的组织，导出与页面口径一致。"
+      },
+      {
+        id: 'd-demo-turnover-sample', title: '库存周转分析报表-原型设计-v1.0.md', type: '原型设计',
+        source: '本地会话', scope: 'local', updatedAt: '12-07 14:20', version: 'v1.0', canContinue: true,
+        content: "# 库存周转分析报表原型设计\n\n- 顶栏支持选择月份、库存组织和物料分类，提供查询和导出。\n- 结果区显示库存成本、出库成本、周转率和周转天数。\n- 点击组织汇总行展开物料明细。平均库存为零时，周转率显示“不适用”。"
+      },
+      { id: 'd-inv-turnover', title: '库存周转分析报表-架构设计-v1.0.md', type: '架构设计', source: '本地会话', scope: 'local', updatedAt: '12-06 15:00', version: 'v1.0', canContinue: true, content: '# 库存周转报表指标口径\n\n- 按期间、库存组织和物料分类筛选。\n- 周转率按出库成本除以平均库存成本计算。\n- 缺少期初或期末数据时标注「数据不完整」。' },
+      {
+        id: 'd-demo-turnover-acceptance', title: '库存周转分析报表-测试报告-v1.0.md', type: '测试报告',
+        source: '协作 · 供应链空间', scope: 'collab', updatedAt: '12-08 15:45', version: 'v1.0', canContinue: true,
+        content: "# 库存周转报表测试报告\n\n- 华东中心仓：平均库存成本 400,000，出库成本 800,000，周转率 2.00，与台账一致。\n- 华南分拨仓：平均库存成本 300,000，出库成本 450,000，周转率 1.50，与台账一致。\n- 新品备货仓：平均库存为零，页面和导出均显示“不适用”。\n- 待确认跨月退货的成本归属，确认后补测。"
+      }
+    ]
+  },
+  {
+    id: 'obj-bd-material',
+    createdAt: Date.parse('2026-12-05'),
+    name: '物料基础资料',
+    code: 'kdtest_bd_material',
+    kind: '基础资料',
+    app: '基础数据',
+    env: 'scm-dev',
+    createdByMe: false,
+    recent: false,
+    updatedAt: '12-05',
+    tier: 'small',
+    evidence: { config: true, smoke: true, uat: true, released: false },
+    docs: [
+      { id: 'd-bd-material', title: '物料基础资料-需求文档-v1.0.md', type: '需求文档', source: '本地会话', scope: 'local', updatedAt: '12-05 11:00', version: 'v1.0', canContinue: true, content: '# 物料基础资料\n\n- 维护物料编码、名称、规格、分类和计量单位。\n- 同一组织内校验物料编码唯一。\n- 停用物料仍可在历史单据中查看。' },
+      {
+        id: 'd-demo-material-import', title: '物料基础资料-原型设计-v1.0.md', type: '原型设计',
+        source: '本地会话', scope: 'local', updatedAt: '12-06 09:20', version: 'v1.0', canContinue: true,
+        content: "# 物料基础资料原型设计\n\n- 列表支持按物料编码、分类、组织和启停状态筛选。\n- 编辑页展示基本信息、规格和计量单位；停用前提示对新单据选料的影响。\n- 导入预览标出重复编码、缺失单位等错误，并显示对应数据行。"
+      },
+      {
+        id: 'd-demo-material-fields', title: '物料基础资料-架构设计-v1.0.json', type: '架构设计',
+        source: '本地会话', scope: 'local', updatedAt: '12-05 14:20', version: 'v1.0', canContinue: true,
+        content: "{\n  \"materialCode\": {\"required\": true, \"uniqueWithin\": \"orgCode\"},\n  \"materialName\": {\"required\": true},\n  \"baseUnit\": {\"required\": true, \"example\": \"件\"},\n  \"enabled\": {\"default\": true}\n}"
+      },
+      {
+        id: 'd-demo-material-tests', title: '物料基础资料-测试报告-v1.0.md', type: '测试报告',
+        source: '协作 · 主数据空间', scope: 'collab', updatedAt: '12-07 16:35', version: 'v1.0', canContinue: true,
+        content: "# 物料基础资料回归记录\n\n- 同组织重复编码被拦截，提示已存在的物料。\n- 跨组织同编码可以分别维护。\n- 停用物料继续出现在历史单据，新单据的候选列表过滤该物料。"
+      }
     ]
   }
 ];
 
+/* 详情弹窗演示数据：tasks 里的数字为真实协作任务 ID（点击进入任务详情），对象为演示任务；
+   sessions 为演示会话，标题命中真实会话时可直接进入，否则作为演示数据展示。 */
+const OBJECT_DETAIL_DEMO = {
+  'obj-po': {
+    sessions: [
+      { title: '采购订单表单与明细联动开发', rounds: 6, when: '今天 14:12' },
+      { title: '采购订单打印模板调整', rounds: 2, when: '昨天 17:40' },
+      { title: '采购订单规则配置清单交付', rounds: 3, when: '12-06 10:20', collab: true }
+    ],
+    tasks: [
+      1, 5, 9,
+      { code: 'T1002901', title: '采购订单分批下推与数量回写复测', status: 'in_progress', assignee: 'p06' },
+      { code: 'T1002902', title: '采购订单供应商准入异常用例核对', status: 'done', assignee: 'p05' }
+    ]
+  },
+  'obj-leave': {
+    sessions: [
+      { title: '请假单审批流与额度校验开发', rounds: 4, when: '今天 11:05' },
+      { title: '请假单移动端申请页适配', rounds: 2, when: '12-05 16:30' },
+      { title: '请假单半天假与跨周末用例复核', rounds: 6, when: '12-09 17:30', collab: true }
+    ],
+    tasks: [
+      { code: 'T1002107', title: '请假单审批流与额度校验', status: 'in_review', assignee: 'p05' },
+      { code: 'T1002903', title: '移动端返回草稿保留病假证明', status: 'in_progress', assignee: 'p02' },
+      { code: 'T1002904', title: '半天假与法定假日扣减回归', status: 'done', assignee: 'p06' }
+    ]
+  },
+  'obj-eqp': {
+    sessions: [
+      { title: '设备维修记录单维修工序录入', rounds: 5, when: '今天 13:20' },
+      { title: '设备维修记录单备件扣减', rounds: 2, when: '12-07 11:02' },
+      { title: '设备维修记录上线后履历抽查', rounds: 4, when: '12-06 16:25', collab: true }
+    ],
+    tasks: [
+      1503,
+      { code: 'T1002905', title: '设备履历归档字段联调', status: 'done', assignee: 'p03' },
+      { code: 'T1002906', title: '设备维修历史附件抽查', status: 'in_review', assignee: 'p05' }
+    ]
+  },
+  'obj-po-inbound': {
+    sessions: [
+      { title: '采购入库单到货批次拆分', rounds: 4, when: '昨天 09:22' },
+      { title: '采购入库单退货回写', rounds: 2, when: '12-05 10:40' },
+      { title: '采购入库部分实收与超量拦截验收', rounds: 5, when: '12-09 11:05', collab: true }
+    ],
+    tasks: [
+      17,
+      { code: 'T1002907', title: '采购入库反审核数量回退', status: 'in_review', assignee: 'p02' },
+      { code: 'T1002908', title: '质检不合格转退货待办复测', status: 'in_progress', assignee: 'p06' }
+    ]
+  },
+  'obj-supplier-entry': {
+    sessions: [
+      { title: '供应商准入申请字段与审批范围确认', rounds: 4, when: '12-08 09:10', collab: true },
+      { title: '供应商资质动态显隐与必填联调', rounds: 7, when: '12-08 14:05' },
+      { title: '供应商准入驳回补件验收', rounds: 3, when: '12-09 09:40', collab: true }
+    ],
+    tasks: [
+      { code: 'T1002909', title: '确认生产类供应商证照清单', status: 'done', assignee: 'p04' },
+      { code: 'T1002910', title: '信用代码查重与原申请联查', status: 'in_review', assignee: 'p03' },
+      { code: 'T1002911', title: '供应商驳回补件用例复测', status: 'in_progress', assignee: 'p05' }
+    ]
+  },
+  'obj-inv-turnover': {
+    sessions: [
+      { title: '库存周转月报指标与组织口径确认', rounds: 5, when: '12-06 15:00', collab: true },
+      { title: '库存周转报表钻取与导出联调', rounds: 4, when: '12-07 14:20' },
+      { title: '库存周转样本对账与月结验收', rounds: 6, when: '12-08 15:45', collab: true }
+    ],
+    tasks: [
+      { code: 'T1002912', title: '库存周转月结样本对账', status: 'done', assignee: 'p05' },
+      { code: 'T1002913', title: '库存组织数据权限回归', status: 'in_review', assignee: 'p06' },
+      { code: 'T1002914', title: '跨月退货成本归属确认', status: 'backlog', assignee: 'p04' }
+    ]
+  },
+  'obj-bd-material': {
+    sessions: [
+      { title: '物料编码规则与计量单位字段确认', rounds: 3, when: '12-05 14:20', collab: true },
+      { title: '物料导入样例与重复项提示调试', rounds: 5, when: '12-06 09:20' },
+      { title: '物料停用后在历史单据的展示回归', rounds: 3, when: '12-07 16:35', collab: true }
+    ],
+    tasks: [
+      { code: 'T1002915', title: '物料编码按组织唯一校验', status: 'done', assignee: 'p02' },
+      { code: 'T1002916', title: '物料批量导入错误定位', status: 'in_review', assignee: 'p03' },
+      { code: 'T1002917', title: '停用物料历史单据回归', status: 'done', assignee: 'p06' }
+    ]
+  }
+};
+
 const ENV_EXISTING_CATALOG = [
-  { code: 'sal_saleorder', name: '销售订单', kind: '单据', app: '销售管理', env: 'scm-dev' },
-  { code: 'bd_material', name: '物料基础资料', kind: '基础资料', app: '基础数据', env: 'scm-dev' },
-  { code: 'bd_supplier', name: '供应商档案', kind: '基础资料', app: '基础数据', env: 'scm-dev' },
-  { code: 'ap_payapply', name: '付款申请单', kind: '单据', app: '应付管理', env: 'scm-dev' },
-  { code: 'qm_inspect_bill', name: '来料质检单', kind: '单据', app: '质量管理', env: 'scm-dev' },
-  { code: 'im_purinbill', name: '采购收料通知单', kind: '单据', app: '采购订单管理', env: 'scm-dev' },
-  { code: 'hr_emp_archive', name: '员工花名册', kind: '基础资料', app: '假勤管理', env: 'hr-sit' },
-  { code: 'hr_overtime_bill', name: '加班申请单', kind: '单据', app: '假勤管理', env: 'hr-sit' }
+  { code: 'sal_saleorder', name: '销售订单', kind: '单据', app: '销售管理', env: 'scm-dev', createdAt: Date.parse('2026-11-21') },
+  { code: 'bd_material', name: '物料基础资料', kind: '基础资料', app: '基础数据', env: 'scm-dev', createdAt: Date.parse('2026-11-12') },
+  { code: 'bd_supplier', name: '供应商档案', kind: '基础资料', app: '基础数据', env: 'scm-dev', createdAt: Date.parse('2026-11-14') },
+  { code: 'ap_payapply', name: '付款申请单', kind: '单据', app: '应付管理', env: 'scm-dev', createdAt: Date.parse('2026-11-26') },
+  { code: 'qm_inspect_bill', name: '来料质检单', kind: '单据', app: '质量管理', env: 'scm-dev', createdAt: Date.parse('2026-11-24') },
+  { code: 'im_purinbill', name: '采购收料通知单', kind: '单据', app: '采购管理', env: 'scm-dev', createdAt: Date.parse('2026-11-25') },
+  { code: 'hr_emp_archive', name: '员工花名册', kind: '基础资料', app: '假勤管理', env: 'hr-sit', createdAt: Date.parse('2026-11-13') },
+  { code: 'hr_overtime_bill', name: '加班申请单', kind: '单据', app: '假勤管理', env: 'hr-sit', createdAt: Date.parse('2026-11-20') },
+  { code: 'sal_return_bill', name: '销售退货申请单', kind: '单据', app: '销售管理', env: 'scm-dev', createdAt: Date.parse('2026-11-22') },
+  { code: 'rpt_pur_price_trend', name: '采购价格趋势报表', kind: '报表', app: '采购管理', env: 'scm-dev', createdAt: Date.parse('2026-11-19') },
+  { code: 'rpt_inv_stock_aging', name: '库龄分析报表', kind: '报表', app: '库存管理', env: 'scm-dev', createdAt: Date.parse('2026-11-18') },
+  { code: 'bd_supplier_entry', name: '供应商准入申请', kind: '动态表单', app: '基础数据', env: 'scm-dev', createdAt: Date.parse('2026-11-16') },
+  { code: 'eqp_inspect_form', name: '设备巡检登记', kind: '动态表单', app: '设备运维', env: 'scm-dev', createdAt: Date.parse('2026-11-15') },
+  { code: 'bd_warehouse', name: '仓库档案', kind: '基础资料', app: '基础数据', env: 'scm-dev', createdAt: Date.parse('2026-11-11') },
+  { code: 'bd_customer', name: '客户档案', kind: '基础资料', app: '客户管理', env: 'scm-dev', createdAt: Date.parse('2026-11-10') }
 ];
 
 const TIER_META = {
@@ -409,8 +593,7 @@ export function launchCosmicWorkItem(obj, opts) {
       : isPendingAccept
         ? '<p>已连接 <code>' + esc(activeWorkItem.env) + '</code> 环境中的「' + esc(obj.name) + '」，当前等待业务验收。确认无误后点击下方「确认验收」；如需继续修改字段或逻辑，直接在输入框说明即可。</p>'
         : '<p>已连接 <code>' + esc(activeWorkItem.env) + '</code> 环境中的「' + esc(obj.name) + '」，上一轮修改已完成验收。直接在下方输入新的修改需求即可发起新一轮迭代。</p>';
-  const lookupKey = (obj.code && obj.code.indexOf('待生成') === -1) ? obj.code : obj.name;
-  const tpl = obj.template || resolveCosmicFormTemplate(lookupKey, obj.app);
+  const tpl = objectPreviewTemplate(obj);
   resp.innerHTML = '<div class="work-steps"><div class="work-step done final-step bare"><div class="markdown-content">'
     + reconText
     + '<p>右侧已打开表单实时预览，点工具栏「点选改属性」可直接修改控件属性，需要拖拽调整布局时点「在苍穹设计器中打开」。</p>'
@@ -463,6 +646,16 @@ function openCollabTaskForObject(obj) {
   toast('已跳转至协作任务「' + (target ? target.title : obj.collab.taskId) + '」');
 }
 
+/* 预览模板：有元数据模板的对象按编码精确匹配，其余对象用名称生成动态表单，避免标题显示编码 */
+function objectPreviewTemplate(obj) {
+  const lookupKey = (obj.code && obj.code.indexOf('待生成') === -1) ? obj.code : obj.name;
+  let tpl = obj.template || resolveCosmicFormTemplate(lookupKey, obj.app);
+  if (!obj.template && tpl && tpl.id === 'custom-bill' && tpl.title === lookupKey) {
+    tpl = buildDynamicTemplate(obj.name, obj.app);
+  }
+  return tpl;
+}
+
 function findExistingSessionForObject(obj) {
   const mappedId = objectSessionMap.get(obj.id) || (obj.code && objectSessionMap.get(obj.code));
   if (mappedId) {
@@ -478,8 +671,7 @@ function openObjectPreviewInChat(obj) {
   const existing = findExistingSessionForObject(obj);
   const env = getActiveEnv();
   const envName = env ? env.name : (obj.env || 'scm-dev');
-  const lookupKey = (obj.code && obj.code.indexOf('待生成') === -1) ? obj.code : obj.name;
-  const tpl = obj.template || resolveCosmicFormTemplate(lookupKey, obj.app);
+  const tpl = objectPreviewTemplate(obj);
 
   if (existing) {
     openChatSession(existing.id);
@@ -511,68 +703,472 @@ function openObjectPreviewInChat(obj) {
   launchCosmicWorkItem(obj, { forPreview: true });
 }
 
-function openObjectDocsModal(obj) {
+/* 对象详情弹窗：会话 / 任务 / 资产 三个页签 */
+const DETAIL_TASK_STATUS = { planned: '待规划', backlog: '待开始', in_progress: '执行中', in_review: '待审核', blocked: '已阻塞', done: '已完成' };
+
+function detailStatusTag(status) {
+  const label = DETAIL_TASK_STATUS[status] || '待开始';
+  let cls = 'ca-tag ca-tag-gray';
+  if (status === 'done') cls = 'ca-tag ca-tag-success';
+  else if (status === 'in_review') cls = 'ca-tag ca-tag-review';
+  else if (status === 'blocked') cls = 'ca-tag ca-tag-warning';
+  else if (status === 'in_progress') cls = 'ca-tag ca-tag-brand';
+  return '<span class="' + cls + '">' + label + '</span>';
+}
+
+function objectRelatedSessions(obj) {
+  const mappedId = objectSessionMap.get(obj.id) || (obj.code && objectSessionMap.get(obj.code));
+  return chatSessions.filter(function (s) {
+    if (s.cosmicEnvInstall || !s.title) return false;
+    if (mappedId && s.id === mappedId) return true;
+    return s.title.indexOf(obj.name) > -1;
+  });
+}
+
+function objectRelatedTasks(obj) {
+  const collabId = obj.collab ? String(obj.collab.taskId) : '';
+  return tkGetTasks().filter(function (t) {
+    if (collabId && String(t.id) === collabId) return true;
+    return !!(t.title && t.title.indexOf(obj.name) > -1);
+  });
+}
+
+function docIconLabel(title) {
+  return fileExtension(title).toUpperCase() || 'FILE';
+}
+
+function docFileIcon(title) {
+  return '<img class="ca-doc-icon" src="' + fileTypeIcon(title) + '" alt="">';
+}
+
+function docSizeBytes(doc) {
+  const text = String(doc.content || '');
+  try { return new TextEncoder().encode(text).length; } catch (e) { return text.length * 2; }
+}
+
+function docSizeText(doc) {
+  const bytes = docSizeBytes(doc);
+  return bytes < 1024 ? bytes + ' B' : (bytes / 1024).toFixed(1) + ' KB';
+}
+
+function docTimeRank(text) {
+  const hit = String(text || '').match(/^(\d{2})-(\d{2})\s+(\d{2}):(\d{2})/);
+  if (!hit) return 0;
+  return Number(hit[1]) * 1000000 + Number(hit[2]) * 10000 + Number(hit[3]) * 100 + Number(hit[4]);
+}
+
+const SORT_HINT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 15l6-6 6 6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
+
+function openObjectDetailModal(obj) {
   const existing = $('.ca-doc-overlay');
   if (existing) existing.remove();
-  let activeDoc = obj.docs[0];
+  let activeTab = 'sessions';
+  const checkedDocs = new Set();
+  let docSortKey = '';
+  let docSortDir = 'asc';
+  let previewDocId = '';
 
   const overlay = document.createElement('div');
   overlay.className = 'ca-doc-overlay';
   overlay.innerHTML = ''
-    + '<section class="ca-doc-modal" role="dialog" aria-modal="true" aria-labelledby="caDocTitle">'
-    +   '<header class="ca-doc-head">'
-    +     '<h3 id="caDocTitle">' + esc(obj.name) + ' · 全量文档</h3>'
-    +     '<button type="button" class="app-detail-close" data-ca-doc-close aria-label="关闭">✕</button>'
+    + '<section class="ca-doc-modal ca-detail-modal" role="dialog" aria-modal="true" aria-label="对象详情">'
+    +   '<header class="ca-doc-head ca-detail-head">'
+    +     '<nav class="da-tabs ca-detail-tabs" role="tablist" aria-label="详情分类">'
+    +       '<button type="button" class="da-tab active" role="tab" aria-selected="true" data-ca-detail-tab="sessions">会话</button>'
+    +       '<button type="button" class="da-tab" role="tab" aria-selected="false" data-ca-detail-tab="tasks">任务</button>'
+    +       '<button type="button" class="da-tab" role="tab" aria-selected="false" data-ca-detail-tab="assets">资产</button>'
+    +     '</nav>'
+    +     '<button type="button" class="app-detail-close" data-ca-detail-close aria-label="关闭">✕</button>'
     +   '</header>'
-    +   '<div class="ca-doc-split">'
-    +     '<div class="ca-doc-list" id="caDocList"></div>'
-    +     '<div class="ca-doc-preview" id="caDocPreview"></div>'
-    +   '</div>'
-    +   '<footer class="ca-doc-foot">'
-    +     '<div class="ca-actions">'
-    +       '<button type="button" class="ca-act-btn" data-ca-doc-close>关闭</button>'
-    +       '<button type="button" class="ca-act-btn is-primary" id="caDocContinueBtn">基于此文档继续开发</button>'
-    +     '</div>'
+    +   '<div class="ca-detail-body" id="caDetailBody"></div>'
+    +   '<footer class="ca-doc-foot ca-detail-foot" id="caDetailFoot" hidden>'
+    +     '<button type="button" class="ca-act-btn is-primary" id="caDetailAddToChat" hidden>'
+    +       '<svg class="ca-act-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7.5L4 20.5V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/><path d="M12 8v5"/><path d="M9.5 10.5h5"/></svg>'
+    +       '<span>添加到会话</span>'
+    +     '</button>'
     +   '</footer>'
     + '</section>';
 
-  function renderModalBody() {
-    const listEl = $('#caDocList', overlay);
-    const previewEl = $('#caDocPreview', overlay);
-    const contBtn = $('#caDocContinueBtn', overlay);
+  const bodyEl = $('#caDetailBody', overlay);
+  const addBtn = $('#caDetailAddToChat', overlay);
+  const footEl = $('#caDetailFoot', overlay);
 
-    listEl.innerHTML = obj.docs.map(function (d) {
-      return '<button type="button" class="ca-doc-item' + (d.id === activeDoc.id ? ' active' : '') + '" data-doc-id="' + esc(d.id) + '">'
-        + '<span class="ca-doc-item-title">' + esc(d.title) + '</span>'
-        + '<span class="ca-doc-item-meta"><span class="ca-tag ca-tag-gray">' + esc(d.stage) + '</span><span>' + esc(d.version) + '</span></span>'
-        + '</button>';
-    }).join('');
+  const docMenu = document.createElement('div');
+  docMenu.className = 'ca-doc-menu';
+  docMenu.hidden = true;
+  docMenu.innerHTML = '<button type="button" class="ca-doc-menu-item" data-doc-act="add">添加到会话</button>'
+    + '<button type="button" class="ca-doc-menu-item" data-doc-act="rename">重命名</button>'
+    + '<button type="button" class="ca-doc-menu-item is-danger" data-doc-act="delete">删除</button>';
+  overlay.appendChild(docMenu);
+  let menuDocId = '';
 
-    const isLocal = activeDoc.scope === 'local';
-    const srcCls = isLocal ? 'ca-tag-gray' : 'ca-tag-brand';
-    const srcTip = isLocal
-      ? '保存在本机工作区；转入协作开发后将上传并关联至当前业务对象'
-      : '来自协作开发项目，已关联至当前业务对象';
-    previewEl.innerHTML = ''
-      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
-      +   '<strong>' + esc(activeDoc.title) + '</strong>'
-      +   '<span class="ca-tag ' + srcCls + '" title="' + esc(srcTip) + '">' + esc(activeDoc.source) + '</span>'
-      + '</div>'
-      + '<pre>' + esc(activeDoc.content) + '</pre>';
-
-    if (contBtn) {
-      contBtn.hidden = !activeDoc.canContinue;
-    }
-
-    $$('.ca-doc-item', listEl).forEach(function (btn) {
+  function renderSessions() {
+    const demo = OBJECT_DETAIL_DEMO[obj.id] || {};
+    const seen = {};
+    const rows = [];
+    objectRelatedSessions(obj).forEach(function (s) { seen[s.title] = true; rows.push({ session: s }); });
+    (demo.sessions || []).forEach(function (s) { if (!seen[s.title]) rows.push({ demoSession: s }); });
+    if (!rows.length) { bodyEl.innerHTML = '<div class="ca-empty">暂无相关会话</div>'; return; }
+    bodyEl.innerHTML = '<div class="ca-detail-docs">'
+      + '<table class="ca-table ca-detail-table ca-session-table">'
+      +   '<thead><tr><th>会话名称</th><th>类型</th><th>对话轮次</th><th>最近更新</th></tr></thead>'
+      +   '<tbody>' + rows.map(function (row) {
+            const live = row.session;
+            const mock = row.demoSession;
+            const title = live ? live.title : mock.title;
+            const rounds = live ? (live.exchanges ? live.exchanges.length : 0) : (mock.rounds || 0);
+            const collab = live ? !!live.taskId : !!mock.collab;
+            const when = live ? (live.updatedAt || '—') : (mock.when || '—');
+            const attr = live
+              ? ' data-detail-session="' + esc(live.id) + '"'
+              : ' data-detail-session-title="' + esc(mock.title) + '"';
+            return '<tr class="ca-detail-row">'
+              + '<td><button type="button" class="ca-row-link"' + attr + '>' + esc(title) + '</button></td>'
+              + '<td>' + (collab ? '协作任务会话' : '开发会话') + '</td>'
+              + '<td class="ca-num-col">' + rounds + '</td>'
+              + '<td class="ca-num-col">' + esc(when) + '</td>'
+              + '</tr>';
+          }).join('') + '</tbody>'
+      + '</table>'
+      + '</div>';
+    bindRowActivation();
+    $$('[data-detail-session]', bodyEl).forEach(function (btn) {
       btn.addEventListener('click', function () {
-        const hit = obj.docs.find(x => x.id === btn.getAttribute('data-doc-id'));
-        if (hit) {
-          activeDoc = hit;
-          renderModalBody();
-        }
+        const id = btn.getAttribute('data-detail-session');
+        close();
+        openChatSession(id);
       });
     });
+    $$('[data-detail-session-title]', bodyEl).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const title = btn.getAttribute('data-detail-session-title');
+        const hit = chatSessions.find(x => x.title === title && !x.cosmicEnvInstall);
+        if (!hit) { toast('这条会话仅供演示'); return; }
+        close();
+        openChatSession(hit.id);
+      });
+    });
+  }
+
+  function renderTasks() {
+    const demo = OBJECT_DETAIL_DEMO[obj.id] || {};
+    const byId = {};
+    tkGetTasks().forEach(function (t) { byId[String(t.id)] = t; });
+    const rows = [];
+    const used = {};
+    (demo.tasks || []).forEach(function (item) {
+      if (typeof item === 'object') { rows.push({ mockTask: item }); return; }
+      const t = byId[String(item)];
+      if (t && !used[t.id]) { used[t.id] = true; rows.push({ task: t }); }
+    });
+    objectRelatedTasks(obj).forEach(function (t) {
+      if (used[t.id]) return;
+      used[t.id] = true;
+      rows.push({ task: t });
+    });
+    if (!rows.length) { bodyEl.innerHTML = '<div class="ca-empty">暂无相关协作任务</div>'; return; }
+    bodyEl.innerHTML = '<div class="ca-detail-docs">'
+      + '<table class="ca-table ca-detail-table ca-task-table">'
+      +   '<thead><tr><th>任务编号</th><th>任务名称</th><th>状态</th><th>负责人</th></tr></thead>'
+      +   '<tbody>' + rows.map(function (row) {
+            const t = row.task || row.mockTask;
+            const owner = t.assignee ? cvPersonName(t.assignee) : '';
+            const attr = row.task
+              ? ' data-detail-task="' + esc(t.id) + '"'
+              : ' data-detail-task-mock="' + esc(t.code) + '"';
+            return '<tr class="ca-detail-row">'
+              + '<td class="ca-num-col">' + (t.code ? esc(t.code) : '—') + '</td>'
+              + '<td><button type="button" class="ca-row-link"' + attr + '>' + esc(t.title) + '</button></td>'
+              + '<td>' + detailStatusTag(t.status) + '</td>'
+              + '<td>' + esc(owner || '—') + '</td>'
+              + '</tr>';
+          }).join('') + '</tbody>'
+      + '</table>'
+      + '</div>';
+    bindRowActivation();
+    $$('[data-detail-task]', bodyEl).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        openDetailTask(btn.getAttribute('data-detail-task'));
+      });
+    });
+    $$('[data-detail-task-mock]', bodyEl).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const code = btn.getAttribute('data-detail-task-mock');
+        const task = tkGetTasks().find(item => item.code === code);
+        if (!task) { toast('这条任务仅供演示'); return; }
+        openDetailTask(task.id);
+      });
+    });
+  }
+
+  function openDetailTask(taskId) {
+    const raw = String(taskId);
+    close();
+    showView('collab');
+    setNavActive('协作开发');
+    document.dispatchEvent(new CustomEvent('lingee:collab-nav', { detail: { tab: 'tasks' } }));
+    openTaskDetail(/^\d+$/.test(raw) ? Number(raw) : raw);
+  }
+
+  function bindRowActivation() {
+    $$('.ca-detail-row', bodyEl).forEach(function (row) {
+      row.addEventListener('click', function (e) {
+        if (e.target.closest('button')) return;
+        const btn = row.querySelector('.ca-row-link');
+        if (btn) btn.click();
+      });
+    });
+  }
+
+  function docSortValue(doc, key) {
+    if (key === 'name') return String(doc.title || '');
+    if (key === 'type') return doc.type;
+    if (key === 'updatedAt') return docTimeRank(doc.updatedAt);
+    if (key === 'size') return docSizeBytes(doc);
+    return '';
+  }
+
+  function sortHead(key, label) {
+    const on = docSortKey === key;
+    const mark = on
+      ? '<span class="ca-sort-arrow" aria-hidden="true">' + (docSortDir === 'asc' ? '↑' : '↓') + '</span>'
+      : '<span class="ca-sort-hint" aria-hidden="true">' + SORT_HINT_SVG + '</span>';
+    return '<th data-doc-sort="' + key + '"' + (on ? ' class="sorted"' : '') + '>' + label + mark + '</th>';
+  }
+
+  function docInline(text) {
+    return esc(text)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+
+  function renderDocMarkup(doc) {
+    const raw = String(doc.content || '');
+    const title = String(doc.title || '');
+    if (/\.(js|ts|java|json|sql|xml|css|ks|kws|kwp|py)$/i.test(title)) {
+      return '<pre class="ca-file-pre">' + esc(raw) + '</pre>';
+    }
+    const out = [];
+    let list = '';
+    const closeList = function () {
+      if (list) { out.push('</' + list + '>'); list = ''; }
+    };
+    raw.split(/\r?\n/).forEach(function (line) {
+      const text = line.trim();
+      if (!text) { closeList(); return; }
+      const head = text.match(/^(#{1,6})\s+(.+)$/);
+      if (head) {
+        closeList();
+        const lvl = head[1].length;
+        const tag = lvl === 1 ? 'h3' : 'h4';
+        out.push('<' + tag + ' class="ca-file-h' + (lvl === 1 ? ' ca-file-h1' : '') + '">' + docInline(head[2]) + '</' + tag + '>');
+        return;
+      }
+      const bullet = text.match(/^[-*]\s+(.+)$/);
+      if (bullet) {
+        if (list !== 'ul') { closeList(); list = 'ul'; out.push('<ul>'); }
+        out.push('<li>' + docInline(bullet[1]) + '</li>');
+        return;
+      }
+      const ordered = text.match(/^\d+[.)]\s+(.+)$/);
+      if (ordered) {
+        if (list !== 'ol') { closeList(); list = 'ol'; out.push('<ol>'); }
+        out.push('<li>' + docInline(ordered[1]) + '</li>');
+        return;
+      }
+      closeList();
+      out.push('<p>' + docInline(text) + '</p>');
+    });
+    closeList();
+    return out.join('') || '<p class="ca-file-empty">该文件暂无内容</p>';
+  }
+
+  function renderDocPreview() {
+    const doc = (obj.docs || []).find(function (d) { return d.id === previewDocId; });
+    if (!doc) { previewDocId = ''; renderAssets(); return; }
+    bodyEl.innerHTML = ''
+      + '<div class="ca-file-view">'
+      +   '<div class="ca-file-head">'
+      +     '<button type="button" class="ca-file-back" data-doc-back>'
+      +       '<svg class="ca-file-back-ic" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.8 3.5 5.3 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      +       '<span>返回</span>'
+      +     '</button>'
+      +     '<div class="ca-file-info">'
+      +       '<div class="ca-file-title">' + docFileIcon(doc.title) + '<span>' + esc(doc.title) + '</span></div>'
+      +       '<div class="ca-file-meta">'
+      +         '<span>' + esc(doc.type) + '</span>'
+      +         '<span>' + esc(docIconLabel(doc.title)) + '</span>'
+      +         '<span>' + esc(doc.updatedAt || '') + '</span>'
+      +         '<span>' + esc(docSizeText(doc)) + '</span>'
+      +       '</div>'
+      +     '</div>'
+      +   '</div>'
+      +   '<div class="ca-file-content">' + renderDocMarkup(doc) + '</div>'
+      + '</div>';
+    $$('[data-doc-back]', bodyEl).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        previewDocId = '';
+        renderBody();
+      });
+    });
+    updateAssetActions();
+  }
+
+  function renderAssets() {
+    const rawDocs = obj.docs || [];
+    if (!rawDocs.length) { bodyEl.innerHTML = '<div class="ca-empty">暂无会话产出资产</div>'; updateAssetActions(); return; }
+    const docs = docSortKey
+      ? rawDocs.slice().sort(function (a, b) {
+          const av = docSortValue(a, docSortKey);
+          const bv = docSortValue(b, docSortKey);
+          const cmp = typeof av === 'number' ? av - bv : String(av).localeCompare(String(bv), 'zh');
+          return docSortDir === 'asc' ? cmp : -cmp;
+        })
+      : rawDocs;
+    bodyEl.innerHTML = ''
+      + '<div class="ca-detail-docs">'
+      +   '<table class="ca-table ca-doc-table ca-detail-table">'
+      +     '<thead><tr>'
+      +       '<th class="ca-doc-check-col"></th>'
+      +       sortHead('name', '名称') + sortHead('type', '类型') + sortHead('updatedAt', '更新时间') + sortHead('size', '大小')
+      +       '<th class="ca-doc-op-col"></th>'
+      +     '</tr></thead>'
+      +     '<tbody>' + docs.map(function (d) {
+            const on = checkedDocs.has(d.id);
+            return '<tr class="ca-doc-row' + (on ? ' is-checked' : '') + '" data-doc-row="' + esc(d.id) + '">'
+              + '<td class="ca-doc-check-col"><input type="checkbox" class="ca-doc-check" data-doc-check="' + esc(d.id) + '"'
+              +   (on ? ' checked' : '') + ' aria-label="选择 ' + esc(d.title) + '"></td>'
+              + '<td><button type="button" class="ca-detail-docname ca-doc-name" data-doc-open="' + esc(d.id) + '" title="' + esc(d.title) + '">' + docFileIcon(d.title) + '<span>' + esc(d.title) + '</span></button></td>'
+              + '<td>' + esc(d.type) + '</td>'
+              + '<td>' + esc(d.updatedAt || '') + '</td>'
+              + '<td>' + esc(docSizeText(d)) + '</td>'
+              + '<td class="ca-doc-op-col"><button type="button" class="ca-doc-more" data-doc-more="' + esc(d.id) + '" data-tooltip="更多操作" aria-label="更多操作" aria-haspopup="menu">'
+              +   '<svg class="ic" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.667 7c.552 0 1 .448 1 1s-.448 1-1 1a1 1 0 0 1 0-2Z" fill="currentColor"/><path d="M8 7c.552 0 1 .448 1 1s-.448 1-1 1a1 1 0 0 1 0-2Z" fill="currentColor"/><path d="M12.333 7c.552 0 1 .448 1 1s-.448 1-1 1a1 1 0 0 1 0-2Z" fill="currentColor"/></svg>'
+              + '</button></td>'
+              + '</tr>';
+          }).join('') + '</tbody>'
+      +   '</table>'
+      + '</div>';
+
+    $$('[data-doc-sort]', bodyEl).forEach(function (th) {
+      th.addEventListener('click', function () {
+        const key = th.getAttribute('data-doc-sort');
+        if (docSortKey === key) docSortDir = docSortDir === 'asc' ? 'desc' : 'asc';
+        else { docSortKey = key; docSortDir = 'asc'; }
+        renderAssets();
+      });
+    });
+    $$('[data-doc-check]', bodyEl).forEach(function (cb) {
+      cb.addEventListener('click', function (e) { e.stopPropagation(); });
+      cb.addEventListener('change', function () { toggleDocCheck(cb.getAttribute('data-doc-check'), cb.checked); });
+    });
+    $$('.ca-doc-row', bodyEl).forEach(function (row) {
+      row.addEventListener('click', function (e) {
+        if (e.target.closest('.ca-doc-more') || e.target.closest('.ca-doc-check') || e.target.closest('.ca-doc-rename') || e.target.closest('.ca-doc-name')) return;
+        toggleDocCheck(row.getAttribute('data-doc-row'));
+      });
+    });
+    $$('[data-doc-more]', bodyEl).forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        const rect = btn.getBoundingClientRect();
+        const width = 148;
+        const height = 116;
+        menuDocId = btn.getAttribute('data-doc-more');
+        docMenu.hidden = false;
+        docMenu.style.left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)) + 'px';
+        docMenu.style.top = (rect.bottom + 6 + height > window.innerHeight ? rect.top - height - 6 : rect.bottom + 6) + 'px';
+      });
+    });
+    $$('[data-doc-open]', bodyEl).forEach(function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        previewDocId = btn.getAttribute('data-doc-open') || '';
+        renderBody();
+      });
+    });
+    updateAssetActions();
+  }
+
+  function toggleDocCheck(id, force) {
+    const on = typeof force === 'boolean' ? force : !checkedDocs.has(id);
+    if (on) checkedDocs.add(id); else checkedDocs.delete(id);
+    renderAssets();
+  }
+
+  function updateAssetActions() {
+    const docs = obj.docs || [];
+    const checked = docs.filter(function (d) { return checkedDocs.has(d.id); });
+    const showAdd = activeTab === 'assets' && !previewDocId && checked.length > 0;
+    if (addBtn) addBtn.hidden = !showAdd;
+    if (footEl) footEl.hidden = !showAdd;
+    bodyEl.classList.toggle('has-float', showAdd);
+  }
+
+  function startDocRename(doc) {
+    const row = $('[data-doc-row="' + doc.id + '"]', bodyEl);
+    if (!row) return;
+    const cell = row.children[1];
+    cell.innerHTML = '<input type="text" class="ca-doc-rename" value="' + esc(doc.title) + '" aria-label="文件名">';
+    const input = $('.ca-doc-rename', cell);
+    if (!input) return;
+    input.focus();
+    input.select();
+    let settled = false;
+    function commit() {
+      if (settled) return;
+      settled = true;
+      const val = input.value.trim();
+      if (val && val !== doc.title) { doc.title = val; toast('已重命名为「' + val + '」'); }
+      renderAssets();
+    }
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); commit(); }
+      else if (e.key === 'Escape') { settled = true; renderAssets(); }
+    });
+    input.addEventListener('blur', commit);
+  }
+
+  docMenu.addEventListener('click', function (e) {
+    const item = e.target.closest('[data-doc-act]');
+    if (!item) return;
+    const act = item.getAttribute('data-doc-act');
+    const doc = (obj.docs || []).find(function (d) { return d.id === menuDocId; });
+    docMenu.hidden = true;
+    if (!doc) return;
+    if (act === 'add') {
+      const docs = checkedDocs.has(doc.id) && checkedDocs.size > 1
+        ? (obj.docs || []).filter(function (d) { return checkedDocs.has(d.id); })
+        : [doc];
+      close();
+      openChatWithAttachments(obj, docs);
+      return;
+    }
+    if (act === 'rename') { startDocRename(doc); return; }
+    if (act === 'delete') {
+      obj.docs = (obj.docs || []).filter(function (d) { return d.id !== doc.id; });
+      checkedDocs.delete(doc.id);
+      renderAssets();
+      toast('已删除「' + doc.title + '」');
+    }
+  });
+
+  if (addBtn) {
+    addBtn.addEventListener('click', function () {
+      const docs = (obj.docs || []).filter(function (d) { return checkedDocs.has(d.id); });
+      if (!docs.length) return;
+      close();
+      openChatWithAttachments(obj, docs);
+    });
+  }
+
+  function renderBody() {
+    bodyEl.scrollTop = 0;
+    updateAssetActions();
+    if (activeTab === 'sessions') renderSessions();
+    else if (activeTab === 'tasks') renderTasks();
+    else if (previewDocId) renderDocPreview();
+    else renderAssets();
   }
 
   function close() {
@@ -580,18 +1176,33 @@ function openObjectDocsModal(obj) {
     document.removeEventListener('keydown', onEsc, true);
   }
   function onEsc(e) {
-    if (e.key === 'Escape') { e.preventDefault(); close(); }
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    if (previewDocId) { previewDocId = ''; renderBody(); return; }
+    close();
   }
 
   overlay.addEventListener('click', function (e) {
-    if (e.target === overlay || e.target.closest('[data-ca-doc-close]')) { close(); return; }
-    if (e.target.closest('#caDocContinueBtn')) {
-      close();
-      launchCosmicWorkItem(obj, { fromDoc: activeDoc });
+    if (e.target.closest('.ca-doc-menu')) return;
+    if (!e.target.closest('[data-doc-more]')) docMenu.hidden = true;
+    if (e.target === overlay || e.target.closest('[data-ca-detail-close]')) { close(); return; }
+    const tabBtn = e.target.closest('[data-ca-detail-tab]');
+    if (tabBtn) {
+      activeTab = tabBtn.getAttribute('data-ca-detail-tab');
+      checkedDocs.clear();
+      previewDocId = '';
+      docMenu.hidden = true;
+      $$('[data-ca-detail-tab]', overlay).forEach(function (b) {
+        const on = b === tabBtn;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      renderBody();
+      return;
     }
   });
 
-  renderModalBody();
+  renderBody();
   document.addEventListener('keydown', onEsc, true);
   document.body.appendChild(overlay);
 }
@@ -697,11 +1308,68 @@ export function initCosmicAssets() {
     }
   }
 
+  let objSortKey = '';
+  let objSortDir = 'asc';
+
+  function updatedRank(object) {
+    if (object.updatedAtMs) return object.updatedAtMs;
+    const str = String(object.updatedAt || '');
+    if (str === '刚刚') return Date.now();
+    const time = str.match(/(\d{1,2}):(\d{2})/);
+    const date = new Date();
+    date.setHours(Number(time?.[1] || 0), Number(time?.[2] || 0), 0, 0);
+    if (str.startsWith('今天')) return date.getTime();
+    if (str.startsWith('昨天')) return date.setDate(date.getDate() - 1);
+    const day = str.match(/^(\d{1,2})-(\d{1,2})/);
+    if (!day) return 0;
+    const month = Number(day[1]) - 1;
+    const dayOfMonth = Number(day[2]);
+    const previousYear = month > date.getMonth() || (month === date.getMonth() && dayOfMonth > date.getDate());
+    return date.setFullYear(date.getFullYear() - Number(previousYear), month, dayOfMonth);
+  }
+
+  function getObjectSort() {
+    if (objSortKey) return { key:objSortKey, direction:objSortDir };
+    return { key:currentFilter === 'recent' ? 'updatedAt' : '', direction:'desc' };
+  }
+
+  function updateObjSortArrows() {
+    const sort = getObjectSort();
+    $$('#view-apps .ca-table th[data-sort]').forEach(function (th) {
+      const key = th.getAttribute('data-sort');
+      const on = key === sort.key;
+      th.classList.toggle('sorted', on);
+      let arrow = th.querySelector('.ca-sort-arrow');
+      let hint = th.querySelector('.ca-sort-hint');
+      if (!hint) {
+        hint = document.createElement('span');
+        hint.className = 'ca-sort-hint';
+        hint.setAttribute('aria-hidden', 'true');
+        hint.innerHTML = SORT_HINT_SVG;
+        th.appendChild(hint);
+      }
+      if (on) {
+        if (!arrow) {
+          arrow = document.createElement('span');
+          arrow.className = 'ca-sort-arrow';
+          arrow.setAttribute('aria-hidden', 'true');
+          th.appendChild(arrow);
+        }
+        arrow.textContent = sort.direction === 'asc' ? '↑' : '↓';
+        hint.style.display = 'none';
+      } else {
+        if (arrow) arrow.remove();
+        hint.style.display = '';
+      }
+    });
+  }
+
   function renderTable() {
     if (!tbody) return;
     const q = (searchInput ? searchInput.value.trim().toLowerCase() : '');
     const activeEnv = getActiveEnv();
     const envName = activeEnv ? activeEnv.name : '';
+    const sort = getObjectSort();
 
     const rows = COSMIC_OBJECTS.filter(function (o) {
       if (currentFilter === 'recent' && !o.recent) return false;
@@ -713,34 +1381,34 @@ export function initCosmicAssets() {
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
+    }).sort(function (a, b) {
+      if (!sort.key) return (b.createdAt || 0) - (a.createdAt || 0);
+      const av = sort.key === 'updatedAt' ? updatedRank(a) : String(a[sort.key] || '');
+      const bv = sort.key === 'updatedAt' ? updatedRank(b) : String(b[sort.key] || '');
+      const cmp = typeof av === 'number' ? av - bv : av.localeCompare(bv, 'zh');
+      return sort.direction === 'asc' ? cmp : -cmp;
     });
 
     if (!rows.length) {
       tbody.innerHTML = '<tr><td colspan="6" class="ca-empty">当前筛选条件下暂无匹配的苍穹业务对象</td></tr>';
+      updateObjSortArrows();
       return;
     }
 
     tbody.innerHTML = rows.map(function (o) {
       const collab = o.collab;
-      const collabTag = collab
-        ? '<span class="ca-tag ca-tag-brand" title="' + esc('协作任务 ' + collab.taskId + ' · 负责人 ' + collab.owner + (collab.active ? ' · 进行中' : '')) + '">协作 · ' + esc(collab.project) + '</span>'
-        : '';
       const isCollabActive = !!(collab && collab.active);
       const nameActionAttr = isCollabActive
         ? 'data-obj-task="' + esc(o.id) + '"'
         : 'data-obj-dev="' + esc(o.id) + '"';
-      const devBtn = isCollabActive
-        ? '<button type="button" class="ca-act-btn is-primary" data-obj-task="' + esc(o.id) + '" title="该对象正在协作任务中修改，请在任务里继续">查看任务</button>'
-        : '<button type="button" class="ca-act-btn is-primary" data-obj-dev="' + esc(o.id) + '">开发</button>';
       return '<tr>'
-        + '<td><div class="ca-obj-title-row"><button type="button" class="ca-obj-name-btn" ' + nameActionAttr + '>' + esc(o.name) + '</button>' + collabTag + '</div></td>'
-        + '<td><span class="ca-obj-code">' + esc(o.code) + '</span></td>'
-        + '<td><span class="ca-tag ca-tag-gray">' + esc(o.kind) + '</span></td>'
+        + '<td><button type="button" class="ca-obj-code-btn" ' + nameActionAttr + '>' + esc(o.code) + '</button></td>'
+        + '<td><span class="ca-obj-name">' + esc(o.name) + '</span></td>'
+        + '<td>' + esc(o.kind) + '</td>'
         + '<td>' + esc(o.app) + '</td>'
-        + '<td style="color:var(--text-secondary);font-size:var(--font-size-12);white-space:nowrap">' + esc(o.updatedAt) + '</td>'
+        + '<td style="color:var(--text);white-space:nowrap">' + esc(o.updatedAt) + '</td>'
         + '<td><div class="ca-actions">'
-        +   '<button type="button" class="ca-act-btn" data-obj-docs="' + esc(o.id) + '">文档 (' + o.docs.length + ')</button>'
-        +   devBtn
+        +   '<button type="button" class="ca-act-btn" data-obj-detail="' + esc(o.id) + '">查看详情</button>'
         + '</div></td>'
         + '</tr>';
     }).join('');
@@ -752,10 +1420,10 @@ export function initCosmicAssets() {
       });
     });
 
-    $$('[data-obj-docs]', tbody).forEach(function (btn) {
+    $$('[data-obj-detail]', tbody).forEach(function (btn) {
       btn.addEventListener('click', function () {
-        const obj = COSMIC_OBJECTS.find(x => x.id === btn.getAttribute('data-obj-docs'));
-        if (obj) openObjectDocsModal(obj);
+        const obj = COSMIC_OBJECTS.find(x => x.id === btn.getAttribute('data-obj-detail'));
+        if (obj) openObjectDetailModal(obj);
       });
     });
 
@@ -765,7 +1433,19 @@ export function initCosmicAssets() {
         if (obj) openObjectPreviewInChat(obj);
       });
     });
+
+    updateObjSortArrows();
   }
+
+  $$('#view-apps .ca-table th[data-sort]').forEach(function (th) {
+    th.addEventListener('click', function () {
+      const key = th.getAttribute('data-sort');
+      const sort = getObjectSort();
+      objSortKey = key;
+      objSortDir = sort.key === key && sort.direction === 'asc' ? 'desc' : 'asc';
+      renderTable();
+    });
+  });
 
   function applyMainTab(tab) {
     currentMainTab = tab;
@@ -784,9 +1464,14 @@ export function initCosmicAssets() {
 
   $$('.ca-filter-pill', panel).forEach(function (pill) {
     pill.addEventListener('click', function () {
-      $$('.ca-filter-pill', panel).forEach(p => p.classList.remove('active'));
-      pill.classList.add('active');
-      currentFilter = pill.getAttribute('data-ca-filter') || 'all';
+      $$('.ca-filter-pill', panel).forEach(function (p) {
+        const on = p === pill;
+        p.classList.toggle('active', on);
+        p.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      const nextFilter = pill.getAttribute('data-ca-filter') || 'all';
+      if (nextFilter !== currentFilter && (nextFilter === 'recent' || currentFilter === 'recent')) objSortKey = '';
+      currentFilter = nextFilter;
       renderTable();
     });
   });
@@ -845,28 +1530,28 @@ export function initCosmicAssets() {
     const entryCols = (tpl.entryColumns || []).map(c => c.label).join('、');
     const summaryDoc = {
       id: 'd-gen-' + (++deliveredSeq),
-      title: tpl.title + '开发实现摘要.md',
-      stage: '开发实现',
+      title: tpl.title + '-架构设计-开发实现-v1.0.md',
+      type: '架构设计',
       source: '本地会话',
       scope: 'local',
-      version: 'v1.0',
+      updatedAt: '12-01 11:45', version: 'v1.0',
       canContinue: true,
-      content: '# ' + tpl.title + '\n\n- 所属应用：' + (detail.app || tpl.app) + '\n- 主表字段：' + headFields + '等（共 ' + (tpl.fields || []).length + ' 项）\n- ' + (tpl.entryTitle || '单据明细') + '：' + entryCols + '\n- 业务插件：' + tpl.pluginName + '（' + tpl.pluginDesc + '）'
+      content: '# ' + tpl.title + '开发实现说明' + '\n\n## 1. 交付内容' + '\n- 所属应用：' + (detail.app || tpl.app) + '\n- 主表字段：' + headFields + '等（共 ' + (tpl.fields || []).length + ' 项）\n- ' + (tpl.entryTitle || '单据明细') + '：' + entryCols + '\n- 业务插件：' + tpl.pluginName + '（' + tpl.pluginDesc + '）' + '\n\n## 2. 质量校验' + '\n- DCS 静态扫描：0 阻断项\n- 插件注册与回读验证：通过\n- 冒烟用例：新增、修改、审核主流程通过' + '\n\n## 3. 后续建议' + '\n1. 在运行态完成新增、审核与金额计算验收\n2. 如需多级审批，按金额分级配置审批流\n3. 上下游单据联查按业务需要补充'
     };
 
     if (existingIdx > -1) {
-      const hit = COSMIC_OBJECTS.splice(existingIdx, 1)[0];
+      const hit = COSMIC_OBJECTS[existingIdx];
       hit.app = detail.app || hit.app;
       hit.env = envName;
       hit.recent = true;
       hit.isDraft = false;
       hit.updatedAt = '刚刚';
+      hit.updatedAtMs = Date.now();
       hit.evidence = { ...hit.evidence, config: true, smoke: true };
       hit.template = tpl;
       if (!hit.docs.some(d => d.title === summaryDoc.title)) {
         hit.docs.unshift(summaryDoc);
       }
-      COSMIC_OBJECTS.unshift(hit);
       if (activeSessionId) {
         objectSessionMap.set(hit.id, activeSessionId);
         if (hit.code) objectSessionMap.set(hit.code, activeSessionId);
@@ -875,6 +1560,7 @@ export function initCosmicAssets() {
       const code = isCustom ? ('kdtest_biz_' + String(deliveredSeq).padStart(2, '0')) : tpl.code;
       const newObj = {
         id: 'obj-gen-' + deliveredSeq,
+        createdAt: Date.now(),
         name: tpl.title,
         code: code,
         kind: '单据',
@@ -883,6 +1569,7 @@ export function initCosmicAssets() {
         createdByMe: true,
         recent: true,
         updatedAt: '刚刚',
+        updatedAtMs: Date.now(),
         tier: 'large',
         evidence: { config: true, smoke: true, uat: false, released: false },
         template: { ...tpl, code: code },
@@ -914,6 +1601,7 @@ export function initCosmicAssets() {
     if (hit) {
       hit.evidence = { ...hit.evidence, config: true, smoke: true, uat: true };
       hit.updatedAt = '刚刚';
+      hit.updatedAtMs = Date.now();
       renderTable();
     }
     if (activeWorkItem) {
@@ -942,7 +1630,7 @@ export function initCosmicAssets() {
       + '<button type="button" class="ca-doc-close" data-import-close aria-label="关闭">✕</button>'
       + '</header>'
       + '<div class="ca-import-body">'
-      + '<div class="ca-import-search"><input type="search" id="caImportSearch" placeholder="搜索对象名称、编码或所属应用" autocomplete="off"></div>'
+      + '<div class="ca-import-search"><input type="search" id="caImportSearch" placeholder="搜索名称、编码或所属应用" autocomplete="off"></div>'
       + '<div class="ca-import-list" id="caImportList"></div>'
       + '</div>'
       + '<footer class="ca-doc-foot ca-import-foot">'
@@ -1011,6 +1699,7 @@ export function initCosmicAssets() {
         added++;
         COSMIC_OBJECTS.unshift({
           id: 'obj-imp-' + c.code,
+          createdAt: c.createdAt,
           name: c.name,
           code: c.code,
           kind: c.kind,
@@ -1019,16 +1708,17 @@ export function initCosmicAssets() {
           createdByMe: false,
           recent: true,
           updatedAt: '刚刚',
+          updatedAtMs: Date.now(),
           tier: 'small',
           evidence: { config: true, smoke: true, uat: true, released: false },
           docs: [
             {
               id: 'd-imp-' + c.code,
-              title: c.name + '环境基线说明.md',
-              stage: '环境引入',
+              title: c.name + '-架构设计-环境基线-v1.0.md',
+              type: '架构设计',
               source: '环境基线',
               scope: 'local',
-              version: 'v1.0',
+              updatedAt: '12-01 14:10', version: 'v1.0',
               canContinue: true,
               content: '# ' + c.name + '（' + c.code + '）\n\n- 来源环境：' + envName + '\n- 所属应用：' + c.app + '\n- 说明：从开发环境引入的历史存量对象，可直接点「开发」发起字段调整、插件扩展或逻辑改造。'
             }

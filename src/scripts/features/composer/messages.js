@@ -12,6 +12,7 @@ import { taskExecutionStages } from '../tasks-v2/task-execution.js';
 import { conversationTaskId, set_conversationTaskId } from './sessions.js';
 import { renderConversationTaskReference } from './task-conversation.js';
 import { openChatDocViewer } from './doc-viewer.js';
+import { renderAttachmentCards } from './attachments.js';
 /* 对话：发送按钮、消息列表、消息气泡与产物卡片、任务会话统一文案格式（拆自 composer.js） */
 
 /* ---------- composer input + send ---------- */
@@ -129,14 +130,23 @@ function setComposerTaskReference(taskId) {
 function scrollChatBottom(){ chatMessages.scrollTop=chatMessages.scrollHeight; }
 
 /* chips：{skill, app}，苍穹应用会话在气泡开头显示技能与关联应用胶囊（与客户端一致） */
-function appendUserMessage(text, chips){
+function appendUserMessage(text, chips, attachments){
   var msg=document.createElement('div');
   msg.className='message user';
   var chipHtml=chips?.skill
     ? '<span class="message-user-chips"><span class="message-user-skill"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 8-4 4 4 4"/><path d="m15 8 4 4-4 4"/></svg>'+escapeHtml(chips.skill)+'</span>'
       +(chips.app?'<span class="message-user-app">'+escapeHtml(chips.app)+'</span>':'')+'</span>'
     : '';
-  msg.innerHTML='<div class="message-content"><p>'+chipHtml+escapeHtml(text)+'</p></div>';
+  const body = !text && attachments?.length ? '' : '<p>'+chipHtml+escapeHtml(text)+'</p>';
+  msg.innerHTML='<div class="message-content">'+body+'</div>';
+  if (attachments?.length) {
+    const list = document.createElement('div');
+    list.className = 'chat-file-list';
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', '附件');
+    renderAttachmentCards(list, attachments);
+    msg.querySelector('.message-content').prepend(list);
+  }
   messagesList.appendChild(msg);
   scrollChatBottom();
 }

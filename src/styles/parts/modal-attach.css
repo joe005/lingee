@@ -1,4 +1,11 @@
   /* ============ 附件弹窗 ============ */
+  .attach-toast-file-icon {
+    width: 16px;
+    height: 16px;
+    margin-inline-end: 4px;
+    vertical-align: middle;
+  }
+
   .modal-overlay{
     position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;
     display:flex;align-items:center;justify-content:center;

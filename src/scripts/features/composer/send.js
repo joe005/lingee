@@ -1,9 +1,11 @@
 import { $ } from '../../core/dom.js';
 import { toast } from '../../core/toast.js';
-import { input, showView } from '../../core/view.js';
+import { input, showView, viewChat } from '../../core/view.js';
 import { appChip, appDd, chatAppDd, selectChatApp } from '../attach-app.js';
 import { syncTogglePreviewBtn } from '../chat.js';
 import { closePropEditor } from '../cosmic-prop-editor.js';
+import { getEnvOptions } from '../env.js';
+import { findCosmicCapabilityExample } from '../cosmic-capabilities.js';
 import { appendAskCard, appendAutoNote, autoMatch } from '../expert/automatch.js';
 import { renderExpertChips } from '../expert/chips.js';
 import { MODEL_TIERS, pendingInputs } from '../expert/data.js';
@@ -17,7 +19,13 @@ import { builderInputText, handleAssetCreateMessage, renderAssetEditChat } from 
 import { answerTaskQuestion, getConversationTask, renderChatTaskSide, renderConversationTaskReference } from './task-conversation.js';
 import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, set_chatViewerActiveKey, set_chatViewerTabs } from './doc-viewer.js';
 import { simulateAIResponse } from './stream.js';
+import { renderDraftAttachments } from './attachments.js';
+import { addCosmicRequirementsFollowUp } from './cosmic-requirements-demo.js';
+import { updatePredictedPrompt } from './predicted-prompt.js';
 import { handleLocalEnvSend } from './local-env-chat.js';
+import { handleCosmicEnvInstallSend, readCosmicInstallRequest, startCosmicEnvInstall } from './cosmic-env-install.js';
+import { handleCodeRuleSend, isCodeRulePrompt, startCodeRuleSession } from './cosmic-coderule-chat.js';
+import { handleCosmicTeamDevelopmentSend, startCosmicTeamDevelopment } from './cosmic-team-dev.js';
 import { handleGitInstallSend } from './git-install-chat.js';
 import { renderPreviewRepairConversation } from './preview-repair.js';
 import { resolveCosmicFormTemplate } from '../cosmic-form-catalog.js';
@@ -32,7 +40,37 @@ function doSend(automatic){
   /* 苍穹应用模式未选择关联应用时拦截；带任务关联的会话不依赖关联应用 */
   var modeEl=$('.mode-item.checked');
   var currentMode=modeEl?modeEl.getAttribute('data-val'):'';
+  var linkedTask = getConversationTask();
+  var cosmicExample = !linkedTask && currentMode === '苍穹应用' ? findCosmicCapabilityExample(t) : null;
   if(automatic !== true && newtaskSendInterceptor && !getConversationTask() && newtaskSendInterceptor(t, currentMode)){ input.innerHTML=''; refreshSend(); return; }
+  if (automatic !== true && !linkedTask && startCosmicTeamDevelopment(t)) {
+    input.textContent = '';
+    refreshSend();
+    return;
+  }
+  if (automatic !== true && currentMode === '苍穹应用' && !linkedTask) {
+    const installRequest = readCosmicInstallRequest(t);
+    if (installRequest) {
+      startCosmicEnvInstall(installRequest.prompt, installRequest.draft);
+      input.innerHTML = '';
+      refreshSend();
+      return;
+    }
+    const environments = getEnvOptions();
+    const current = environments.find(environment => environment.enabled);
+    if (!environments.length || (cosmicExample && (!current || current.pending))) {
+      toast(current?.pending ? '请先完成环境授权' : '请先选择环境','error');
+      $('#ntEnvDropdown [data-chip]').focus();
+      return;
+    }
+  }
+  /* 编码规则：走技能式多轮询问会话（业务对象 → 拆分确认 → 保存 → 启用），不直接出示例产物 */
+  if(automatic !== true && cosmicExample && cosmicExample.id==='numbering' && !linkedTask){
+    startCodeRuleSession(t);
+    input.innerHTML='';
+    refreshSend();
+    return;
+  }
   if(automatic !== true && currentMode==='苍穹应用' && appChip.classList.contains('muted') && !getConversationTask()){
     toast('请先选择关联应用','error');
     appDd.classList.remove('error');
@@ -46,7 +84,6 @@ function doSend(automatic){
     var am=autoMatch(t);
     if(am){ set_activePick(am); renderExpertChips(); autoPicked=true; }
   }
-  var linkedTask = getConversationTask();
   var cosmicAppName = !linkedTask && currentMode==='苍穹应用' && !appChip.classList.contains('muted')
     ? $('.chip-label',appChip).textContent.trim() : '';
   showView('chat',{cosmicApp:!!cosmicAppName});
@@ -66,8 +103,9 @@ function doSend(automatic){
   closeChatDocViewer();
   set_chatViewerTabs([]);
   set_chatViewerActiveKey(null);
-  $('#chatTitle').textContent = linkedTask ? linkedTask.title : t.slice(0, 60);
+  $('#chatTitle').textContent = linkedTask?.title || cosmicExample?.title || t.slice(0, 60);
   var session = createChatSession($('#chatTitle').textContent, activeSessionTaskId, cosmicAppName);
+  if (cosmicExample) session.projectId = 'cosmic-app-dev';
   var exchangeIndex = addSessionExchange(t);
   renderChatTaskSide();
   renderConversationTaskReference();
@@ -96,7 +134,7 @@ function doSend(automatic){
   } else {
     /* 独立演示会话按输入内容匹配对应苍穹示例应用。 */
     var matchedTpl = resolveCosmicFormTemplate(t);
-    selectChatApp(cosmicAppName || (matchedTpl ? matchedTpl.app : '采购订单管理'));
+    selectChatApp(cosmicAppName || (matchedTpl ? matchedTpl.app : '采购管理'));
     chatAppDd.classList.add('disabled');
   }
 }
@@ -122,15 +160,45 @@ function sendComposerText(text){
 /* ---------- chat composer 发送 ---------- */
 var chatInput=$('#chatInput');
 var chatSendBtn=$('#chatSendBtn');
-function refreshChatSend(){ chatSendBtn.classList.toggle('active', builderInputText().length>0); }
+function refreshChatSend(){
+  const session = chatSessions.find(row => row.id === activeSessionId);
+  chatSendBtn.classList.toggle('active', Boolean(builderInputText() || session?.draftAttachments?.length));
+  updatePredictedPrompt(chatInput, session);
+}
 /* 演示流程（如智能体开发）可临时接管会话发送；返回 true 表示已处理 */
 var chatSendInterceptor=null;
 function setChatSendInterceptor(fn){ chatSendInterceptor=typeof fn==='function'?fn:null; }
 function chatDoSend(){
   var t=builderInputText();
-  if(!t){ chatInput.focus(); return; }
-  if(chatSendInterceptor&&chatSendInterceptor(t)){ chatInput.innerHTML=''; refreshChatSend(); return; }
+  var session = chatSessions.find(row => row.id === activeSessionId);
+  const hasAttachments = Boolean(session?.draftAttachments?.length);
+  if(!t&&!hasAttachments){ chatInput.focus(); return; }
+  if (session?.cosmicRequirementsDemo) {
+    addCosmicRequirementsFollowUp(session, t);
+    chatInput.textContent = '';
+    refreshChatSend();
+    return;
+  }
+  if(!hasAttachments&&chatSendInterceptor&&chatSendInterceptor(t)){ chatInput.innerHTML=''; refreshChatSend(); return; }
   if(handleLocalEnvSend(t)){ chatInput.innerHTML=''; refreshChatSend(); chatInput.focus(); return; }
+  if (handleCosmicEnvInstallSend(t)) {
+    chatInput.innerHTML = '';
+    refreshChatSend();
+    if (!viewChat.classList.contains('hidden')) chatInput.focus();
+    return;
+  }
+  if (handleCodeRuleSend(t)) { chatInput.innerHTML = ''; refreshChatSend(); return; }
+  if (!hasAttachments && isCodeRulePrompt(t) && !session?.cosmicCodeRule) {
+    startCodeRuleSession(t);
+    chatInput.innerHTML = '';
+    refreshChatSend();
+    return;
+  }
+  if (handleCosmicTeamDevelopmentSend(t)) {
+    chatInput.textContent = '';
+    refreshChatSend();
+    return;
+  }
   if(handleGitInstallSend(t)){ chatInput.innerHTML=''; refreshChatSend(); chatInput.focus(); return; }
   var repairSession = chatSessions.find(function (row) { return row.id === activeSessionId && row.previewRepair; });
   if (repairSession) {
@@ -172,17 +240,19 @@ function chatDoSend(){
   var creation = chatSessions.find(function (row) { return row.id === activeSessionId && row.taskCreate; });
   if (creation) { if (answerTaskCreateMessage(creation, t)) { chatInput.innerHTML=''; refreshChatSend(); } chatInput.focus(); return; }
   if (answerTaskQuestion(t)) { chatInput.innerHTML=''; refreshChatSend(); return; }
-  var session = chatSessions.find(function (row) { return row.id === activeSessionId; }) || createChatSession($('#chatTitle').textContent || t.slice(0, 60),activeSessionTaskId);
+  session ||= createChatSession($('#chatTitle').textContent || t.slice(0, 60),activeSessionTaskId);
   var exchangeIndex = addSessionExchange(t);
+  const attachments = session.exchanges[exchangeIndex].attachments;
+  if (hasAttachments) renderDraftAttachments(session);
   renderChatTaskSide();
   var empty=$('#chatEmpty');
   if(empty) empty.remove();
-  appendUserMessage(t, session.cosmicAppName ? {skill:'cosmic-app-builder', app:session.cosmicAppName} : null);
+  appendUserMessage(t, session.cosmicAppName && t ? {skill:'cosmic-app-builder', app:session.cosmicAppName} : null, attachments);
   chatInput.innerHTML=''; refreshChatSend();
   var task = tkGetTasks().find(function (row) { return row.id === activeSessionTaskId; });
   var responseEl=appendAssistantMessage(resolveChatTeam(session, task));
   set_activeResponseRun(activeResponseRun + 1);
-  simulateAIResponse(responseEl,false,task,t,function () { finishSessionExchange(session.id, exchangeIndex); });
+  simulateAIResponse(responseEl,false,task,t,function () { finishSessionExchange(session.id, exchangeIndex); },attachments);
   chatInput.focus();
 }
 

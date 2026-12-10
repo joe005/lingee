@@ -9,6 +9,7 @@ import { scrollChatBottom } from './messages.js';
 import { activeResponseRun, activeSessionId, activeSessionTaskId, chatSessions, rememberActiveChatSession, renderChatSessions, saveChatSessions, set_activeResponseRun, set_activeSessionId, set_activeSessionTaskId } from './sessions.js';
 import { renderChatTaskSide } from './task-conversation.js';
 import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, set_chatViewerActiveKey, set_chatViewerTabs } from './doc-viewer.js';
+import { renderChatNextPrompts } from './next-prompts.js';
 /* 任务对话：会话内「确认」按钮——确认产物、流转下一阶段（拆自 composer.js） */
 
 /* ---------- 任务会话「确认」按钮：执行结束确认产物、流转下一阶段 ---------- */
@@ -82,6 +83,7 @@ function markChatStageEnd(stage, done) {
     scrollChatBottom();
   }
   renderChatSessions();
+  renderChatNextPrompts();
 }
 /* 开发阶段通过评审要把产物提交并推送到仓库：本阶段执行人是自己且本机没有 Git 时先引导安装 */
 function chatStageNeedsGit(task) {
@@ -136,6 +138,7 @@ function clearChatTaskSide() {
   set_activeResponseRun(activeResponseRun + 1);
   renderChatTaskSide();
   renderChatSessions();
+  renderChatNextPrompts();
 }
 /* 从应用/智能体卡片打开独立演示对话：脱离上一个任务会话并收起产物预览 */
 function resetChatForStandalone() {

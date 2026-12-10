@@ -90,10 +90,11 @@ export function renderArtifactPreview(artifact, headingTag = 'strong') {
   }).join('');
 }
 
-/* 产物正文块：p 段落、ul/ol 列表、table 表格、code 代码、note 提示；兼容旧的 text 字段。 */
+/* 产物正文块：heading 小节标题、p 段落、ul/ol 列表、table 表格、code 代码、note 提示；兼容旧的 text 字段。 */
 export function renderArtifactBlocks(section) {
   var blocks = section.blocks || (section.text ? [{ p: section.text }] : []);
   return blocks.map(function (b) {
+    if (b.heading) return '<h3>' + escapeHtml(b.heading) + '</h3>';
     if (b.p) return '<p class="tk-doc-p">' + escapeHtml(b.p) + '</p>';
     if (b.ul || b.ol) {
       var tag = b.ul ? 'ul' : 'ol';

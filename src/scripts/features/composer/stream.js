@@ -6,7 +6,11 @@ import { activeResponseRun, activeSessionId, chatSessions, renderChatSessions, s
 import { switchPreviewTab } from './preview.js';
 import { appendTurnFooter } from './turn-footer.js';
 import { appendTurnProcess } from './turn-process.js';
+import { renderChatNextPrompts } from './next-prompts.js';
 import { applyCosmicPreviewTemplate, buildCosmicFollowUpProcess, buildCosmicFollowUpReply, buildCosmicProcess, buildCosmicReply, classifyCosmicDevPrompt, getActiveCosmicTemplate, resolveCosmicFollowUp, resolveCosmicFormTemplate } from '../cosmic-form-catalog.js';
+import { findCosmicCapabilityExample } from '../cosmic-capabilities.js';
+import { openChatArtifactViewer } from './doc-viewer.js';
+import { syncTogglePreviewBtn } from '../chat.js';
 /* 对话：Markdown 渲染、流式输出、模拟 AI 回复（拆自 composer.js） */
 
 /* 苍穹应用开发会话的演示脚本，按客户端真实会话的节奏编排：先过程（叙述 + 工具汇总），再给收尾汇总和产物卡片 */
@@ -327,8 +331,21 @@ function appendTaskReadingSummary(responseEl, task) {
   responseEl.appendChild(thinking);
 }
 
-function simulateAIResponse(responseEl,instant,task,prompt,onDone){
+function simulateAIResponse(responseEl,instant,task,prompt,onDone,attachments = []){
   var run = activeResponseRun;
+  var session = !task && chatSessions.find(row => row.id === activeSessionId);
+  var example = session?.cosmicAppName ? findCosmicCapabilityExample(prompt) : null;
+  var exampleArtifact = example && (example.buildArtifact?.(session.cosmicAppName) || {
+    id:example.id, type:example.label, docTitle:example.title, sections:example.sections, render:example.render,
+  });
+  var exampleSteps = example && (example.processSteps || [
+    { say:'确认目标应用和示例的交付范围。', tools:[{kind:'skill',text:'cosmic-app-builder'}] },
+    { say:example.process },
+  ]);
+  if (example) {
+    document.getElementById('view-chat').classList.remove('preview-open');
+    syncTogglePreviewBtn();
+  }
   /* 所有会话直接流式输出结果，不展示打钩进度。 */
   var taskResultText=task ? buildTaskResultText(task) : '';
   var timeline=document.createElement('div');
@@ -339,9 +356,8 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
   var completed=false;
   var cancelStream=null;
   var watchdog=null;
-  var startedAt=Date.now();
   /* 回复尾：使用与真实工程节奏一致的展示耗时，避免演示中出现“2秒完成”的失真感 */
-  var displayMs = task ? taskDisplayDurationMs(task) : COSMIC_HISTORY_MS;
+  var displayMs = task ? taskDisplayDurationMs(task) : example ? 3000 : COSMIC_HISTORY_MS;
   function appendFooter(text){
     var identity=responseEl.parentElement && responseEl.parentElement.querySelector('.chat-agent-identity strong');
     appendTurnFooter(responseEl,{
@@ -350,7 +366,7 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
       agentName:identity ? identity.textContent : '',
       onRegenerate:task ? null : function(){
         responseEl.replaceChildren();
-        simulateAIResponse(responseEl,false,null,prompt);
+        simulateAIResponse(responseEl,false,null,prompt,undefined,attachments);
       }
     });
   }
@@ -370,17 +386,18 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
       saveChatSessions();
       renderChatSessions();
     }
+    renderChatNextPrompts();
   }
   var viewChatEl = document.getElementById('view-chat');
   var isCosmicMode = !!(viewChatEl && viewChatEl.classList.contains('cosmic-app-session'));
-  var devIntent = task ? { isDev: false } : classifyCosmicDevPrompt(prompt, isCosmicMode);
-  var isPureQa = !task && !devIntent.isDev;
+  var devIntent = (task || example || (attachments.length && !prompt)) ? { isDev: false } : classifyCosmicDevPrompt(prompt, isCosmicMode);
+  var isPureQa = !task && !example && !devIntent.isDev;
   var curSession = chatSessions.find(function (row) { return row.id === activeSessionId; });
   var isMultiTurn = !!(curSession && curSession.exchanges && curSession.exchanges.length > 1);
-  var followUp = (!task && !isPureQa && isMultiTurn) ? resolveCosmicFollowUp(prompt, getActiveCosmicTemplate()) : null;
+  var followUp = (!task && !example && !isPureQa && isMultiTurn) ? resolveCosmicFollowUp(prompt, getActiveCosmicTemplate()) : null;
   var cosmicTpl = followUp
     ? followUp.template
-    : ((!task && !isPureQa) ? resolveCosmicFormTemplate(prompt) : null);
+    : ((!task && !example && !isPureQa) ? resolveCosmicFormTemplate(prompt) : null);
   var cosmicProcess = followUp
     ? buildCosmicFollowUpProcess(cosmicTpl, followUp.actionSummary)
     : (cosmicTpl ? buildCosmicProcess(cosmicTpl) : (isPureQa ? [{ say: '检索苍穹开发规范与接口文档，整理回答。', tools: [{ kind: 'search', text: String(prompt || '').slice(0, 28) }] }] : COSMIC_PROCESS));
@@ -392,7 +409,7 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
         ? '这是一个只读查询/问答诉求，未触发开发变更流程。\n\n- **说明**：针对「' + String(prompt || '当前问题').slice(0, 40) + '」，可以直接参考苍穹开发文档或现有单据元数据配置，不会改动当前环境中的表单与插件。\n- **如需直接开发**：告诉我具体要新建的单据名称或需要修改的字段规则（例如「开发一个办公用品领用单」或「给费用报销单增加项目字段」），我将自动开启开发流程并同步实时预览。'
         : COSMIC_REPLY));
   var cosmicAssetDelivered = false;
-  if (!task && !isPureQa && cosmicTpl) {
+  if (!task && !example && !isPureQa && cosmicTpl) {
     document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-start', {
       detail: {
         template: cosmicTpl,
@@ -404,7 +421,7 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
     document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-hide'));
   }
   function notifyCosmicAssetDelivered(){
-    if (task || isPureQa || !cosmicTpl || cosmicAssetDelivered) return;
+    if (task || example || isPureQa || !cosmicTpl || cosmicAssetDelivered) return;
     cosmicAssetDelivered = true;
     var appChipLabel = document.querySelector('#chatAppDropdown .chip-label');
     var selectedApp = appChipLabel ? appChipLabel.textContent.trim() : '';
@@ -414,6 +431,44 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
     }));
   }
 
+  var finalText = task ? taskResultText : example
+    ? (example.reply || '已为「' + example.title + '」生成模拟产物。\n\n可查看' + example.output + '。')
+    : cosmicReply;
+  const processSteps = task ? buildTaskProcessSteps(task) : example ? exampleSteps : cosmicProcess;
+  let steps = processSteps;
+  if (attachments.length) {
+    const received = '已收到 ' + attachments.length + ' 个附件。';
+    const attachmentStep = { say:received, tools:[{ kind:'tool', name:'会话附件', text:attachments.map(file => file.title).join('、') }] };
+    steps = prompt ? [attachmentStep, ...processSteps] : [attachmentStep];
+    finalText = received + (prompt ? '\n\n' + finalText : '你希望我根据这些文件做什么？');
+  }
+  function appendResultArtifact(result) {
+    if (task) { appendTaskArtifact(result, task, true); return; }
+    if (!example) {
+      if (isPureQa) return;
+      const card = createCosmicArtifactCard(cosmicTpl);
+      result.appendChild(card);
+      card._openPreview();
+      notifyCosmicAssetDelivered();
+      return;
+    }
+    const isRequirementsDocument = exampleArtifact.type === 'PRD';
+    const card = createArtifactCard({
+      title:exampleArtifact.docTitle,
+      desc:example.output,
+      variant:isRequirementsDocument ? undefined : 'app',
+      onOpen:() => openChatArtifactViewer('session:' + session.id, exampleArtifact, isRequirementsDocument),
+    });
+    card.setAttribute('role', 'button');
+    card.tabIndex = 0;
+    card.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      card.click();
+    });
+    result.appendChild(card);
+    if (!instant && isRequirementsDocument) card._openPreview();
+  }
   function showCompletedResult(){
     if(completed || run !== activeResponseRun || !responseEl.isConnected)return;
     if(cancelStream)cancelStream();
@@ -421,18 +476,15 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
     timeline.replaceChildren();
     var result=createFinalResult(false);
     timeline.appendChild(result);
-    var artifact=(task || isPureQa) ? null : createCosmicArtifactCard(cosmicTpl);
-    var finalText=task ? taskResultText : cosmicReply;
     result.querySelector('.markdown-content').innerHTML=renderMarkdown(finalText);
-    if(task)appendTaskArtifact(result,task,true);
-    else if (!isPureQa) { result.appendChild(artifact); artifact._openPreview(); notifyCosmicAssetDelivered(); }
+    appendResultArtifact(result);
     appendFooter(finalText);
     scrollChatBottom();
     finishRun();
   }
 
   if(instant){
-    process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : cosmicProcess,{instant:true,durationMs:displayMs,displayDurationMs:displayMs,before:timeline});
+    process=appendTurnProcess(responseEl,steps,{instant:true,durationMs:displayMs,displayDurationMs:displayMs,before:timeline});
     showCompletedResult();
     return;
   }
@@ -444,17 +496,15 @@ function simulateAIResponse(responseEl,instant,task,prompt,onDone){
     var result=createFinalResult(false);
     timeline.appendChild(result);
     var mc=result.querySelector('.markdown-content');
-    var text=task ? taskResultText : cosmicReply;
-    cancelStream=streamText(mc,text,function(){
+    cancelStream=streamText(mc,finalText,function(){
       if (completed || run !== activeResponseRun || !responseEl.isConnected) return;
-      if (task) appendTaskArtifact(result,task,true);
-      else if (!isPureQa) { var completedArtifact=createCosmicArtifactCard(cosmicTpl); result.appendChild(completedArtifact); completedArtifact._openPreview(); notifyCosmicAssetDelivered(); }
-      appendFooter(text);
+      appendResultArtifact(result);
+      appendFooter(finalText);
       scrollChatBottom();
       finishRun();
     }, task ? TASK_STREAM_PACE : COSMIC_STREAM_PACE);
   }
-  process=appendTurnProcess(responseEl,task ? buildTaskProcessSteps(task) : cosmicProcess,{before:timeline,displayDurationMs:displayMs,onDone:beginStream});
+  process=appendTurnProcess(responseEl,steps,{before:timeline,displayDurationMs:displayMs,onDone:beginStream});
 }
 /* 苍穹应用产物卡片：与客户端一致，标题 + 「查看实体、插件、页面等配置结果」，点击打开右侧对应单据预览 */
 function createCosmicArtifactCard(tpl){

@@ -1,5 +1,7 @@
   /* ============ 应用开发 (我的应用) ============ */
-  #view-apps,#view-skills,#view-agents,#view-components,#view-experts{background:#fafafa;overflow-y:auto;padding:34px 40px 56px;position:relative;align-items:center}
+  #view-apps,#view-skills,#view-agents,#view-components,#view-experts{overflow-y:auto;padding:34px 40px 56px;position:relative;align-items:center}
+  #view-apps,#view-skills,#view-agents,#view-components{background:var(--canvas-bg)}
+  #view-experts{background:var(--fill-1)}
   #view-apps:before,#view-skills:before,#view-agents:before,#view-components:before,#view-experts:before{content:"";position:absolute;right:40px;bottom:40px;width:55%;height:60%;
     background-image:radial-gradient(circle, #ececec 1.4px, transparent 1.6px);
     background-size:22px 22px;-webkit-mask-image:linear-gradient(135deg,transparent 45%,#000);
@@ -181,3 +183,13 @@
 /* 开发菜单页面与协作开发的设计稿内容宽度对齐。 */
 :is(#view-apps,#view-agents,#view-skills) { padding-left:16px; padding-right:16px; box-sizing:border-box; }
 :is(#view-apps,#view-agents,#view-skills) > * { max-width:1160px; box-sizing:border-box; }
+
+/* 应用开发：标题、工具栏、筛选与表头固定，仅表格内部滚动 */
+#view-apps{display:flex;flex-direction:column;align-items:center;overflow:hidden}
+#view-apps > .apps-head,
+#view-apps > .apps-toolbar{flex:none}
+#view-apps > .ca-panel{flex:1 1 auto;min-height:0}
+#view-apps > .ca-panel > .ca-bar,
+#view-apps > .ca-panel > .ca-env-alert{flex:none}
+#view-apps > .ca-panel > .ca-table-card{flex:1 1 auto;min-height:0;overflow:auto}
+#view-apps > .apps-grid{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;padding-bottom:24px}

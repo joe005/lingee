@@ -1,0 +1,93 @@
+#view-chat .cosmic-env-summary {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+}
+
+#view-chat .cosmic-env-summary > div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px;
+}
+
+#view-chat .cosmic-env-summary dt { color: var(--text-secondary); }
+#view-chat .cosmic-env-summary dd { margin: 0; overflow-wrap: anywhere; }
+
+#view-chat .cosmic-env-delivery { margin: 16px 0; }
+#view-chat .cosmic-env-delivery h2 { margin: 0 0 8px; }
+#view-chat .cosmic-env-delivery .cosmic-env-summary { gap: 0; padding: 0; }
+#view-chat .cosmic-env-delivery .cosmic-env-summary > div { padding: 8px 12px; }
+#view-chat .cosmic-env-delivery .cosmic-env-summary > div + div { border-top: 1px solid var(--divider); }
+#view-chat .cosmic-env-delivery a { color: var(--brand); }
+
+#view-chat .cosmic-env-guide {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+#view-chat .cosmic-install-progress {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+}
+
+#view-chat .cosmic-install-head,
+#view-chat .cosmic-install-steps li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+#view-chat .cosmic-install-steps li > span:last-child {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+}
+
+#view-chat .cosmic-install-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#view-chat .cosmic-install-steps li {
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+#view-chat .cosmic-install-steps [data-status="installing"] { background: var(--brand-fill); }
+#view-chat .cosmic-install-steps [data-status="done"] > span:last-child { color: var(--success); }
+
+#view-chat .cosmic-install-meter {
+  display: grid;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+}
+
+#view-chat .cosmic-install-meter progress {
+  width: 100%;
+  accent-color: var(--brand);
+}
+
+#view-chat .cosmic-install-log {
+  margin: 0;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

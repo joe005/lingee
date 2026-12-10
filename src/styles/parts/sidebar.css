@@ -183,7 +183,7 @@
 
   .sub-item{
     display:flex;align-items:center;gap:10px;
-    padding:4px 12px 4px 14px;border-radius:8px;cursor:pointer;
+    padding:6px 12px 6px 14px;border-radius:8px;cursor:pointer;
     color:#3a3a3d;
   }
   .sub-item:hover{background:var(--hover)}
@@ -195,7 +195,7 @@
   .chat-session-heading:hover .chat-session-chevron,.chat-session-section.collapsed .chat-session-chevron{opacity:1}
   .chat-session-section.collapsed .chat-session-chevron{transform:rotate(-90deg)}
   .chat-session-section.collapsed:not(.searching) #chatSessionList{display:none}
-  .chat-session-entry{display:flex;align-items:center;gap:9px;width:100%;box-sizing:border-box;padding:7px 12px 7px 14px;border:0;border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:var(--font-size-14);text-align:left;cursor:pointer}
+  .chat-session-entry{display:flex;align-items:center;gap:10px;width:100%;box-sizing:border-box;padding:6px 12px 6px 14px;border:0;border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:var(--font-size-14);text-align:left;cursor:pointer}
   .chat-session-entry:hover{background:var(--hover)}
   .chat-session-entry.active{background:var(--fill-2)}
   .chat-session-entry .dot{width:7px;height:7px}
@@ -212,12 +212,14 @@
   .chat-project-folder.collapsed .chat-project-sessions{display:none}
   /* 项目会话区：浅灰圆角容器（参考 Codex）；flex 列让子项铺满整行 */
   .chat-project-sessions{display:flex;flex-direction:column;background:var(--fill-1);border-radius:10px;padding:3px;margin:2px 0 6px 2px}
-  .chat-project-sessions .chat-session-entry{padding-left:21px}
+  .chat-project-sessions .chat-session-entry{padding-left:17px}
   .chat-project-sessions .chat-session-entry.active{background:var(--hover)}
   .chat-project-more{align-self:flex-start;display:inline-flex;align-items:center;width:auto;margin-left:16px;padding:4px 5px;border:0;border-radius:8px;background:transparent;color:var(--neutral-500);font-size:var(--font-size-12);cursor:pointer}
   .chat-project-more:hover{background:var(--hover);color:var(--neutral-900)}
   .chat-project-more .txt{text-align:left}
   .dot{width:7px;height:7px;border-radius:50%;flex:none}
+  /* 已读会话保留圆点占位，保证同一列标题左边缘对齐 */
+  .dot.is-read{visibility:hidden}
   /* 运行中：蓝色圆点脉冲（对齐工程 status-dot[data-variant="running"]，1.5s 环扩散） */
   @keyframes dot-pulse{
     0%{box-shadow:0 0 0 0 var(--dot-ring-start)}
