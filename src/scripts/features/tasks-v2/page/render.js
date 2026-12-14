@@ -130,7 +130,8 @@ export function renderCard(t, opts) {
     var boardActionName = sharedAction.action;
     var boardAction = actionLabels[boardActionName] ? '<button type="button" class="tk-card-action" data-list-task-action="' + boardActionName + '" data-list-task-id="' + t.id + '">' + actionLabels[boardActionName] + '</button>' : '';
     var displayStatus = taskCardStatus(t);
-    var boardStatus = '<span class="tk-card-status" data-kind="' + displayStatus.kind + '">' + escapeHtml(displayStatus.badge) + '</span>';
+    var boardStatus = '<span class="tk-card-status" data-kind="' + displayStatus.kind + '">' + escapeHtml(displayStatus.badge) + '</span>'
+      + (t.pendingMerge?.repos?.length ? '<span class="tk-pending-merge-badge" title="存在 ' + t.pendingMerge.repos.length + ' 个仓库改动尚未合入目标分支">待合并</span>' : '');
     var boardTags = (props.type && t.issueType ? '<span class="tk-card-type">' + escapeHtml(taskTypeLabel(t.issueType)) + '</span>' : '')
       + (props.priority ? '<span class="tk-card-priority" data-priority="' + escapeHtml(t.priority) + '">' + escapeHtml(pri.name) + '</span>' : '')
       + (props.startDate && t.startDate ? '<span class="tk-card-due">' + fmtDate(t.startDate) + '</span>' : '');

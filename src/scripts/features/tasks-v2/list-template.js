@@ -86,7 +86,9 @@ function renderTaskListRow(t, opts, context) {
     ? '<span class="tk-list-card-label tk-list-priority" data-priority="' + e(t.priority) + '" title="优先级：' + e(pri.name) + '">' + e(pri.name) + '</span>' : '';
   return '<tr class="tk-row tk-list-card-row' + sel + (context.drawerTaskId === t.id ? ' detail-active' : '') + (depth ? ' tk-row--child' : '') + (hasChildren ? ' tk-row--parent' : '') + '" data-task-id="' + t.id + '" data-depth="' + depth + '" tabindex="0">'
     + '<td class="tk-list-card-cell" colspan="11"><div class="tk-list-card tk-list-card--' + info.kind + '">'
-    + '<div class="tk-list-card-main"><div class="tk-list-card-meta"><span class="tk-list-status" data-kind="' + cardStatus.kind + '">' + e(cardStatus.badge) + '</span><span class="tk-list-card-code">' + e(t.code) + '</span>'
+    + '<div class="tk-list-card-main"><div class="tk-list-card-meta"><span class="tk-list-status" data-kind="' + cardStatus.kind + '">' + e(cardStatus.badge) + '</span>'
+    + (t.pendingMerge?.repos?.length ? '<span class="tk-pending-merge-badge" title="存在 ' + t.pendingMerge.repos.length + ' 个仓库改动尚未合入目标分支">待合并</span>' : '')
+    + '<span class="tk-list-card-code">' + e(t.code) + '</span>'
     + (t.project ? '<span class="tk-list-card-project">' + e(tkGetTaskSpaceLabel(t)) + '</span>' : '') + '</div>'
     + '<div class="tk-list-card-title"><button type="button" class="tk-list-card-title-btn" title="' + e(t.title) + '">' + e(t.title) + '</button>' + toggle + childBadge + '</div>'
     + '<p class="tk-list-card-desc" title="' + e(hintTitle) + '">' + e(descText || info.hint) + '</p>'

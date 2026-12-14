@@ -29,8 +29,11 @@ function tkTaskBranch(task) {
   var branch = tkTaskBranchName(task);
   var started = !['planned', 'backlog'].includes(task.status) || !!task.executionStageId
     || (task.statusHistory || []).some(function (h) { return h && h.to === 'in_progress'; });
-  var state = delivery
-    ? { key: 'merged', label: '已交付到 ' + base, hint: '原型模拟交付记录：' + delivery.id }
+  var pendingCount = task.pendingMerge?.repos?.length || 0;
+  var state = pendingCount
+    ? { key: 'pending_merge', label: '待合并（' + pendingCount + ' 仓）', hint: '已暂不合并，任务分支改动尚未合入 ' + base + '，可随时点击「去合并」补合' }
+    : delivery
+      ? { key: 'merged', label: '已交付到 ' + base, hint: '原型模拟交付记录：' + delivery.id }
     : task.status === 'done'
       ? { key: 'unverified', label: '合并未核实', hint: '历史任务已完成，但无核实过的合并记录' }
     : task.status === 'cancelled'

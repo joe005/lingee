@@ -20,8 +20,10 @@ import { tkTaskBranch } from './git-branch.js';
 function renderTaskBranchRow(t) {
   var info = tkTaskBranch(t);
   if (!info) return '';
+  var pendingMerge = !!(t.pendingMerge?.repos?.length);
+  var mergeBtn = pendingMerge ? '<button type="button" class="tk-branch-merge-btn" data-tk-supplement-merge="' + t.id + '">去合并</button>' : '';
   return '<div class="tk-prop-row"><span>代码仓库</span><span class="tk-prop-val" title="' + escapeHtml(info.repo) + '">' + escapeHtml(info.repo) + '</span></div><div class="tk-prop-row"><span>代码分支</span><span class="tk-prop-val" title="' + escapeHtml(info.repo + ' · ' + info.state.hint) + '">'
-    + escapeHtml(info.branch) + ' → ' + escapeHtml(info.base) + ' · ' + escapeHtml(info.state.label) + '</span></div>';
+    + escapeHtml(info.branch) + ' → ' + escapeHtml(info.base) + ' · ' + escapeHtml(info.state.label) + mergeBtn + '</span></div>';
 }
 
 var drawerPreferredWidth = null;
@@ -746,6 +748,11 @@ els.tkDrawerBody.addEventListener('keydown', function (e) {
     }
   });
 els.tkDrawerBody.addEventListener('click', function (e) {
+    var supplementMergeBtn = e.target.closest('[data-tk-supplement-merge]');
+    if (supplementMergeBtn) {
+      document.dispatchEvent(new CustomEvent('lingee:code-delivery-supplement', { detail: { taskId: Number(supplementMergeBtn.getAttribute('data-tk-supplement-merge')) } }));
+      return;
+    }
     var labelRemove = e.target.closest('[data-label-remove]');
     if (labelRemove && taskViewState.drawerTaskId) {
       var taskForRemove = tkGetTasks().find(function(t) { return t.id === taskViewState.drawerTaskId; });

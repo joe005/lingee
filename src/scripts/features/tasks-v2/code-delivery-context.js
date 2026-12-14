@@ -47,10 +47,14 @@ export function taskCodeDeliveryContext(task) {
   };
 }
 
+export function taskHasPendingMerge(task) {
+  return !!(task?.pendingMerge?.repos?.length);
+}
+
 export function taskCodeDeliveryApprovalError(task) {
   const context = taskCodeDeliveryContext(task);
   if (!context) return '';
-  if (context.isDevelopment && (!context.last || context.last.developmentRound !== (task.stageReturns || []).length)) return '开发审核通过后需完成本轮分支合并，成功后才流转下一阶段。';
+  if (context.isDevelopment && !taskHasPendingMerge(task) && (!context.last || context.last.developmentRound !== (task.stageReturns || []).length)) return '开发审核通过后需完成本轮分支合并或选择暂不合并，成功后才流转下一阶段。';
   if (context.isTesting && context.last && !taskCodeTestArtifacts(task).length) return '当前阶段缺少关联本轮提测的测试报告，请先生成本轮阶段产物再审核。';
   return '';
 }

@@ -45,7 +45,7 @@ function independentRecords(p, all) {
     }
     const repositories = own.repositories || [];
     const saved = all[scopeKey(p, id)] || {};
-    const mergeMode = saved.mergeMode === 'mr' ? 'mr' : 'direct';
+    const mergeMode = saved.mergeMode === 'direct' ? 'direct' : 'mr';
     const autoDeleteBranch = saved.autoDeleteBranch !== false;
     values.push([scopeKey(p,id),{mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === own.defaultRepo) ? own.defaultRepo : repositories[0]?.key || '', mergeMode, autoDeleteBranch}]);
   }
@@ -68,7 +68,7 @@ export function buildRepoSave(p, wsId, fields) {
   const all = independentRecords(p,read());
   const repositories = (fields.repositories || (fields.repo ? [fields] : [])).map(row);
   const prev = all[scopeKey(p, wsId)] || {};
-  const mergeMode = fields.mergeMode ? (fields.mergeMode === 'mr' ? 'mr' : 'direct') : (prev.mergeMode === 'mr' ? 'mr' : 'direct');
+  const mergeMode = fields.mergeMode ? (fields.mergeMode === 'direct' ? 'direct' : 'mr') : (prev.mergeMode === 'direct' ? 'direct' : 'mr');
   const autoDeleteBranch = typeof fields.autoDeleteBranch === 'boolean' ? fields.autoDeleteBranch : prev.autoDeleteBranch !== false;
   const value = {mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === fields.defaultRepo) ? fields.defaultRepo : repositories[0]?.key || '', mergeMode, autoDeleteBranch};
   all[scopeKey(p, wsId)] = value;
@@ -144,9 +144,9 @@ export function buildTaskRepos(task, project) {
 }
 export function buildTaskIsMultiRepo(task, project) { return buildTaskRepos(task, project).length > 1; }
 export function buildSpaceMergePolicy(p, wsId = '') {
-  if (!p) return { mergeMode: 'direct', autoDeleteBranch: true };
+  if (!p) return { mergeMode: 'mr', autoDeleteBranch: true };
   const own = buildRepoOwn(p, wsId);
-  return { mergeMode: own.mergeMode === 'mr' ? 'mr' : 'direct', autoDeleteBranch: own.autoDeleteBranch !== false };
+  return { mergeMode: own.mergeMode === 'direct' ? 'direct' : 'mr', autoDeleteBranch: own.autoDeleteBranch !== false };
 }
 export function buildSaveSpaceMergePolicy(p, wsId, patch) {
   if (!p) return false;
