@@ -13,7 +13,13 @@ function currentStageName(task) {
   return taskExecutionStages(task).find(function (row) { return row.id === task.executionStageId; })?.name || '';
 }
 
+/* 方案 A：不改云端状态机、不新增独立「待合并」看板列，任务归列沿用原有规则，未合代码以「待合并」标签与详情「AI 合并」透出。 */
+export function deliveryCard() {
+  return null;
+}
+
 export function taskListKind(task) {
+  if (deliveryCard(task)) return deliveryCard(task);
   var me = tkCurrentUserId();
   var handlerId = tkCurrentStageHandlerId(task);
   var mine = !!me && handlerId === me;
@@ -56,6 +62,7 @@ export function taskNeedsMyAction(task) { return taskListKind(task).needsMe; }
 
 /* 看板和列表共用的任务卡片操作。 */
 export function taskCardAction(task) {
+  if (deliveryCard(task)) return deliveryCard(task);
   if (task.status !== 'done' && tkIsMyStageDone(task)) return {action:'artifacts',label:'查看产物',primary:false};
   var info = taskListKind(task);
   var action = info.action;
@@ -65,6 +72,7 @@ export function taskCardAction(task) {
 
 /* 阶段完成是个人视角的展示标签，不改变任务状态或操作权限。 */
 export function taskCardStatus(task) {
+  if (deliveryCard(task)) return deliveryCard(task);
   if (task.status !== "done" && tkIsMyStageDone(task)) return {kind:"stage_done",badge:"阶段完成"};
   return taskListKind(task);
 }

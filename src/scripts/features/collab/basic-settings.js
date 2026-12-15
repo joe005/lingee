@@ -92,16 +92,6 @@ function repoPolicySection(p, ws, editable) {
     + '<div class="cv-repo-section-head"><h3>分支与合并设置</h3></div>'
     + '<div class="cv-repo-policy-card">'
     + '<div class="cv-repo-policy-row">'
-    + '<div class="cv-repo-policy-meta"><div class="cv-repo-policy-title">合并方式</div><p class="cv-repo-policy-desc">'
-    + (policy.mergeMode === 'direct'
-      ? '阶段审核通过时弹出确认框并直接合入目标分支；仅建议用于非受保护的开发集成分支，核心主分支建议开启分支保护或使用 MR/PR'
-      : '阶段审核通过时在代码平台发起 MR/PR 并核实合入（默认，天然承接 Code Review 与 CI 门禁）')
-    + '</p></div>'
-    + '<div class="cv-repo-policy-seg" role="radiogroup" aria-label="合并方式">'
-    + '<button type="button" role="radio" aria-checked="' + (policy.mergeMode === 'mr') + '" class="cv-repo-policy-opt' + (policy.mergeMode === 'mr' ? ' is-active' : '') + '" data-cv-repo-merge-mode="mr"' + dis + '>代码平台 MR/PR</button>'
-    + '<button type="button" role="radio" aria-checked="' + (policy.mergeMode === 'direct') + '" class="cv-repo-policy-opt' + (policy.mergeMode === 'direct' ? ' is-active' : '') + '" data-cv-repo-merge-mode="direct"' + dis + '>直接合并</button>'
-    + '</div></div>'
-    + '<div class="cv-repo-policy-row">'
     + '<div class="cv-repo-policy-meta"><div class="cv-repo-policy-title">任务完成后自动删除远端任务分支</div><p class="cv-repo-policy-desc">全部阶段完成且无未合入改动时自动清理远端分支，存在未合入改动时自动保留防止丢代码</p></div>'
     + '<button type="button" role="switch" aria-checked="' + (policy.autoDeleteBranch ? 'true' : 'false') + '" aria-label="任务完成后自动删除远端任务分支" class="cv-repo-switch' + (policy.autoDeleteBranch ? ' is-on' : '') + '" data-cv-repo-auto-delete' + dis + '><span class="cv-repo-switch-thumb" aria-hidden="true"></span></button>'
     + '</div></div></section>';
@@ -506,16 +496,6 @@ export function initBasicSettings(host) {
         const after = repoPermission(p, ws, item);
         toast('「' + item.name + '」' + (after.ready ? '检测通过' : after.label + (after.reason ? '：' + after.reason : '')), after.ready ? 'success' : 'warning');
       });
-      return;
-    }
-    const mergeModeBtn = e.target.closest('[data-cv-repo-merge-mode]');
-    if (mergeModeBtn && !mergeModeBtn.disabled) {
-      const ctx = scope();
-      if (!ctx.p || !basicEditable(ctx.p, ctx.ws)) return;
-      const mode = mergeModeBtn.dataset.cvRepoMergeMode;
-      buildSaveSpaceMergePolicy(ctx.p, ctx.ws?.id || '', { mergeMode: mode });
-      renderBasicSettings(host, 'repo');
-      toast(mode === 'mr' ? '已切换为「仅在代码平台发起 MR/PR」' : '已切换为「直接合并」', 'success');
       return;
     }
     const autoDel = e.target.closest('[data-cv-repo-auto-delete]');

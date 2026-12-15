@@ -1,4 +1,3 @@
-import { taskCodeDeliveryContext } from './code-delivery-context.js';
 import { tkGetPerson, tkPeopleInProject } from './data.js';
 import { taskExecutionStages } from './task-execution.js';
 
@@ -43,9 +42,7 @@ export function showTaskStageConfirm(task, action) {
   const reviewerId = nextPlan?.reviewerId || assigneeId;
   const reviewerName = reviewerId ? tkPeopleInProject(task.project).find(person => person.id === reviewerId)?.name || tkGetPerson(reviewerId).name : '';
   const message = !next ? '通过后本任务的全部阶段完成。' : reviewerName ? '通过后进入「' + next.name + '」，评审人：' + reviewerName + '。' : '通过后进入「' + next.name + '」。';
-  const codeContext = taskCodeDeliveryContext(task);
-  const mergeHint = codeContext?.isDevelopment ? '系统会先检查并合并代码，合并成功后才完成审核和流转；失败则保留在本阶段。' : '';
-  showTaskConfirm(message + mergeHint, action, '确认产物', '确认', 'primary');
+  showTaskConfirm(message, action, '确认产物', '确认', 'primary');
 }
 
 export function initTaskConfirm() {

@@ -1,63 +1,21 @@
-#tkCodeDeliveryDialog .tk-btn-primary,#tkCodeDeliveryDialog .tk-btn-ghost{min-height:36px;border-radius:10px;padding:6px 16px;font-size:var(--font-size-14)}
-#tkCodeDeliveryDialog{box-sizing:border-box;width:780px;max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);margin:auto;padding:0;border:0;border-radius:var(--r-modal);background:var(--bg);color:var(--text);box-shadow:var(--menu-shadow);font-size:var(--font-size-14);line-height:var(--line-height-14);overflow:hidden}
-#tkCodeDeliveryDialog[open]{display:flex;flex-direction:column}
-#tkCodeDeliveryDialog::backdrop{background:var(--overlay)}
-#tkCodeDeliveryDialog .tk-cd-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:24px;border-bottom:1px solid var(--divider);flex-shrink:0}
-#tkCodeDeliveryDialog h2{margin:0;font-size:var(--font-size-18);font-weight:500}
-#tkCodeDeliveryDialog .tk-cd-head p{margin:8px 0 0;color:var(--text-secondary);font-size:var(--font-size-12)}
-#tkCodeDeliveryDialog .tk-cd-close{width:32px;height:32px;background:transparent;border:0;border-radius:8px;color:var(--text-secondary);font-size:var(--font-size-24);cursor:pointer}
-#tkCodeDeliveryDialog .tk-cd-close:hover{background:var(--hover)}
-#tkCodeDeliveryDialog .tk-cd-body{padding:24px;overflow:auto;min-height:0;display:grid;gap:16px}
-#tkCodeDeliveryDialog .tk-cd-foot{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 24px;border-top:1px solid var(--divider);flex-shrink:0;flex-wrap:wrap}
-#tkCodeDeliveryDialog .tk-cd-foot-right{display:flex;align-items:center;gap:12px;margin-left:auto;flex-wrap:wrap}
-#tkCodeDeliveryDialog .tk-cd-btn-defer{color:var(--text-secondary);padding-left:8px;padding-right:8px}
-#tkCodeDeliveryDialog .tk-cd-repo-right{display:flex;align-items:center;gap:10px;flex-shrink:0}
-#tkCodeDeliveryDialog .tk-cd-inline-link{border:1px solid var(--border);background:var(--bg);color:var(--brand);border-radius:6px;padding:4px 10px;font-size:var(--font-size-12);cursor:pointer}
-#tkCodeDeliveryDialog .tk-cd-inline-link:hover{background:var(--brand-fill);border-color:var(--brand)}
-#tkCodeDeliveryDialog .tk-cd-diff-summary{padding:12px 16px;border-radius:10px;background:var(--fill-1);font-size:var(--font-size-12);display:grid;gap:8px}
-#tkCodeDeliveryDialog .tk-cd-diff-summary strong{font-weight:500;color:var(--text)}
-#tkCodeDeliveryDialog .tk-cd-diff-summary ul{margin:0;padding-left:18px;display:grid;gap:4px;color:var(--text-secondary)}
-#tkCodeDeliveryDialog .tk-cd-manual-box{padding:12px 16px;border-radius:10px;border:1px solid var(--warning);background:var(--warning-bg);display:grid;gap:8px}
-#tkCodeDeliveryDialog .tk-cd-manual-warn{margin:0;font-size:var(--font-size-12);color:var(--text)}
-#tkCodeDeliveryDialog .tk-cd-checkbox{display:flex;align-items:center;gap:8px;font-size:var(--font-size-12);font-weight:500;cursor:pointer}
 .tk-pending-merge-badge{display:inline-flex;align-items:center;flex:none;padding:2px 6px;border-radius:999px;background:var(--warning-bg);color:var(--warning);font-size:var(--font-size-12);line-height:1.4;font-weight:500}
 .tk-branch-merge-btn{margin-left:8px;padding:2px 8px;border:1px solid var(--brand);border-radius:6px;background:var(--brand-fill);color:var(--brand);font-size:var(--font-size-12);line-height:1.4;cursor:pointer}
 .tk-branch-merge-btn:hover{background:var(--brand);color:var(--bg)}
-#tkCodeDeliveryDialog .tk-cd-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px;background:var(--fill-1);border-radius:12px;overflow-wrap:anywhere}
-#tkCodeDeliveryDialog .tk-cd-grid span{display:block;color:var(--text-secondary);font-size:var(--font-size-12);margin-bottom:4px}
-#tkCodeDeliveryDialog code{font-family:Monaco,Menlo,monospace;font-size:var(--font-size-12)}
-#tkCodeDeliveryDialog .tk-cd-note{margin:0;color:var(--text-secondary);font-size:var(--font-size-12);white-space:pre-wrap}
-#tkCodeDeliveryDialog .tk-cd-callout{padding:12px 16px;border-radius:8px;background:var(--brand-fill);font-size:var(--font-size-12)}
-#tkCodeDeliveryDialog .tk-cd-callout.warning{background:var(--warning-bg)}
-#tkCodeDeliveryDialog .tk-cd-repos{display:grid;gap:8px}
-#tkCodeDeliveryDialog .tk-cd-repo-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
-#tkCodeDeliveryDialog .tk-cd-repo-row strong{display:block;font-size:var(--font-size-14);font-weight:500}
-#tkCodeDeliveryDialog .tk-cd-repo-row code{color:var(--text-secondary)}
-#tkCodeDeliveryDialog .tk-cd-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:var(--font-size-12);font-weight:500;flex-shrink:0}
-#tkCodeDeliveryDialog .tk-cd-tag--success{background:var(--success-bg);color:var(--success)}
-#tkCodeDeliveryDialog .tk-cd-tag--pending{background:var(--warning-bg);color:var(--warning)}
-#tkCodeDeliveryDialog .tk-cd-tag--muted{background:var(--tag-bg);color:var(--text-secondary)}
-#tkCodeDeliveryDialog .tk-cd-diff-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;min-width:0}
-#tkCodeDeliveryDialog .tk-cd-diff-nav{display:grid;gap:12px;align-content:start;padding:12px;background:var(--fill-1);border:1px solid var(--border);border-radius:12px;min-width:0}
-#tkCodeDeliveryDialog .tk-cd-diff-group{display:grid;gap:4px}
-#tkCodeDeliveryDialog .tk-cd-diff-group-title{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;font-size:var(--font-size-12);font-weight:500;color:var(--text-secondary)}
-#tkCodeDeliveryDialog .tk-cd-diff-file{display:block;width:100%;text-align:left;padding:8px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:var(--font-size-12);cursor:pointer;overflow-wrap:anywhere}
-#tkCodeDeliveryDialog .tk-cd-diff-file:hover{background:var(--hover)}
-#tkCodeDeliveryDialog .tk-cd-diff-file.is-active{background:var(--brand-fill);color:var(--brand);font-weight:500}
-#tkCodeDeliveryDialog .tk-cd-diff-panel{display:grid;gap:12px;min-width:0;align-content:start}
-#tkCodeDeliveryDialog .tk-cd-diff-path{display:flex;flex-direction:column;gap:4px}
-#tkCodeDeliveryDialog .tk-cd-diff-path strong{font-size:var(--font-size-14);font-weight:500;overflow-wrap:anywhere}
-#tkCodeDeliveryDialog .tk-cd-diff-path span{font-size:var(--font-size-12);color:var(--text-secondary)}
-#tkCodeDeliveryDialog .tk-cd-diff-originals{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}
-#tkCodeDeliveryDialog .tk-cd-diff-box{border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--bg);min-width:0}
-#tkCodeDeliveryDialog .tk-cd-diff-box.is-resolved{border-color:var(--success)}
-#tkCodeDeliveryDialog .tk-cd-diff-box-head{padding:8px 12px;background:var(--fill-1);border-bottom:1px solid var(--divider);font-size:var(--font-size-12);font-weight:500;color:var(--text-secondary)}
-#tkCodeDeliveryDialog .tk-cd-diff-box.is-resolved .tk-cd-diff-box-head{background:var(--success-bg);color:var(--success)}
-#tkCodeDeliveryDialog .tk-cd-diff-box pre{margin:0;padding:12px;overflow:auto;font-family:Monaco,Menlo,monospace;font-size:var(--font-size-12);line-height:var(--line-height-12);white-space:pre-wrap;word-break:break-word}
-#tkCodeDeliveryDialog .tk-cd-chat-bar{display:flex;gap:8px;align-items:center}
-#tkCodeDeliveryDialog .tk-cd-chat-bar input{flex:1;min-width:0;box-sizing:border-box;height:36px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text);font:inherit;font-size:var(--font-size-12)}
-#tkCodeDeliveryDialog .tk-cd-chat-bar input:hover{border-color:var(--border-hover)}
-#tkCodeDeliveryDialog .tk-cd-chat-bar input:focus-visible{border-color:var(--border-focus)}
-#tkCodeDeliveryDialog button:focus-visible,#tkCodeDeliveryDialog textarea:focus-visible,#tkCodeDeliveryDialog input:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
-#tkCodeDeliveryDialog button:disabled{opacity:.5;cursor:not-allowed}
-@media(max-width:600px){#tkCodeDeliveryDialog .tk-cd-grid,#tkCodeDeliveryDialog .tk-cd-diff-layout,#tkCodeDeliveryDialog .tk-cd-diff-originals{grid-template-columns:1fr}#tkCodeDeliveryDialog .tk-cd-head,#tkCodeDeliveryDialog .tk-cd-body,#tkCodeDeliveryDialog .tk-cd-foot{padding:16px}}
+
+/* 任务概览：代码仓库 */
+#tkDrawer.tk-drawer--latest .tk-figma-merge-row{grid-column:1/-1;display:grid;grid-template-columns:64px minmax(0,1fr) max-content;align-items:start;gap:12px;min-width:0;font-size:var(--font-size-14)}
+#tkDrawer .tk-merge-meta{color:var(--text-secondary);line-height:22px;white-space:nowrap}
+#tkDrawer .tk-figma-merge-value{min-width:0}
+#tkDrawer .tk-merge-repository{display:flex;align-items:center;min-width:0;gap:8px;min-height:22px}
+#tkDrawer .tk-merge-repository+.tk-merge-repository{margin-top:8px}
+#tkDrawer .tk-merge-path{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;gap:12px;flex:1;min-width:0;line-height:20px}
+#tkDrawer .tk-merge-path>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tkDrawer .tk-merge-path strong{font-weight:500}
+#tkDrawer .tk-merge-path span,#tkDrawer .tk-figma-merge-row small{color:var(--text-secondary);font-size:var(--font-size-12)}
+#tkDrawer .tk-merge-path span{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+#tkDrawer .tk-figma-merge-row small{flex:none}
+
+/* 会话内分支合并操作 */
+#view-chat .tk-merge-links{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+#view-chat .tk-merge-links a{color:var(--brand);text-decoration:none;font-weight:500}
+#view-chat .tk-merge-links a:hover{text-decoration:underline}

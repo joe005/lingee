@@ -8,7 +8,7 @@ const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const labels = {
   agent_started:'智能体已启动',
-  review_requested:'请求审核', agent_completed:'智能体已完成', agent_blocked:'智能体已阻塞',
+  branch_merge:'分支待合并', review_requested:'请求审核', agent_completed:'智能体已完成', agent_blocked:'智能体已阻塞',
   task_failed:'任务执行失败', task_completed:'任务已完成', new_comment:'新评论', mentioned:'提到了你',
   issue_assigned:'分配给你', assignee_changed:'负责人已变更', status_changed:'状态已变更',
   priority_changed:'优先级已变更', due_date_changed:'截止日期已变更',

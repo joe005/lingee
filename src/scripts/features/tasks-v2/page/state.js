@@ -1,7 +1,7 @@
 import { returnableStages } from '../stage-return.js';
 import { transferTargets } from '../stage-transfer.js';
 import { TK_PEOPLE, tkCanViewTask, tkCurrentStageHandlerId, tkCurrentUserId, tkGetTasks, tkGetViews, tkIsMyStageDone, tkProjectsForCurrentUser } from '../data.js';
-import { taskListKind, taskNeedsMyAction } from '../list-kind.js';
+import { taskListKind, taskNeedsMyAction, deliveryCard } from '../list-kind.js';
 import { taskViewState } from '../ui-state.js';
 import { pageState } from './page-state.js';
 import { DELETE_ICON } from '../../../core/delete-icon.js';
@@ -20,9 +20,9 @@ export var DEFAULT_LIST_FIELD_ORDER = LIST_FIELDS.map(function(field) { return f
    其余未完成任务（AI 执行中或等待他人处理）归入执行中。 */
 export var LIST_STATUS_TABS = [
   { id:'needs', name:'待我处理', match:function (task) { return taskNeedsMyAction(task); } },
-  { id:'running', name:'执行中', match:function (task) { return task.status !== 'done' && task.status !== 'cancelled' && !taskNeedsMyAction(task) && !tkIsMyStageDone(task); } },
+  { id:'running', name:'执行中', match:function (task) { if (deliveryCard(task)) return deliveryCard(task).kind === 'running'; return task.status !== 'done' && task.status !== 'cancelled' && !taskNeedsMyAction(task) && !tkIsMyStageDone(task); } },
   /* 已完成：任务整体完成，或我负责的阶段已做完（后续阶段由他人处理） */
-  { id:'done', name:'已完成', match:function (task) { return task.status === 'done' || tkIsMyStageDone(task); } },
+  { id:'done', name:'已完成', match:function (task) { if (deliveryCard(task)) return deliveryCard(task).kind === 'stage_done'; return task.status === 'done' || tkIsMyStageDone(task); } },
 ];
 export var state = {
   layout: 'board', viewMode: 'slide', scope: 'all', groupBy: 'status', sortBy: 'updatedAt', sortDir: 'desc',
@@ -74,6 +74,9 @@ function drawerIsMine(task) { return !!task && tkCurrentStageHandlerId(task) ===
 /* 详情主操作与列表卡片同一口径：只有轮到当前登录人时才出现，操作按任务状态变化。 */
 export function taskHeaderAction(task) {
   if (!task) return null;
+  if (task.status === 'done' && task.pendingMerge?.repos?.length && task.pendingMerge.handlerId === tkCurrentUserId() && tkCanViewTask(task)) {
+    return {label:'AI 合并',action:'merge'};
+  }
   if (task.status === 'planned') return drawerIsMine(task) ? {label:'加入待开始',action:'queue'} : null;
   var info = taskListKind(task);
   return info.primary ? {label:info.action === 'review' ? '评审产物' : info.action === 'start' ? 'AI 执行' : info.label, action:info.action} : null;
@@ -101,6 +104,16 @@ export function renderTaskStartAction() {
     /* 管理板块里只读：轮到自己的任务保留一个按钮，点击跳到开发页签处理；不是自己阶段的不出按钮 */
     if (viewOnly) action = action && drawerIsMine(task) ? {label:'在开发页签处理', action:'jump-dev'} : null;
     placeTaskActionButton(button, !!task);
+    els.tkDrawerFoot.querySelector('[data-verify-task]')?.remove();
+    if (action?.action === 'merge') {
+      const verify = document.createElement('button');
+      verify.type = 'button';
+      verify.className = 'tk-stage-return-trigger';
+      verify.dataset.verifyTask = task.id;
+      verify.title = '将已在外部合入的分支标记为已合并';
+      verify.textContent = '标记合并';
+      els.tkDrawerFoot.insertBefore(verify, button);
+    }
     els.tkDrawerFoot.querySelectorAll('[data-detail-footer-delete],[data-detail-footer-edit]').forEach(function (item) { item.remove(); });
     els.tkDrawerFoot.querySelectorAll('[data-task-stage-return]').forEach(item => item.remove());
     var canReturn = !viewOnly && returnableStages(task).length > 0;

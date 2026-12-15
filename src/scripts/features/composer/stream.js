@@ -532,4 +532,4 @@ function createCosmicArtifactCard(tpl){
   });
 }
 
-export { appendTaskReadingSummary, renderMarkdown, simulateAIResponse };
+export { streamText, TASK_STREAM_PACE, appendTaskReadingSummary, renderMarkdown, simulateAIResponse };

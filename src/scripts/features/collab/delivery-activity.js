@@ -77,8 +77,10 @@ export function createDeliveryActivity(task, project, options = {}) {
   if (status === 'planned' || status === 'cancelled' || (status === 'backlog' && !task.executionStageId)) return activity;
   const stages = taskExecutionStages(task);
   const requestedIndex = stages.findIndex(stage => stage.id === task.executionStageId);
-  const activeIndex = status === 'done' ? -1 : requestedIndex < 0 ? 0 : requestedIndex;
-  const completedCount = status === 'done' ? stages.length : activeIndex;
+  // 末阶段已验收，任务仍可能等待合并或归档。
+  const stagesDone = status === 'done' || (status === 'in_progress' && task.pendingMerge?.final);
+  const activeIndex = stagesDone ? -1 : requestedIndex < 0 ? 0 : requestedIndex;
+  const completedCount = stagesDone ? stages.length : activeIndex;
   const hours = ['09:40','10:25','11:10','13:45','15:05','16:20'];
   stages.forEach((stage, index) => {
     if (index >= completedCount && index !== activeIndex) return;

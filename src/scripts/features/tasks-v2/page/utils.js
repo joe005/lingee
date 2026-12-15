@@ -1,4 +1,3 @@
-import { taskCodeDeliveryContext } from '../code-delivery-context.js';
 import { toast } from '../../../core/toast.js';
 import { input, isTasksEmbedded, setNavActive, showView } from '../../../core/view.js';
 import { cvSwitchView } from '../../collab/view.js';
@@ -6,7 +5,8 @@ import { ldGateTaskStart, ldIsEnvBlocked, ldTaskEnvironmentId, ldOpenSetup, ldPr
 import { continueBlockedTaskConversation, openTaskExceptionHistory, openTaskSessionHistory, openTaskStatusConversation, sendComposerText, setComposerTaskReference } from '../../composer.js';
 import { renderExpertChips } from '../../expert/chips.js';
 import { set_activePick } from '../../expert/store.js';
-import { showTaskConfirm, showTaskStageConfirm } from '../confirm.js';
+import { checkAndConfirmStageApproval } from '../code-delivery.js';
+import { showTaskConfirm } from '../confirm.js';
 import { TK_DELETE_BLOCKED_REASON, TK_STATUSES, tkCanDeleteTask, tkCanStartTask, tkCurrentStageHandlerId, tkCurrentUserId, tkDeleteTask, tkGetPerson, tkGetTasks, tkProjectById, tkUpdateTask } from '../data.js';
 import { openNewIssueCopy, openNewIssueEdit } from '../new-issue-ui.js';
 import { tkCanEditTask, tkTaskEditBlockedReason } from '../task-edit-rules.js';
@@ -111,6 +111,8 @@ export function handleTaskHeaderAction() {
     tkUpdateTask(task.id, {status:'backlog'});
     render();
     openDrawer(task.id);
+  } else if (action === 'merge') {
+    document.dispatchEvent(new CustomEvent('lingee:code-delivery-supplement', {detail:{taskId:task.id}}));
   } else if (action === 'start') {
     startTaskExecution(task.id);
   } else if (action === 'retry') retryBlockedTask(task);
@@ -216,18 +218,14 @@ export function showCardMenu(taskId, anchorEl, detailOnly) {
 }
 export function confirmTaskStageApproval(task, reopenDrawer, onApproved) {
   if (!task || task.status !== 'in_review') return;
-  showTaskStageConfirm(task, function () {
+  checkAndConfirmStageApproval(task, function (mergeOpts) {
     var currentTask = tkGetTasks().find(function (row) { return row.id === task.id; });
-    if (taskCodeDeliveryContext(currentTask)?.isDevelopment) {
-      document.dispatchEvent(new CustomEvent('lingee:code-delivery-approve',{detail:{taskId:task.id}}));
-      return;
-    }
-    var reviewed = reviewTaskStage(currentTask, true);
+    var reviewed = reviewTaskStage(currentTask, true, mergeOpts);
     if (!reviewed.ok) { toast(reviewed.message || '任务状态已变化，请刷新后重试', 'warning'); return; }
     render();
     if (reopenDrawer) openDrawer(task.id);
     if (onApproved) onApproved(reviewed);
-    toast(reviewed.done ? '最终节点审核通过，任务已完成' : '审核通过，已流转到' + reviewed.next.name + '，等待处理人开始', 'success');
+    toast(reviewed.pending ? reviewed.pending : reviewed.done ? '最终节点审核通过，任务已完成' : '审核通过，已流转到' + reviewed.next.name + '，等待处理人开始', 'success');
     document.dispatchEvent(new CustomEvent('lingee:task-stage-completed', {detail:{taskId:task.id}}));
   });
 }
@@ -327,6 +325,7 @@ export function handleTaskCardPrimaryAction(taskId, action, trigger) {
     openNewIssueEdit(task.id);
     return;
   }
+  if (action === 'merge') { document.dispatchEvent(new CustomEvent('lingee:code-delivery-supplement', {detail:{taskId:task.id}})); return; }
   if (action === 'review') { closeDrawer(); openListReviewPreview(task.id, trigger || els.tkDrawerChat); }
   else if (action === 'start') startTaskExecution(task.id);
   else if (action === 'retry') retryBlockedTask(task);

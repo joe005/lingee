@@ -12,7 +12,7 @@ import { setChannel } from '../../sidebar.js';
 import { createDeliveryActivity } from '../../collab/delivery-activity.js';
 import { EX, EXPERTS, xav } from '../../expert/data.js';
 import { taskExecutorTeam } from '../../expert/task-team.js';
-import { TK_PRIORITIES, TK_STATUSES, tkCanViewTask, tkGetPerson, tkGetStatusName, tkGetStatusObj, tkGetTaskArtifacts, tkGetTasks, tkPeopleInProject, tkProjectById, tkProjectsForCurrentUser } from '../data.js';
+import { TK_PRIORITIES, TK_STATUSES, tkCanViewTask, tkCurrentUserId, tkGetPerson, tkGetStatusName, tkGetStatusObj, tkGetTaskArtifacts, tkGetTasks, tkPeopleInProject, tkProjectById, tkProjectsForCurrentUser } from '../data.js';
 import { taskListKind } from '../list-kind.js';
 import { taskTypeLabel } from '../list-template.js';
 import { getDemoPreRun, getDemoStageRun } from '../run-feedback.js';
@@ -150,7 +150,7 @@ function renderTaskDeliveryOverview(task, activity, artifacts, stageHistoryHtml,
   var byId = new Map(stages.map(function (entry) { return [entry.stageId, entry]; }));
   var currentState = latest?.state || (task.status === 'cancelled' ? 'cancelled' : 'pending');
   var activeRun = currentState === 'running' ? getDemoStageRun(task, latest) : null;
-  var currentIndex = task.status === 'done' || task.status === 'cancelled' ? -1 : Math.max(0,plannedStages.findIndex(function (stage) { return stage.id === task.executionStageId; }));
+  var currentIndex = task.status === 'done' || task.status === 'cancelled' || (task.status === 'in_progress' && task.pendingMerge?.final) ? -1 : Math.max(0,plannedStages.findIndex(function (stage) { return stage.id === task.executionStageId; }));
   var project = tkProjectById(task.project);
   var team = taskExecutorTeam(task, project);
   var currentDetail = latest ? latest.stage + ' · ' + latest.author : '尚未分派执行智能体';
@@ -893,6 +893,26 @@ export function openDrawer(taskId) {
     descriptionRow.innerHTML = '<span>描述</span>';
     descriptionRow.append(description);
     sidebar.append(descriptionRow);
+    if (t.status === 'done' && t.pendingMerge?.repos?.length) {
+      const mergeRow = document.createElement('div');
+      mergeRow.className = 'tk-figma-merge-row';
+      const pending = t.pendingMerge;
+      const completed = pending.completed || [];
+      const repository = (repo,done) => {
+        const name = escapeHtml(repo.name || repo.repo);
+        const branch = escapeHtml(repo.branch + ' → ' + repo.target);
+        return '<div class="tk-merge-repository">'
+          + '<div class="tk-merge-path"><strong title="' + name + '">' + name + '</strong>'
+          + '<span title="' + branch + '">' + branch + '</span></div>'
+          + (done ? '<small>已合并</small>' : '') + '</div>';
+      };
+      mergeRow.innerHTML = '<span class="tk-merge-meta">代码仓库</span>'
+        + '<div class="tk-figma-merge-value">'
+        + pending.repos.map(repo => repository(repo,false)).join('')
+        + completed.map(repo => repository(repo,true)).join('')
+        + '</div><span class="tk-pending-merge-badge"' + (pending.docsOnly ? ' title="仅剩过程文档"' : '') + '>待合并</span>';
+      sidebar.append(mergeRow);
+    }
   }
   var _newDetails = els.tkDrawerBody.querySelectorAll('details');
   _savedDetailsOpen.forEach(function (open, i) { if (open && _newDetails[i]) _newDetails[i].open = true; });

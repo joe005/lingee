@@ -152,7 +152,7 @@ function appendUserMessage(text, chips, attachments){
 }
 
 function resolveChatTeam(session, task){
-  if (session?.previewRepair) return null;
+  if (session?.previewRepair || session?.mergeRound != null) return null;
   /* 管理板块立项的项目（如设备巡检维修系统建设）不在 CV_PROJECTS 里，按任务项目统一查找 */
   var project = tkProjectById(task?.project || session?.projectId);
   if(task) return taskExecutorTeam(task, project);

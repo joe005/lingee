@@ -1,3 +1,4 @@
+import { renderDeliveryTurn } from '../tasks-v2/code-delivery.js';
 import { $ } from '../../core/dom.js';
 import { setNavActive, showView, viewChat } from '../../core/view.js';
 import { chatAppDd, selectChatApp } from '../attach-app.js';
@@ -146,12 +147,19 @@ function renderChatSession(session) {
   chatInput.setAttribute('data-placeholder', '布置开发任务，输入 / 调用技能或命令');
   chatInput.dispatchEvent(new Event('input', { bubbles:true }));
   var task = tkGetTasks().find(function (row) { return row.id === activeSessionTaskId; });
-  $('#chatTitle').textContent = task ? task.title : session.title;
+  $('#chatTitle').textContent = session.mergeRound != null ? session.title : task ? task.title : session.title;
+  if (session.delivery && session.delivery.step !== 'done') {
+    chatInput.setAttribute('data-placeholder', session.delivery.step === 'archive' ? '告诉灵基如何调整归档内容' : '输入调整意见，或询问合并进度');
+  }
   if (session.demoState && session.demoState !== 'running') {
     if (session.demoState !== 'question') session.exchanges.forEach(function (exchange, index) {
       if (!exchange) return;
-      appendUserMessage(exchange.prompt);
+      if (!exchange.mergeRecord || exchange.prompt) appendUserMessage(exchange.prompt);
       var response = appendAssistantMessage(resolveChatTeam(session, task));
+      if (exchange.mergeRecord) {
+        renderDeliveryTurn(response,session,exchange);
+        return;
+      }
       if (task) appendTaskReadingSummary(response, task);
       var timeline = document.createElement('div');
       timeline.className = 'work-steps';
@@ -183,7 +191,7 @@ function renderChatSession(session) {
       }
     }
     else document.getElementById('chatTaskQuestionPanel')?.remove();
-    if (session.demoArtifact && task) {
+    if (session.demoArtifact && task && !session.delivery) {
       var previewArtifact = taskStageArtifact(task, session.stageId);
       if (previewArtifact) openChatDocViewer(task, previewArtifact);
     }
@@ -193,9 +201,13 @@ function renderChatSession(session) {
     return;
   }
   session.exchanges.forEach(function (exchange, index) {
-    appendUserMessage(exchange.prompt, session.cosmicAppName && exchange.prompt ? {skill:'cosmic-app-builder', app:session.cosmicAppName} : null, exchange.attachments);
+    if (!exchange.mergeRecord || exchange.prompt) appendUserMessage(exchange.prompt, session.cosmicAppName && exchange.prompt ? {skill:'cosmic-app-builder', app:session.cosmicAppName} : null, exchange.attachments);
     if (exchange.waiting) { appendAskCard(pendingInputs(exchange.prompt)); return; }
     var response = appendAssistantMessage(resolveChatTeam(session, task));
+    if (exchange.mergeRecord) {
+      renderDeliveryTurn(response,session,exchange);
+      return;
+    }
     if (exchange.failure) {
       var failedResult = createFinalResult(false);
       failedResult.querySelector('.markdown-content').innerHTML = renderMarkdown(exchange.response || '上次执行未完成。');

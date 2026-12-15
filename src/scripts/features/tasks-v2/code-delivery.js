@@ -1,16 +1,35 @@
 import '../../../styles/parts/tasks/code-delivery.css';
 import { toast } from '../../core/toast.js';
-import { tkCanViewTask, tkCurrentStageHandlerId, tkCurrentUserId, tkGetPerson, tkGetTasks, tkProjectById, tkUpdateTask } from './data.js';
+import { tkCanViewTask, tkCurrentUserId, tkGetPerson, tkGetTasks, tkUpdateTask } from './data.js';
 import { taskCodeDeliveryContext } from './code-delivery-context.js';
-import { reviewTaskStage } from './task-execution.js';
+import { showTaskConfirm, showTaskStageConfirm } from './confirm.js';
+import { hideAskQuestion, showAskQuestion } from '../composer/ask-question.js';
+import { activeSessionId, revealTaskGroup, chatSessions, createChatSession, saveChatSessions } from '../composer/sessions.js';
+import { openChatSession } from '../composer/session-open.js';
+import { openChatDocViewer, openChatTaskViewer } from '../composer/doc-viewer.js';
+import { appendTurnProcess } from '../composer/turn-process.js';
+import { appendTurnFooter } from '../composer/turn-footer.js';
+import { renderMarkdown, streamText, TASK_STREAM_PACE } from '../composer/stream.js';
+import { createFinalResult, scrollChatBottom } from '../composer/messages.js';
 
-function cdEscape(value) { return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]); }
-function cdButton(label, action, primary, disabled, extraClass = '') {
-  const cls = (primary ? 'tk-btn-primary' : 'tk-btn-ghost') + (extraClass ? ' ' + extraClass : '');
-  return '<button type="button" class="' + cls + '" data-cd-action="' + action + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>';
+function isGitLabRepo(repo) {
+  const url = String(repo?.repo || '');
+  return !/github\.com|gitee\.com/i.test(url);
 }
-// 仅演示链接可指定异常情形，不增加产品配置或独立提交入口。
-const initialScenario = new URLSearchParams(location.search).get('mergeScenario');
+
+function repoDiffCount(repo, index) {
+  return repo.changed !== false ? (index === 0 ? 4 : 2) : 0;
+}
+
+function buildPrefillMrUrl(task, repo) {
+  const base = String(repo?.repo || 'https://git.kingdee.com/lingee/' + encodeURIComponent(repo?.name || 'repo')).replace(/\.git$/, '');
+  const src = encodeURIComponent(repo.branch || '');
+  const dst = encodeURIComponent(repo.target || 'develop');
+  const title = encodeURIComponent((task.code ? task.code + ' ' : '') + (task.title || '代码合并'));
+  if (/github\.com/i.test(base)) return `${base}/compare/${dst}...${src}?expand=1&title=${title}`;
+  if (/gitee\.com/i.test(base)) return `${base}/pull/new/${src}...${dst}?title=${title}`;
+  return `${base}/-/merge_requests/new?merge_request[source_branch]=${src}&merge_request[target_branch]=${dst}&merge_request[title]=${title}`;
+}
 
 function demoConflictGroups(info, multiRepo) {
   const firstRepo = info.repos[0] || { name: 'merge-demo', target: info.target || 'develop', branch: info.branch };
@@ -56,404 +75,429 @@ function demoConflictGroups(info, multiRepo) {
   return groups;
 }
 
-function platformMrUrl(repo, task) {
-  const base = String(repo.repo || '').replace(/\.git$/, '').replace(/\/+$/, '');
-  const title = encodeURIComponent((task?.code ? task.code + ' ' : '') + (task?.title || '任务合并'));
-  const src = encodeURIComponent(repo.branch || '');
-  const dst = encodeURIComponent(repo.target || 'develop');
-  if (/github\.com/i.test(base)) return base + '/compare/' + dst + '...' + src + '?expand=1&title=' + title;
-  if (/gitee\.com/i.test(base)) return base + '/pull/new?source_branch=' + src + '&target_branch=' + dst + '&title=' + title;
-  return base + '/-/merge_requests/new?merge_request[source_branch]=' + src + '&merge_request[target_branch]=' + dst + '&merge_request[title]=' + title;
+function buildRows(task, info, targetRepos) {
+  const scenario = task.branchMergeDemoKey ? task.mergeScenario : '';
+  const list = targetRepos.slice();
+  const groups = ['conflict', 'multirepo', 'unresolvable'].includes(scenario)
+    ? demoConflictGroups({ ...info, repos: list }, list.length > 1)
+    : [];
+  return list.map((repo, idx) => {
+    const group = groups.find(item => item.repoName === repo.name);
+    const kind = scenario === 'pr' || !isGitLabRepo(repo) ? 'PR' : 'MR';
+    const diff = task.pendingMerge?.docsOnly ? [{path:"docs/wi-" + task.code + "/report.md",before:"",after:"阶段报告"}] : group
+      ? group.files.map(file => ({ path: file.path, before: file.targetCode, source: file.taskCode, after: file.resolvedCode }))
+      : ['TaskList.tsx', 'StatusFilter.tsx', 'task-query.ts', 'task-query.test.ts'].slice(0, repoDiffCount(repo, idx)).map(file => ({
+        path: 'src/' + file,
+        before: 'load(page)',
+        after: 'load(1, status)',
+      }));
+    return {
+      ...repo,
+      kind,
+      title: `${task.code} ${task.title}`,
+      prefillUrl: buildPrefillMrUrl(task, repo),
+      diff,
+      hasConflict: !!group,
+      conflictNote: group ? group.files.map(file => file.summary).join('\n') : '',
+    };
+  });
 }
 
-function repoDiffCount(repo, index) {
-  return repo.changed ? (index === 0 ? 4 : 2) : 0;
+function buildMergePrompt(rows) {
+  return '请检查任务分支的代码和过程文档，合并前先让我确认。\n' +
+    rows.map(row => row.name + ' · ' + row.branch + ' → ' + row.target).join('\n');
 }
 
-function renderRepoSummary(repos, mergedKeys, options = {}) {
-  const showMrLink = !!options.showMrLink;
-  const task = options.task;
-  return '<div class="tk-cd-repos">' + repos.map((repo, idx) => {
-    const filesCount = repoDiffCount(repo, idx);
-    const badge = !repo.changed
-      ? '<span class="tk-cd-tag tk-cd-tag--muted">未改动 · 跳过</span>'
-      : mergedKeys.has(repo.key)
-        ? '<span class="tk-cd-tag tk-cd-tag--success">已合并</span>'
-        : '<span class="tk-cd-tag tk-cd-tag--pending">待合并' + (filesCount ? ' · ' + filesCount + ' 个文件' : '') + '</span>';
-    const mrBtn = showMrLink && repo.changed && !mergedKeys.has(repo.key)
-      ? '<button type="button" class="tk-cd-inline-link" data-cd-open-mr="' + cdEscape(platformMrUrl(repo, task)) + '">去平台新建 MR/PR</button>'
-      : '';
-    return '<div class="tk-cd-repo-row"><div><strong>' + cdEscape(repo.name) + '</strong><code>' + cdEscape(repo.branch) + ' → ' + cdEscape(repo.target || '未配置') + '</code></div><div class="tk-cd-repo-right">' + mrBtn + badge + '</div></div>';
-  }).join('') + '</div>';
+function buildAiStreamReply(flow) {
+  const scope = flow.rows.map(row => '- **' + row.name + '** · ' + row.branch + ' → ' + row.target + ' · ' + row.diff.length + ' 个文件').join('\n');
+  const conflicts = flow.rows.flatMap(row => row.diff.filter(file => file.source).map(file => file.path));
+  if (flow.scenario === 'offline') return '无法连接远端仓库，尚未核实目标分支。待办已保留。';
+  if (flow.step === 'unresolved') return '**需要确认保留哪一版。**\n\n' + conflicts.join('、') + ' 存在冲突。请告诉我保留目标分支还是任务分支的内容。';
+  if (flow.step === 'conflict') return '**有 ' + conflicts.length + ' 个文件发生冲突，尚未写入目标分支。**\n\n' + scope + '\n\n' + flow.note;
+  if (!flow.direct) return (flow.scenario === 'protected' ? '**目标分支受保护，需要平台审批。**' : '**已准备好合并请求。**') + '\n\n' + scope + '\n\n请在平台完成合并后回来核实结果。';
+  return '**未发现冲突，可以直接合并。**\n\n' + scope + '\n\n' +
+    (flow.rows.every(row => row.diff.every(file => file.path.startsWith('docs/'))) ? '本次仅包含过程文档。' : '确认前可以查看差异，也可以先发起代码评审。');
+}
+
+function mergeSteps(flow) {
+  const commands = command => flow.rows.map(row => ({kind:'shell',text:row.name + ' · ' + command(row)}));
+  const fetch = {say:'先同步远端分支，核对最新提交。',tools:commands(row => 'git fetch origin ' + row.target + ' ' + row.branch)};
+  if (flow.scenario === 'offline') return [fetch];
+  if (flow.step === 'done') {
+    const steps = flow.direct ? [{say:'按确认的范围合并并推送目标分支。',tools:commands(row => 'git push origin HEAD:' + row.target)}] : [];
+    return [...steps,{say:'复查每个仓库的远端合入结果。',tools:commands(row => 'git log -1 origin/' + row.target)}];
+  }
+  const steps = [fetch,{
+    say:'对比各仓库的文件变更，检查代码和过程文档是否存在冲突。',
+    tools:commands(row => 'git diff --stat origin/' + row.target + '...origin/' + row.branch)
+      .concat(commands(row => 'git merge-tree --write-tree origin/' + row.target + ' origin/' + row.branch)),
+  }];
+  if (flow.rows.some(row => row.hasConflict)) steps.push({
+    say:'逐个核对冲突文件，比较双方的修改。',
+    tools:flow.rows.flatMap(row => row.diff.filter(file => file.source).map(file => ({kind:'shell',text:'git diff origin/' + row.target + ' origin/' + row.branch + ' -- ' + file.path}))),
+  });
+  if (!flow.direct) steps.push({say:'核对目标分支的合并限制，准备平台评审链接。',tools:flow.rows.map(row => ({kind:'tool',name:'git-remote',text:row.name}))});
+  return steps;
+}
+
+function taskFor(session) {
+  return tkGetTasks().find(task => task.id === session.taskId);
+}
+
+function notifyTask(task, patch) {
+  tkUpdateTask(task.id, patch);
+  document.dispatchEvent(new CustomEvent('lingee:task-stage-completed', { detail: { taskId: task.id } }));
+}
+
+function addTurn(session, prompt, response, extra = {}) {
+  session.exchanges.push({ prompt, response, mergeRecord: true, done: true, streaming:true, steps:mergeSteps(session.delivery), ...extra });
+}
+
+function recordMergeCompleted(task, flow, sessionId, manualConfirmed = false) {
+  const info = taskCodeDeliveryContext(task);
+  const time = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Kuala_Lumpur' });
+  const round = (info?.records?.length || 0) + 1;
+  const targetsText = flow.rows.map(row => `${row.name} → ${row.target}`).join('、');
+  const alreadyDone = task.status === 'done';
+  const autoDelete = info?.mergePolicy?.autoDeleteBranch !== false;
+  const cleanupNote = alreadyDone
+    ? (manualConfirmed ? '（人工确认核销，按护栏保留远端任务分支）'
+      : autoDelete ? `（已自动清理远端任务分支 ${info?.branch || ''}）` : '（已按空间设置保留远端任务分支）')
+    : '';
+  const mergedStageIds = Array.from(new Set([...(task.mergedStageIds || []), flow.stageId].filter(Boolean)));
+  const deliveryRecord = {
+    id: `${task.code}-R${round}`,
+    round,
+    target: info?.target || flow.rows[0]?.target || '',
+    branch: info?.branch || flow.rows[0]?.branch || '',
+    repo: info?.project?.repo || '',
+    repos: flow.rows.map(row => ({ name: row.name, target: row.target, branch: row.branch })),
+    developer: tkGetPerson(tkCurrentUserId()).name,
+    mergeCommit: `demo-${task.code}-r${round}`,
+    timestamp: time,
+    manualConfirmed: !!manualConfirmed,
+    verifiedFromPlatform: !flow.direct,
+    simulated: true,
+    sessionId,
+  };
+  const remaining = task.pendingMerge.repos.filter(repo => !flow.rows.some(row => row.key === repo.key));
+  const patch = {
+    pendingMerge: remaining.length ? {...task.pendingMerge,repos:remaining,
+      completed:[...(task.pendingMerge.completed || []), ...flow.rows.map(({key,name,branch,target}) => ({key,name,branch,target}))]} : null,
+    mergedStageIds,
+    codeDeliveries: [...(task.codeDeliveries || []), deliveryRecord],
+    statusHistory: [...(task.statusHistory || []), {
+      from: task.status,
+      to: task.status,
+      authorId: tkCurrentUserId(),
+      actorKind: 'person',
+      stageId: flow.stageId,
+      time,
+      message: `已合入 ${targetsText}${manualConfirmed ? '（平台人工核销）' : ''}${cleanupNote}`,
+    }],
+  };
+  notifyTask(task, patch);
+  return { targetsText, cleanupNote, remaining:remaining.length };
+}
+
+function previewDiff(session) {
+  const flow = session.delivery;
+  if (!flow?.rows?.length) return;
+  const sections = flow.rows.flatMap(row => row.diff.map(file => ({
+    heading: `${row.name} · ${file.path}`,
+    blocks: [
+      { p: `目标分支 · ${row.target}` },
+      { code: file.before },
+      ...(file.source ? [{ p: '任务分支' }, { code: file.source }] : []),
+      { p: '拟合并结果' },
+      { code: file.after },
+    ],
+  })));
+  openChatDocViewer(taskFor(session), {
+    id: 'merge-' + session.id + '-diff',
+    stageId: session.stageId,
+    type: '代码差异',
+    docTitle: '代码差异',
+    fileName: '代码差异.md',
+    sections,
+  }, true);
+}
+
+function showMergeSession(session) {
+  revealTaskGroup(taskFor(session));
+  hideAskQuestion(session.id);
+  openChatSession(session.id);
+  openChatTaskViewer(taskFor(session));
+}
+
+function completeInChat(session) {
+  const task = taskFor(session);
+  const flow = session.delivery;
+  if (activeSessionId !== session.id || flow.step === 'done' || flow.step === 'unresolved') return;
+  if (!canMerge(task) || task.pendingMerge.deferredAt !== flow.deferredAt ||
+      flow.rows.some(row => !task.pendingMerge.repos.some(repo => repo.key === row.key))) {
+    hideAskQuestion(session.id);
+    toast('合并范围已变化，请返回任务详情重新检查','warning');
+    return;
+  }
+  if (flow.scenario === 'offline') return toast('网络异常，暂时无法核实，请稍后重试','warning');
+  flow.step = 'done';
+  const result = recordMergeCompleted(task,flow,session.id);
+  flow.partial = result.remaining > 0;
+  addTurn(session,flow.direct ? '确认合并' : '核实平台合并结果',
+    '已核实 ' + result.targetsText + ' 已合入。' + (result.remaining ? '还有 ' + result.remaining + ' 个仓库待合并。回复「继续合并」处理剩余仓库。' : '合并待办已关闭。') + result.cleanupNote);
+  saveChatSessions();
+  showMergeSession(session);
+}
+
+function askMerge(session,exchange) {
+  const flow = session.delivery;
+  if (activeSessionId !== session.id || session.exchanges.at(-1) !== exchange ||
+      exchange.streaming || flow.scenario === 'offline' || flow.step === 'done' || flow.step === 'unresolved' || !canMerge(taskFor(session))) return;
+  const options = flow.direct
+    ? [{label:flow.step === 'conflict' ? '按当前方案解决冲突并合并' : '确认直接合并',desc:flow.rows.map(row => row.name + ' → ' + row.target).join('、')}]
+    : [{label:'我已在代码平台合并',desc:'核实本次合入结果'}];
+  if (flow.direct && flow.step === 'ready') options.push({label:'通过代码平台评审',desc:'生成 MR/PR 链接，等待平台合并'});
+  showAskQuestion(session.id,{
+    key:'merge-' + session.exchanges.length,
+    title:flow.direct ? '是否合入 ' + [...new Set(flow.rows.map(row => row.target))].join('、') + '？' : '平台合并已完成吗？',
+    options, cancelLabel:'继续对话',
+    onCancel:() => hideAskQuestion(session.id),
+    onAnswer:index => {
+      if (!index) return completeInChat(session);
+      flow.direct = false;
+      addTurn(session,'通过代码平台评审',buildAiStreamReply(flow),{showMrLinks:true,showDiffLink:true});
+      saveChatSessions();
+      showMergeSession(session);
+    },
+  });
+}
+
+function appendTurnLinks(message, session, exchange) {
+  const flow = session.delivery;
+  if (exchange.showDiffLink && flow?.rows?.length) {
+    const diffWrap = document.createElement('div');
+    diffWrap.className = 'tk-merge-links';
+    const diffBtn = document.createElement('a');
+    diffBtn.href = '#merge-diff';
+    diffBtn.textContent = '查看代码差异';
+    diffBtn.addEventListener('click', event => {
+      event.preventDefault();
+      previewDiff(session);
+    });
+    diffWrap.appendChild(diffBtn);
+    message.appendChild(diffWrap);
+  }
+  if (exchange.showMrLinks && flow?.rows?.length) {
+    const linksWrap = document.createElement('div');
+    linksWrap.className = 'tk-merge-links';
+    flow.rows.forEach(row => {
+      const link = document.createElement('a');
+      link.href = row.prefillUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = `去平台建 ${row.kind}：${row.name}（${row.branch} → ${row.target}）↗`;
+      link.addEventListener('click', event => {
+        event.preventDefault();
+        toast(`原型模拟：已打开预填 ${row.kind} 页面（${row.name}：${row.branch} → ${row.target}）`, 'info');
+      });
+      linksWrap.appendChild(link);
+    });
+    message.appendChild(linksWrap);
+  }
+}
+
+export function renderDeliveryTurn(response, session, exchange) {
+  const live = exchange.streaming && session.exchanges.at(-1) === exchange;
+  const timeline = document.createElement('div');
+  timeline.className = 'work-steps';
+  response.appendChild(timeline);
+  const started = Date.now();
+  const steps = exchange.steps || mergeSteps(session.delivery);
+  const text = exchange.response || '';
+  appendTurnProcess(response, steps, {
+    before:timeline, instant:!live, durationMs:exchange.processMs,
+    onDone() {
+      if (live) exchange.processMs = Date.now() - started;
+      const result = createFinalResult(false);
+      timeline.appendChild(result);
+      const body = result.querySelector('.markdown-content');
+      const finish = () => {
+        if (live) {
+          exchange.streaming = false;
+          exchange.durationMs = Date.now() - started;
+          saveChatSessions();
+        }
+        appendTurnLinks(result,session,exchange);
+        if (session.delivery.step === 'done' && session.exchanges.at(-1) === exchange) {
+          appendTurnFooter(response,{
+            text,durationMs:exchange.durationMs || exchange.processMs || 8000,
+            agentName:response.parentElement?.querySelector('.chat-agent-identity strong')?.textContent || '',
+          });
+        }
+        if (live) scrollChatBottom();
+        queueMicrotask(() => askMerge(session,exchange));
+      };
+      if (live) streamText(body,text,finish,TASK_STREAM_PACE);
+      else {
+        body.innerHTML = renderMarkdown(text);
+        finish();
+      }
+    },
+  });
+}
+
+export function sendDeliveryText(session, text) {
+  const flow = session.delivery;
+  if (flow?.partial && /^(继续合并|合并剩余仓库)$/.test(text.trim())) {
+    openAiMergeInConversation(taskFor(session));
+    return true;
+  }
+  if (!flow || flow.step === 'done') return false;
+  if (/查看差异|查看变更|查看代码差异|对比改动/.test(text)) {
+    previewDiff(session);
+    return true;
+  }
+  const task = taskFor(session);
+  if (!task) return false;
+  const scope = /^(?:只|先|仅)合并\s*(.+)$/.exec(text.trim());
+  if (scope && canMerge(task)) {
+    const matches = task.pendingMerge.repos.filter(repo => repo.name === scope[1].trim());
+    if (matches.length !== 1) {
+      toast('请指定一个待合并仓库的完整名称','warning');
+      return true;
+    }
+    const all = buildRows(task,taskCodeDeliveryContext(task),task.pendingMerge.repos);
+    flow.rows = all.filter(row => row.key === matches[0].key);
+    flow.note = flow.rows.map(row => row.conflictNote).filter(Boolean).join('\n');
+    flow.step = flow.note ? (flow.scenario === 'unresolvable' ? 'unresolved' : 'conflict') : 'ready';
+    addTurn(session,text,buildAiStreamReply(flow),{showDiffLink:true,showMrLinks:!flow.direct});
+    saveChatSessions();
+    showMergeSession(session);
+    return true;
+  }
+  if (flow.step !== 'unresolved' && /^(确认|确认合并|合并|我已合并|已合并|合并好了)$/.test(text.trim())) {
+    askMerge(session,session.exchanges.at(-1));
+    return true;
+  }
+  if (flow.step === 'conflict' || flow.step === 'unresolved') {
+    const target = /目标分支/.test(text);
+    const source = /任务分支/.test(text);
+    flow.step = 'conflict';
+    if (target || source) {
+      flow.rows.forEach(row => row.diff.forEach(file => {
+        file.after = target ? file.before : (file.source || file.after);
+      }));
+    }
+    flow.note = target ? '已按你的要求采用目标分支版本。' : source ? '已按你的要求采用任务分支版本。' : `已按你的意见调整冲突方案：${text}`;
+    addTurn(session, text, buildAiStreamReply(flow), {
+      streaming: true,
+      showDiffLink: true,
+    });
+  } else {
+    addTurn(session,text,buildAiStreamReply(flow),{showMrLinks:!flow.direct,showDiffLink:true});
+  }
+  saveChatSessions();
+  showMergeSession(session);
+  return true;
+}
+
+function openAiMergeInConversation(task) {
+  const currentTask = tkGetTasks().find(row => row.id === task.id) || task;
+  if (!canMerge(currentTask)) return;
+  const info = taskCodeDeliveryContext(currentTask);
+  if (!info) {
+    toast('未找到任务代码仓库，请检查空间仓库配置', 'warning');
+    return;
+  }
+  const targetRepos = currentTask.pendingMerge.repos;
+  if (!targetRepos.length) return;
+  const stageId = currentTask.pendingMerge.stageId;
+
+  const rows = buildRows(currentTask, info, targetRepos);
+  const scenario = currentTask.branchMergeDemoKey ? currentTask.mergeScenario : '';
+  const direct = !['protected','pr','mr','squash','offline'].includes(scenario);
+  const hasConflict = rows.some(row => row.hasConflict);
+  const step = scenario === 'unresolvable' ? 'unresolved' : hasConflict ? 'conflict' : 'ready';
+  const flow = {
+    step,
+    deferredAt: currentTask.pendingMerge.deferredAt,
+    rows,
+    direct,
+    scenario,
+    stageId,
+    isFinal: true,
+    note: rows.map(row => row.conflictNote).filter(Boolean).join('\n'),
+  };
+  const existing = chatSessions.find(row => row.taskId === currentTask.id &&
+    row.ownerId === tkCurrentUserId() && row.mergeRound != null && (row.delivery?.step !== 'done' || row.delivery?.partial) &&
+    row.delivery?.deferredAt === flow.deferredAt);
+  if (existing && !existing.delivery.partial && existing.delivery.rows.length === rows.length &&
+      rows.every(repo => existing.delivery.rows.some(row => row.key === repo.key))) {
+    const last = existing.exchanges.at(-1);
+    if (last?.mergeRecord && !last.steps) {
+      last.steps = mergeSteps(existing.delivery);
+      last.response = buildAiStreamReply(existing.delivery);
+      last.streaming = true;
+      saveChatSessions();
+    }
+    showMergeSession(existing);
+    return;
+  }
+  const session = existing || createChatSession('分支合并',currentTask.id);
+  session.teamId = '';
+  session.executionPick = {kind:null,id:'',auto:false};
+  session.mergeRound = session.mergeRound ?? (currentTask.codeDeliveries?.length || 0) + 1;
+  session.stageId = 'branch-merge';
+  session.delivery = flow;
+  addTurn(session,buildMergePrompt(rows),buildAiStreamReply(flow),{
+    streaming:true,showMrLinks:!direct && step === 'ready',showDiffLink:true,
+  });
+  saveChatSessions();
+  showMergeSession(session);
+}
+
+export function checkAndConfirmStageApproval(task, onApprove) {
+  showTaskStageConfirm(task, () => onApprove({}));
+}
+
+function canMerge(task) {
+  return task?.status === 'done' && task.pendingMerge?.handlerId === tkCurrentUserId() && tkCanViewTask(task);
+}
+
+function verifyMerge(task) {
+  if (!canMerge(task)) return;
+  const repos = task.pendingMerge.repos;
+  const rows = repos;
+  if (!rows.length) return;
+  const manual = task.mergeScenario === 'squash';
+  if (task.mergeScenario === 'offline') return toast('网络异常，无法核实合并结果，请稍后重试','warning');
+  const scope = rows.map(row => row.name + ' · ' + row.branch + ' → ' + row.target).join('、');
+  const note = manual ? 'Squash 后无法自动核实，请确认全部改动已合入。远端任务分支将保留。' : '模拟核实结果为全部改动已合入。';
+  showTaskConfirm(scope + '。' + note, () => {
+      const latest = tkGetTasks().find(row => row.id === task.id);
+    if (!canMerge(latest) || latest.pendingMerge.repos !== repos) return;
+    recordMergeCompleted(latest,{rows,stageId:latest.pendingMerge.stageId},null,manual);
+    toast('已更新分支合并结果','success');
+  }, '标记合并', '确认标记','primary');
 }
 
 export function initTaskCodeDelivery() {
-  const dialog = document.getElementById('tkCodeDeliveryDialog');
-  if (!dialog) return;
-  document.body.appendChild(dialog);
-  const body = dialog.querySelector('#tkCodeDeliveryBody');
-  const foot = dialog.querySelector('#tkCodeDeliveryFoot');
-  let taskId = null, snapshot = null, opener = null, busy = false;
-  let mode = 'approve'; // 'approve' | 'supplement'
-  let scenario = 'normal', resolved = false, directConfirmed = false;
-  let mrAutoChecked = false, mrAutoMatched = false, mrManualChecked = false;
-  let activeGroups = [], activeFileId = '', mergedKeys = new Set();
-
-  function activeTask() { return tkGetTasks().find(task => task.id === taskId); }
-  function allowed(task) {
-    if (!task || !tkCanViewTask(task)) return false;
-    const me = tkCurrentUserId();
-    if (!me) return false;
-    if (mode === 'supplement') {
-      const pendingHandler = task.pendingMerge?.handlerId;
-      const owner = tkProjectById(task.project)?.owner;
-      return !pendingHandler || pendingHandler === me || tkCurrentStageHandlerId(task) === me || (!!owner && owner === tkGetPerson(me)?.name);
-    }
-    if (task.status !== 'in_review') return false;
-    const planStage = task.executionPlan?.find(row => row.id === task.executionStageId);
-    if ((planStage?.reviewerId || tkCurrentStageHandlerId(task)) === me) return true;
-    const owner = tkProjectById(task.project)?.owner;
-    return !!owner && owner === tkGetPerson(me)?.name;
-  }
-  function signature(task, info) { return [task.executionStageId, task.status, task.updatedAt, info.repos.map(r => r.key + ':' + r.target).join(','), info.dev.assigneeId, info.test.assigneeId, (task.stageReturns || []).length, info.records.length].join('|'); }
-  function close() { if (busy) return; dialog.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); }
-  function show(title, content, actions) {
-    dialog.querySelector('#tkCodeDeliveryTitle').textContent = title;
-    dialog.querySelector('#tkCodeDeliveryMeta').textContent = (activeTask()?.code || '') + ' · 原型模拟，不执行真实 Git 或流水线';
-    body.innerHTML = content;
-    foot.innerHTML = actions;
-    dialog.querySelector('.tk-cd-close').disabled = busy;
-    if (!dialog.open) { opener = document.activeElement; dialog.showModal(); }
-  }
-
-  function effectiveRepos(info) {
-    if (scenario !== 'multirepo' || info.repos.length > 1) return info.repos;
-    const base = info.repos[0];
-    return [
-      { ...base, name: 'lingee-client', changed: true },
-      { key: 'demo/lingee-docs', name: 'lingee-docs', repo: 'https://example.invalid/lingee-docs.git', target: 'develop', branch: base.branch, changed: false },
-      { key: 'demo/lingee-cloud', name: 'lingee-cloud', repo: 'https://example.invalid/lingee-cloud.git', target: 'develop', branch: base.branch, changed: true },
-    ];
-  }
-
-  function renderDirectConfirm(task, info, repos) {
-    const changed = repos.filter(r => r.changed);
-    const totalFiles = changed.reduce((sum, r, i) => sum + repoDiffCount(r, i), 0);
-    const title = mode === 'supplement' ? '确认补合任务代码' : '确认通过并合并代码';
-    const content = (
-      '<div class="tk-cd-callout">当前空间合并方式为「直接合并」。点击「确认合并」后将先在本地全仓预检，无冲突再统一双推任务分支与目标分支。</div>'
-      + renderRepoSummary(repos, mergedKeys)
-      + '<div class="tk-cd-diff-summary"><strong>本次业务代码改动摘要（共 ' + totalFiles + ' 个文件，已自动排除 docs/wi-' + cdEscape(task.code || task.id) + '/）</strong>'
-      + '<ul><li><code>src/pages/orders/list.tsx</code>（状态筛选与分页联动）</li><li><code>src/pages/orders/filter-bar.tsx</code>（筛选栏重置逻辑）</li>'
-      + (changed.length > 1 ? '<li><code>services/order/query.service.ts</code>（接口参数校验）</li>' : '')
-      + '</ul></div>'
-    );
-    const leftAction = mode === 'approve' ? cdButton('暂不合并，仅通过本阶段', 'defer-merge', false, false, 'tk-cd-btn-defer') : cdButton('检测外部已合并', 'detect-external', false, false, 'tk-cd-btn-defer');
-    show(title, content, leftAction + '<div class="tk-cd-foot-right">' + cdButton('取消', 'close') + cdButton('确认合并', 'confirm-direct', true) + '</div>');
-  }
-
-  function renderMrModal(task, info, repos, protectedFallback) {
-    const changed = repos.filter(r => r.changed);
-    const firstRepo = changed[0] || repos[0];
-    const mrUrl = platformMrUrl(firstRepo, task);
-    const heading = protectedFallback ? '目标分支受保护 · 请在代码平台发起 MR/PR' : (mode === 'supplement' ? '在代码平台发起 MR/PR 并核实' : '在代码平台发起 MR/PR 合并');
-    const tip = protectedFallback
-      ? '目标分支 <code>' + cdEscape(info.target) + '</code> 已开启保护或无推送权限，已推送任务分支。请前往代码平台创建并合并 MR/PR，完成后点击「重新检测」核实。'
-      : '当前空间默认合并方式为「仅在代码平台发起 MR/PR」，已推送任务分支（不直推目标分支）。请前往代码平台提交并合并 MR/PR（中间阶段请勿勾选「删除源分支」），支持关闭窗口等待审批后再回来核实。';
-    const checkNotice = mrAutoChecked && !mrAutoMatched
-      ? '<div class="tk-cd-manual-box"><p class="tk-cd-manual-warn">未自动检测到目标分支包含全部提交（如在平台使用了 Squash / Rebase 合并或在网页修改了冲突，纯 Git 校验可能无法自动匹配）。</p>'
-        + '<label class="tk-cd-checkbox"><input type="checkbox" id="tkCdManualMrCheck"' + (mrManualChecked ? ' checked' : '') + '><span>我已在代码平台完成合并（操作记录将留痕确认人）</span></label></div>'
-      : (mrAutoChecked && mrAutoMatched
-        ? '<div class="tk-cd-callout">已通过 Git 核实：远端目标分支已包含本次任务代码改动，可直接流转。</div>'
-        : '');
-    const canFinish = mrAutoMatched || mrManualChecked;
-    const leftAction = mode === 'approve' ? cdButton('暂不合并，仅通过本阶段', 'defer-merge', false, false, 'tk-cd-btn-defer') : cdButton('检测外部已合并', 'detect-external', false, false, 'tk-cd-btn-defer');
-    const primaryLabel = mode === 'supplement' ? '确认已合并' : '核实并流转';
-    show(heading, '<div class="tk-cd-callout warning">' + tip + '</div>'
-      + renderRepoSummary(repos, mergedKeys, { showMrLink: true, task })
-      + checkNotice
-      + '<p class="tk-cd-note">预填链接示例：<code>' + cdEscape(mrUrl) + '</code></p>',
-      leftAction + '<div class="tk-cd-foot-right">' + cdButton('稍后再说', 'close') + cdButton('重新检测', 'recheck-mr') + cdButton(primaryLabel, 'finish-mr', true, !canFinish) + '</div>');
-  }
-
-  function renderConflictDiff(info) {
-    const allFiles = activeGroups.flatMap(g => g.files.map(f => ({ ...f, repoName: g.repoName, target: g.target, branch: g.branch })));
-    const current = allFiles.find(f => f.id === activeFileId) || allFiles[0];
-    if (!current) return;
-    activeFileId = current.id;
-    const listHtml = activeGroups.map(group => (
-      '<div class="tk-cd-diff-group">'
-      + '<div class="tk-cd-diff-group-title"><span>' + cdEscape(group.repoName) + '</span><code>' + cdEscape(group.target) + '</code></div>'
-      + group.files.map(file => (
-        '<button type="button" class="tk-cd-diff-file' + (file.id === current.id ? ' is-active' : '') + '" data-cd-file="' + cdEscape(file.id) + '">'
-        + '<span>' + cdEscape(file.path) + '</span></button>'
-      )).join('')
-      + '</div>'
-    )).join('');
-
-    const content = (
-      '<div class="tk-cd-callout">已定位至当前阶段任务会话，由当前智能体结合上下文解决冲突。可在下方直接对话微调，满意后点击「确认合并」；点击「放弃」将恢复任务分支原样并保持待评审。</div>'
-      + (info.isMultiRepo || scenario === 'multirepo' ? renderRepoSummary(effectiveRepos(info), mergedKeys) : '')
-      + '<div class="tk-cd-diff-layout">'
-      + '<div class="tk-cd-diff-nav" role="tablist" aria-label="冲突文件">' + listHtml + '</div>'
-      + '<div class="tk-cd-diff-panel">'
-      + '<div class="tk-cd-diff-path"><strong>' + cdEscape(current.path) + '</strong><span>' + cdEscape(current.repoName) + ' · ' + cdEscape(current.branch) + ' → ' + cdEscape(current.target) + '</span></div>'
-      + '<p class="tk-cd-note">' + cdEscape(current.summary) + '</p>'
-      + '<div class="tk-cd-diff-originals">'
-      + '<div class="tk-cd-diff-box"><div class="tk-cd-diff-box-head">目标分支原内容（' + cdEscape(current.target) + '）</div><pre><code>' + cdEscape(current.targetCode) + '</code></pre></div>'
-      + '<div class="tk-cd-diff-box"><div class="tk-cd-diff-box-head">任务分支原内容</div><pre><code>' + cdEscape(current.taskCode) + '</code></pre></div>'
-      + '</div>'
-      + '<div class="tk-cd-diff-box is-resolved"><div class="tk-cd-diff-box-head">AI 解决后的内容</div><pre><code>' + cdEscape(current.resolvedCode) + '</code></pre></div>'
-      + '<div class="tk-cd-chat-bar"><input type="text" id="tkCdRefineInput" placeholder="在当前任务会话中让 AI 微调，例如：保留目标分支的默认排序"><button type="button" class="tk-btn-ghost" data-cd-action="refine-conflict">发送微调</button></div>'
-      + '</div></div>'
-    );
-    show('任务会话 · AI 解决冲突', content, '<div class="tk-cd-foot-right">' + cdButton('放弃', 'abandon') + cdButton('确认合并', 'confirm-conflict', true) + '</div>');
-  }
-
-  function finishDelivery(options = {}) {
-    const latest = activeTask(), context = taskCodeDeliveryContext(latest);
-    if (!allowed(latest) || !context) { busy = false; close(); toast('任务或空间配置已变化，请重新操作', 'warning'); return; }
-    const repos = effectiveRepos(context);
-    const changedRepos = repos.filter(r => r.changed);
-    const round = context.records.length + 1;
-    const mergedList = changedRepos.map(r => r.name + ' → ' + r.target);
-    const record = {
-      id: latest.code + '-R' + round,
-      round,
-      target: context.target,
-      branch: context.branch,
-      repo: context.project.repo,
-      repos: changedRepos.map(r => ({ name: r.name, target: r.target, branch: r.branch })),
-      developer: tkGetPerson(context.dev.assigneeId).name,
-      tester: tkGetPerson(context.test.assigneeId).name,
-      mergeCommit: 'demo-' + latest.code.toLowerCase() + '-r' + round,
-      timestamp: new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Kuala_Lumpur' }),
-      developmentRound: (latest.stageReturns || []).length,
-      verifiedFromPlatform: !!options.fromPlatform,
-      manualConfirmed: !!options.manualConfirmed,
-      externalDetected: !!options.externalDetected,
-      simulated: true,
-    };
-
-    if (mode === 'supplement') {
-      const autoDel = context.mergePolicy?.autoDeleteBranch !== false;
-      const cleanupNote = latest.status === 'done'
-        ? (autoDel ? '，并已按空间设置自动清理远端任务分支 ' + context.branch : '，已按空间设置保留远端任务分支')
-        : '';
-      const historyMsg = options.externalDetected
-        ? '已检测到外部合并（' + (mergedList.join('、') || context.target) + '），自动消除「待合并」状态' + cleanupNote
-        : options.manualConfirmed
-          ? '已由处理人手动确认在代码平台完成合并（' + (mergedList.join('、') || context.target) + '）' + cleanupNote
-          : '已补合任务代码到 ' + (mergedList.join('、') || context.target) + cleanupNote;
-      tkUpdateTask(latest.id, {
-        codeDeliveries: context.records.concat(record),
-        pendingMerge: null,
-        statusHistory: (latest.statusHistory || []).concat({
-          from: latest.status,
-          to: latest.status,
-          authorId: tkCurrentUserId(),
-          actorKind: 'person',
-          stageId: latest.executionStageId,
-          time: new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Kuala_Lumpur' }),
-          message: historyMsg,
-        }),
-      });
-      busy = false;
-      close();
-      document.dispatchEvent(new CustomEvent('lingee:task-stage-completed', { detail: { taskId } }));
-      toast(historyMsg, 'success');
-      return;
-    }
-
-    tkUpdateTask(latest.id, { codeDeliveries: context.records.concat(record), pendingMerge: null });
-    const result = reviewTaskStage(activeTask(), true);
-    busy = false;
-    close();
-    document.dispatchEvent(new CustomEvent('lingee:task-stage-completed', { detail: { taskId } }));
-    const msg = options.manualConfirmed
-      ? '已由处理人手动确认平台合并并留痕，开发审核通过并流转下一阶段'
-      : options.fromPlatform
-        ? '已核实目标分支包含本次任务改动，开发审核通过并流转下一阶段'
-        : '开发审核通过，已合并到 ' + (mergedList.length > 1 ? mergedList.join('、') : context.target) + '，并流转下一阶段';
-    toast(result.ok ? msg : '合并记录已保留，审核流转未完成：' + (result.message || '请检查执行计划'), result.ok ? 'success' : 'warning');
-  }
-
-  function deferMergeAndApprove() {
-    const latest = activeTask(), context = taskCodeDeliveryContext(latest);
-    if (!allowed(latest) || !context) { close(); toast('任务状态或权限已变化', 'warning'); return; }
-    const repos = effectiveRepos(context).filter(r => r.changed);
-    const stage = (latest.executionPlan || []).find(row => row.id === latest.executionStageId);
-    tkUpdateTask(latest.id, {
-      pendingMerge: {
-        stageId: latest.executionStageId,
-        stageName: stage?.title || stage?.workType || '开发',
-        handlerId: tkCurrentUserId(),
-        skippedAt: new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Kuala_Lumpur' }),
-        repos: repos.map(r => ({ key: r.key, name: r.name, target: r.target, branch: r.branch })),
-      },
-    });
-    const result = reviewTaskStage(activeTask(), true, { deferredMerge: true, deferredTarget: context.target });
-    close();
-    document.dispatchEvent(new CustomEvent('lingee:task-stage-completed', { detail: { taskId } }));
-    toast(result.ok
-      ? '已暂不合并并流转下一阶段；任务卡片已标「待合并」，随时可在任务详情点「去合并」补合'
-      : (result.message || '流转未完成'), result.ok ? 'success' : 'warning');
-  }
-
-  function mergeAfterApproval() {
-    const task = activeTask(), info = taskCodeDeliveryContext(task);
-    if (!allowed(task) || !info || (mode === 'approve' && !info.isDevelopment)) { close(); toast('任务状态或审核权限已变化', 'warning'); return; }
-    snapshot = signature(task, info);
-    const repos = effectiveRepos(info);
-    const changedRepos = repos.filter(r => r.changed);
-    const missingTarget = changedRepos.find(r => !r.target);
-
-    if (missingTarget) {
-      show('暂未通过审核', '<div class="tk-cd-callout warning">仓库「' + cdEscape(missingTarget.name) + '」未配置目标分支，请先到空间「设置 › 仓库」配置。任务保留在当前阶段。</div>', '<div class="tk-cd-foot-right">' + cdButton('返回', 'close') + '</div>');
-      return;
-    }
-    if (mode === 'approve' && !info.test.assigneeId) {
-      show('暂未通过审核', '<div class="tk-cd-callout warning">请先在已有执行计划中指定测试处理人，任务保留在开发待评审阶段。</div>', '<div class="tk-cd-foot-right">' + cdButton('返回审核', 'close') + '</div>');
-      return;
-    }
-    const mrOnly = info.mergePolicy?.mergeMode === 'mr' || scenario === 'mr';
-    if (mrOnly || scenario === 'protected') {
-      renderMrModal(task, info, repos, !mrOnly && scenario === 'protected');
-      return;
-    }
-    if (!directConfirmed) {
-      renderDirectConfirm(task, info, repos);
-      return;
-    }
-    if (scenario === 'unresolvable') {
-      show('AI 无法自动解决冲突', '<div class="tk-cd-callout warning">AI 解决后仍存在未解决的冲突文件，任务分支已恢复原样，阶段保持待评审。请在本地解决冲突并推送任务分支后，再次点击「通过并合并」。</div>'
-        + '<div class="tk-cd-grid"><div><span>任务分支</span><code>' + cdEscape(info.branch) + '</code></div><div><span>冲突文件</span><code>src/pages/orders/list.tsx</code></div></div>',
-        '<div class="tk-cd-foot-right">' + cdButton('返回审核', 'close') + '</div>');
-      return;
-    }
-    if ((scenario === 'conflict' || scenario === 'multirepo') && !resolved) {
-      if (scenario === 'multirepo' && repos[0]) mergedKeys.add(repos[0].key);
-      busy = true;
-      show('AI 正在解决冲突', '<p class="tk-cd-note">检测到目标分支有新提交并与任务分支冲突，AI 正在任务分支上尝试解决冲突，请稍候…</p>'
-        + (repos.length > 1 ? renderRepoSummary(repos, mergedKeys) : ''),
-        '<div class="tk-cd-foot-right">' + cdButton('处理中…', 'none', true, true) + '</div>');
-      setTimeout(() => {
-        busy = false;
-        const latest = activeTask(), ctx = taskCodeDeliveryContext(latest);
-        if (!allowed(latest) || !ctx || signature(latest, ctx) !== snapshot) { close(); toast('任务状态或权限已变化，请重新审核', 'warning'); return; }
-        activeGroups = demoConflictGroups(ctx, repos.length > 1);
-        activeFileId = activeGroups[0]?.files[0]?.id || '';
-        renderConflictDiff(ctx);
-      }, 450);
-      return;
-    }
-
-    if (mode === 'approve') {
-      const next = task.executionPlan[task.executionPlan.findIndex(stage => stage.id === info.dev.id) + 1];
-      if (next && !next.assigneeId && !task.flowAssignee) {
-        show('暂未通过审核', '<div class="tk-cd-callout warning">请先在现有执行计划中指定下一阶段处理人，任务仍保留在开发待评审阶段。</div>', '<div class="tk-cd-foot-right">' + cdButton('返回审核', 'close') + '</div>');
-        return;
-      }
-    }
-
-    busy = true;
-    show('正在合并并推送', '<p class="tk-cd-note">正在同步目标分支、合入任务代码并双推任务分支与目标分支，成功后将由云端更新状态。</p>'
-      + (repos.length > 1 ? renderRepoSummary(repos, mergedKeys) : ''),
-      '<div class="tk-cd-foot-right">' + cdButton('正在合并…', 'none', true, true) + '</div>');
-    setTimeout(() => finishDelivery({ fromPlatform: false }), 450);
-  }
-
-  function openFlow(id, nextMode) {
-    if (busy || dialog.open) return;
-    taskId = Number(id);
-    mode = nextMode;
-    resolved = false;
-    directConfirmed = false;
-    mrAutoChecked = false;
-    mrAutoMatched = false;
-    mrManualChecked = false;
-    mergedKeys = new Set();
-    const demoKey = activeTask()?.branchMergeDemoKey;
-    scenario = demoKey && ['mr', 'conflict', 'protected', 'unresolvable', 'multirepo'].includes(initialScenario) ? initialScenario : 'normal';
-    mergeAfterApproval();
-  }
-
-  document.addEventListener('lingee:code-delivery-approve', event => openFlow(event.detail.taskId, 'approve'));
-  document.addEventListener('lingee:code-delivery-supplement', event => openFlow(event.detail.taskId, 'supplement'));
-
-  dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
-  dialog.addEventListener('change', event => {
-    if (event.target.id === 'tkCdManualMrCheck') {
-      mrManualChecked = !!event.target.checked;
-      const finishBtn = foot.querySelector('[data-cd-action="finish-mr"]');
-      if (finishBtn) finishBtn.disabled = !(mrAutoMatched || mrManualChecked);
-    }
+  document.addEventListener('lingee:code-delivery-supplement', event => {
+    const task = tkGetTasks().find(row => row.id === Number(event.detail.taskId));
+    if (task) openAiMergeInConversation(task);
   });
-  dialog.addEventListener('click', event => {
-    const mrLinkBtn = event.target.closest('[data-cd-open-mr]');
-    if (mrLinkBtn) {
-      toast('原型模拟：已打开代码平台新建 MR/PR 页面（已预填源分支、目标分支与任务标题）', 'success');
+  document.addEventListener('click', event => {
+    const verify = event.target.closest('[data-verify-task]');
+    if (verify) {
+      event.stopPropagation();
+      verifyMerge(tkGetTasks().find(row => row.id === Number(verify.dataset.verifyTask)));
       return;
     }
-    const fileBtn = event.target.closest('[data-cd-file]');
-    if (fileBtn) {
-      activeFileId = fileBtn.dataset.cdFile;
-      const ctx = taskCodeDeliveryContext(activeTask());
-      if (ctx) renderConflictDiff(ctx);
-      return;
-    }
-    const button = event.target.closest('[data-cd-action]');
-    if (!button || button.disabled) return;
-    const action = button.dataset.cdAction;
-    if (action === 'close') close();
-    if (action === 'defer-merge') deferMergeAndApprove();
-    if (action === 'confirm-direct') {
-      directConfirmed = true;
-      mergeAfterApproval();
-    }
-    if (action === 'abandon') {
-      close();
-      toast('已放弃 AI 解决结果，当前未推送仓库已恢复原样，阶段保持待评审', 'warning');
-    }
-    if (action === 'refine-conflict') {
-      const input = body.querySelector('#tkCdRefineInput');
-      const prompt = input?.value?.trim();
-      if (!prompt) { toast('请输入需要 AI 微调的要求', 'warning'); input?.focus(); return; }
-      const file = activeGroups.flatMap(g => g.files).find(f => f.id === activeFileId);
-      if (file) {
-        file.summary = 'AI 已按会话指令微调：「' + prompt + '」。';
-        file.resolvedCode = '// 已按指令微调：' + prompt + '\n' + file.resolvedCode;
-      }
-      const ctx = taskCodeDeliveryContext(activeTask());
-      if (ctx) renderConflictDiff(ctx);
-      toast('AI 已按指令更新解决结果，请核对后确认合并', 'success');
-    }
-    if (action === 'confirm-conflict') {
-      resolved = true;
-      mergeAfterApproval();
-    }
-    if (action === 'recheck-mr') {
-      const task = activeTask(), ctx = taskCodeDeliveryContext(task);
-      if (!ctx) return;
-      const repos = effectiveRepos(ctx);
-      if (!mrAutoChecked) {
-        // 首次检测模拟 Squash/Rebase 未自动命中场景，展示人工勾选兜底；再次检测模拟自动命中。
-        mrAutoChecked = true;
-        mrAutoMatched = false;
-        renderMrModal(task, ctx, repos, ctx.mergePolicy?.mergeMode !== 'mr' && scenario === 'protected');
-        toast('未自动检测到合入记录（如走 Squash/Rebase 可勾选下方人工确认，或再点一次模拟检测通过）', 'warning');
-      } else {
-        mrAutoMatched = true;
-        repos.filter(r => r.changed).forEach(r => mergedKeys.add(r.key));
-        renderMrModal(task, ctx, repos, ctx.mergePolicy?.mergeMode !== 'mr' && scenario === 'protected');
-        toast('Git 自动校验通过：目标分支已包含本次任务改动', 'success');
-      }
-    }
-    if (action === 'finish-mr') {
-      finishDelivery({ fromPlatform: true, manualConfirmed: !mrAutoMatched && mrManualChecked });
-    }
-    if (action === 'detect-external') {
-      finishDelivery({ fromPlatform: true, externalDetected: true });
-    }
-  });
+    const entry = event.target.closest('[data-tk-supplement-merge],[data-list-task-action="merge"]');
+    if (!entry) return;
+    event.stopPropagation();
+    const task = tkGetTasks().find(row => row.id === Number(entry.dataset.tkSupplementMerge || entry.dataset.listTaskId));
+    if (task) openAiMergeInConversation(task);
+  }, true);
 }

@@ -1,6 +1,6 @@
 import { TK_PEOPLE, TK_PRIORITIES, TK_STATUSES, tkCanViewTask, tkCurrentStageHandlerId, tkCurrentUserId, tkGetPerson, tkGetProjectName, tkGetTasks, tkInMyTaskList, tkIsHandledByMe, tkIsMyStageDone, tkProjectById, tkProjectsForCurrentUser, tkWasTaskHandler } from '../data.js';
 import { wsTaskInScope } from '../../../core/workspace-tree.js';
-import { taskNeedsMyAction } from '../list-kind.js';
+import { taskNeedsMyAction, deliveryCard } from '../list-kind.js';
 import { renderTaskListTreeNodes } from '../list-template.js';
 import { taskExecutionStages } from '../task-execution.js';
 import { pageState } from './page-state.js';
@@ -15,7 +15,7 @@ export function getFilteredTasks(skipField) {
   if (pageState.projectListMode && pageState.projectListProjectId) tasks = tasks.filter(function (task) { return task.project === pageState.projectListProjectId; });
   /* 默认仅显示当前阶段由自己处理的任务；筛选了「负责人」（含全部选项）后按筛选查看他人任务。
      skipField 供筛选菜单计数复用：预览「负责人」选项时按放开默认过滤后的口径计数。 */
-  if (!pageState.projectListMode && skipField !== 'assignee' && !state.filters.some(function (f) { return f.field === 'assignee'; })) tasks = tasks.filter(tkInMyTaskList);
+  if (!pageState.projectListMode && skipField !== 'assignee' && !state.filters.some(function (f) { return f.field === 'assignee'; })) tasks = tasks.filter(task => tkInMyTaskList(task) || deliveryCard(task)?.action === "merge");
   var scope = state.scope;
   if (scope === 'members') tasks = tasks.filter(function (t) { return !t.assignee || t.assignee.charAt(0) !== 'a'; });
   else if (scope === 'agents') tasks = tasks.filter(function (t) { return t.assignee && t.assignee.charAt(0) === 'a'; });
@@ -123,7 +123,7 @@ function listStageProgress(task) {
   var index = stages.findIndex(function (stage) { return stage.id === task.executionStageId; });
   if (task.status === 'done') index = stages.length - 1;
   else if (index < 0) index = 0;
-  return { name:stages[index]?.name || '任务处理', index:index, total:stages.length, stages:stages };
+  return { name:deliveryCard(task)?.stageLabel || stages[index]?.name || '任务处理', index:index, total:stages.length, stages:stages };
 }
 
 export function listStatusPool(ignoreProjectContext) {
@@ -131,7 +131,7 @@ export function listStatusPool(ignoreProjectContext) {
   if (!ignoreProjectContext && pageState.projectListMode && pageState.projectListProjectId) tasks = tasks.filter(function (task) { return task.project === pageState.projectListProjectId; });
   /* 与列表同口径：默认只算当前阶段由我处理的任务，负责人筛选了「全部」等人员时放开 */
   var byAssignee = state.filters.some(function (f) { return f.field === 'assignee'; });
-  if ((!pageState.projectListMode || ignoreProjectContext) && !byAssignee) tasks = tasks.filter(tkInMyTaskList);
+  if ((!pageState.projectListMode || ignoreProjectContext) && !byAssignee) tasks = tasks.filter(task => tkInMyTaskList(task) || deliveryCard(task)?.action === "merge");
   if (!state.showSubtasks) tasks = tasks.filter(function (task) { return !task.parentId; });
   return tasks;
 }
@@ -170,6 +170,7 @@ export function getGroupedTasks(tasks, groupBy = state.groupBy) {
       /* 按「我的阶段」分组：待我处理＝轮到我开始、验收、回答或重试；执行中＝我所在阶段正在执行；
          我负责的阶段已做完、后续由他人处理的任务归入已完成。 */
       else if (taskNeedsMyAction(t) || ((k === 'planned' || k === 'backlog') && tkCurrentStageHandlerId(t) === tkCurrentUserId())) k = 'needs';
+      else if (deliveryCard(t)) k = deliveryCard(t).kind === 'running' ? 'in_progress' : 'done';
       else if (tkIsMyStageDone(t)) k = 'done';
       else k = 'in_progress';
     }

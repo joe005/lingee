@@ -20,8 +20,8 @@ import { tkTaskBranch } from './git-branch.js';
 function renderTaskBranchRow(t) {
   var info = tkTaskBranch(t);
   if (!info) return '';
-  var pendingMerge = !!(t.pendingMerge?.repos?.length);
-  var mergeBtn = pendingMerge ? '<button type="button" class="tk-branch-merge-btn" data-tk-supplement-merge="' + t.id + '">去合并</button>' : '';
+  var pendingMerge = t.status === 'done' && !!(t.pendingMerge?.repos?.length);
+  var mergeBtn = pendingMerge && t.pendingMerge.handlerId === tkCurrentUserId() ? '<button type="button" class="tk-branch-merge-btn" data-tk-supplement-merge="' + t.id + '">AI 合并</button><button type="button" class="tk-branch-merge-btn" data-verify-task="' + t.id + '">标记合并</button>' : '';
   return '<div class="tk-prop-row"><span>代码仓库</span><span class="tk-prop-val" title="' + escapeHtml(info.repo) + '">' + escapeHtml(info.repo) + '</span></div><div class="tk-prop-row"><span>代码分支</span><span class="tk-prop-val" title="' + escapeHtml(info.repo + ' · ' + info.state.hint) + '">'
     + escapeHtml(info.branch) + ' → ' + escapeHtml(info.base) + ' · ' + escapeHtml(info.state.label) + mergeBtn + '</span></div>';
 }

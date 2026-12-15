@@ -596,18 +596,12 @@ function renderListReviewPreview() {
   els.tkListReviewApprove.title = fileServiceErr || '';
   const codeContext = taskCodeDeliveryContext(task);
   var agentSubmit = isAgentSubmitStep(task);
-  var needsCodeMerge = canReview && !fileServiceErr && !!codeContext?.isDevelopment && (codeContext.repos || []).some(r => r.changed);
-  els.tkListReviewApprove.textContent = agentSubmit ? '通过并提交上架' : needsCodeMerge ? '通过并合并' : '通过验收';
+  els.tkListReviewApprove.textContent = agentSubmit ? '通过并提交上架' : '通过验收';
   els.tkListReviewHint.textContent = fileServiceErr
     ? fileServiceErr
     : agentSubmit
       ? '测试通过后直接提交「' + task.deliversAgent + '」上架审核，管理员审核通过后正式生效。'
       : '请核对产物内容。需要调整时可返回任务会话继续修改。';
-  if (needsCodeMerge) {
-    els.tkListReviewHint.textContent = codeContext.mergePolicy?.mergeMode === 'direct'
-      ? '检测到未合入代码改动；点击「通过并合并」打开合并确认框，可核对改动后直接合并或选择暂不合并。'
-      : '检测到未合入代码改动；点击「通过并合并」推送任务分支并打开平台 MR/PR 核实框，也可选择暂不合并。';
-  }
   if (canReview && !fileServiceErr && codeContext?.isTesting && codeContext.last) els.tkListReviewHint.textContent = '请核对本轮测试报告与实际环境验证结果；通过验收后自动关联本轮提测。';
   els.tkListReviewBody.scrollTop = 0;
 }
@@ -628,6 +622,8 @@ export function openListReviewPreview(taskId, trigger, options = {}) {
 export function initListReviewPreviewEvents() {
   document.addEventListener('lingee:task-stage-completed', function (event) {
     if (pageState.listReviewPreviewTaskId === event.detail.taskId) renderListReviewPreview();
+    render();
+    if (state.drawerTaskId === event.detail.taskId && els.tkDrawer?.classList.contains('show')) openDrawer(event.detail.taskId);
   });
   initWebsitePreviewEvents(function () { closeListReviewPreview(false); closeDrawer(); });
   /* 智能体在配置面板或验收页提交后，交付它的任务一并完成测试验证与提交上架 */

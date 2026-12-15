@@ -20,7 +20,7 @@ import { appendTaskReadingSummary, simulateAIResponse } from './stream.js';
 function openTaskStatusConversation(task, options = {}) {
   if (!task) return;
   seedCosmicDemoSessions();
-  var linked = chatSessions.filter(function (session) { return Number(session.taskId) === task.id && isMyChatSession(session); });
+  var linked = chatSessions.filter(function (session) { return session.mergeRound == null && Number(session.taskId) === task.id && isMyChatSession(session); });
   var session = task.status === 'blocked'
     ? linked.find(function (row) { return row.demoState === 'blocked'; })
     : task.status === 'in_review'
@@ -209,13 +209,14 @@ function renderChatTaskSide() {
   var stagePanel = document.getElementById('chatCurrentStage');
   var stages = task ? taskExecutionStages(task) : [];
   var session = chatSessions.find(function (row) { return row.id === activeSessionId; });
+  if (session?.mergeRound != null) title.textContent = session.title;
   var stageIndex = stages.findIndex(function (stage) { return stage.id === session?.stageId; });
   if (stageIndex < 0) stageIndex = stages.findIndex(function (stage) { return stage.id === task?.executionStageId; });
   if (stageIndex < 0 && task?.executionPlan?.length) stageIndex = stages.findIndex(function (stage) {
     return task.executionPlan.find(function (row) { return row.id === stage.id; })?.status !== 'done';
   });
   if (stageIndex < 0 && stages.length) stageIndex = task?.status === 'done' ? stages.length - 1 : 0;
-  stagePanel.hidden = !task || stageIndex < 0;
+  stagePanel.hidden = !task || stageIndex < 0 || session?.mergeRound != null;
   if (!stagePanel.hidden) {
     if (stagePanel.dataset.sessionId !== String(activeSessionId)) {
       stagePanel.dataset.taskId = String(task.id);
@@ -253,13 +254,14 @@ function renderChatTaskSide() {
   refreshChatStageConfirm();
   /* 创建会话生成任务后仍可继续对话；执行会话按任务状态控制输入区。
      本会话的阶段已完成时，输入框换成「「阶段」已完成」页脚（与客户端一致，下一阶段在新会话执行）。 */
-  var doneStageName = task && !session?.taskCreate ? chatSessionDoneStageName(task, stages, session) : '';
+  var stageSession = task && !session?.taskCreate && session?.mergeRound == null;
+  var doneStageName = stageSession ? chatSessionDoneStageName(task, stages, session) : '';
   var doneFooter = document.getElementById('chatStageDone');
   if (doneFooter) {
     doneFooter.hidden = !doneStageName;
     document.getElementById('chatStageDoneText').textContent = doneStageName ? '「' + doneStageName + '」已完成' : '';
   }
-  document.getElementById('chatComposerWrap')?.classList.toggle('hidden', !!doneStageName || (!!task && !session?.taskCreate && !['in_progress', 'in_review', 'blocked'].includes(task.status)));
+  document.getElementById('chatComposerWrap')?.classList.toggle('hidden', !!doneStageName || (stageSession && !['in_progress', 'in_review', 'blocked'].includes(task.status)));
 }
 /* 本会话绑定的阶段已完成时返回阶段名：会话里确认过的阶段，或执行计划中已完成的会话阶段。 */
 function chatSessionDoneStageName(task, stages, session) {

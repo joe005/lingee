@@ -121,7 +121,7 @@ export function renderCard(t, opts) {
     : needsReply ? '<button type="button" class="tk-card-action" data-card-session="' + t.id + '">回复</button>' : '';
   if (!pageState.projectListMode && document.querySelector('#cv-tasks-current #tkBoardScroll') === els.tkBoardScroll) {
     var plan = taskExecutionStages(t);
-    var currentStage = plan.find(function (stage) { return stage.id === t.executionStageId; }) || (t.status === 'done' ? plan.at(-1) : plan[0]);
+    var currentStage = plan.find(function (stage) { return stage.id === (cardState.action === 'merge' ? t.pendingMerge.stageId : t.executionStageId); }) || (t.status === 'done' ? plan.at(-1) : plan[0]);
     var agentName = taskStageAgentName(t, currentStage?.id);
     var currentAgent = Object.values(EX).find(function(agent){ return agent.name === agentName; });
     var boardAvatarHtml = '<img class="tk-card-team-avatar" src="' + xav(currentAgent?.k || AV_KEYS[Math.abs(t.id) % AV_KEYS.length]) + '" alt="' + escapeHtml(agentName) + '" data-tooltip="' + escapeHtml(agentName) + '">';
@@ -131,7 +131,7 @@ export function renderCard(t, opts) {
     var boardAction = actionLabels[boardActionName] ? '<button type="button" class="tk-card-action" data-list-task-action="' + boardActionName + '" data-list-task-id="' + t.id + '">' + actionLabels[boardActionName] + '</button>' : '';
     var displayStatus = taskCardStatus(t);
     var boardStatus = '<span class="tk-card-status" data-kind="' + displayStatus.kind + '">' + escapeHtml(displayStatus.badge) + '</span>'
-      + (t.pendingMerge?.repos?.length ? '<span class="tk-pending-merge-badge" title="存在 ' + t.pendingMerge.repos.length + ' 个仓库改动尚未合入目标分支">待合并</span>' : '');
+      + (t.status === 'done' && t.pendingMerge?.repos?.length ? '<span class="tk-pending-merge-badge" title="存在 ' + t.pendingMerge.repos.length + ' 个仓库改动尚未合入目标分支">待合并</span>' : '');
     var boardTags = (props.type && t.issueType ? '<span class="tk-card-type">' + escapeHtml(taskTypeLabel(t.issueType)) + '</span>' : '')
       + (props.priority ? '<span class="tk-card-priority" data-priority="' + escapeHtml(t.priority) + '">' + escapeHtml(pri.name) + '</span>' : '')
       + (props.startDate && t.startDate ? '<span class="tk-card-due">' + fmtDate(t.startDate) + '</span>' : '');
@@ -141,7 +141,7 @@ export function renderCard(t, opts) {
       + '<div class="tk-card-copy"><div class="tk-card-title">' + escapeHtml(t.title) + '</div>'
       + (props.description && t.desc ? '<div class="tk-card-description" title="' + escapeHtml(t.desc) + '">' + escapeHtml(t.desc) + '</div>' : '')
       + '</div>' + (boardTags ? '<div class="tk-card-tags">' + boardTags + '</div>' : '')
-      + '<div class="tk-card-foot"><div class="tk-card-foot-left">' + boardAvatarHtml + (props.executionStage ? '<span class="tk-card-stage">' + escapeHtml(currentStage?.name || '等待安排') + '</span>' : '') + (props.updatedAt ? renderTaskUpdatedTime(t) : '') + '</div><div class="tk-card-foot-actions">' + (boardAction || '<span class="tk-card-running-hint">' + escapeHtml(cardState.hint) + '</span>') + '</div></div></div>';
+      + '<div class="tk-card-foot"><div class="tk-card-foot-left">' + boardAvatarHtml + (props.executionStage ? '<span class="tk-card-stage">' + escapeHtml(cardState.stageLabel || currentStage?.name || '等待安排') + '</span>' : '') + (props.updatedAt ? renderTaskUpdatedTime(t) : '') + '</div><div class="tk-card-foot-actions">' + (boardAction || '<span class="tk-card-running-hint">' + escapeHtml(cardState.hint) + '</span>') + '</div></div></div>';
   }
   return '<div class="tk-card' + sel + extraCls + '" draggable="true" data-task-id="' + t.id + '">'
     + '<button class="tk-card-more" data-card-more="' + t.id + '" data-tooltip="更多操作" aria-label="更多操作"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></button>'

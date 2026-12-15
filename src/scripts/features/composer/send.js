@@ -1,3 +1,4 @@
+import { sendDeliveryText } from '../tasks-v2/code-delivery.js';
 import { $ } from '../../core/dom.js';
 import { toast } from '../../core/toast.js';
 import { input, showView, viewChat } from '../../core/view.js';
@@ -174,6 +175,12 @@ function chatDoSend(){
   var session = chatSessions.find(row => row.id === activeSessionId);
   const hasAttachments = Boolean(session?.draftAttachments?.length);
   if(!t&&!hasAttachments){ chatInput.focus(); return; }
+  if (session?.delivery && !hasAttachments && sendDeliveryText(session,t)) {
+    chatInput.textContent = '';
+    refreshChatSend();
+    chatInput.focus();
+    return;
+  }
   if (session?.cosmicRequirementsDemo) {
     addCosmicRequirementsFollowUp(session, t);
     chatInput.textContent = '';

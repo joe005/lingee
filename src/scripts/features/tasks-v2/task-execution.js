@@ -1,7 +1,7 @@
 import { capabilityTaskError, capabilityTaskSnapshot, capabilityLocalInstallError } from '../collab/capability-config.js';
 import { buildTaskRepoSelectionError, buildTaskNeedsRepo, buildTaskRepoSnapshot, buildTaskReposSnapshot, buildTaskRepos } from '../collab/repository-config.js';
 import { ldPreflight, ldTaskEnvironmentId, ldRememberTaskDirectory, ldTaskReposCheck } from '../collab/local-dev/core.js';
-import { taskCodeDeliveryApprovalError, taskCodeDeliveryContext, taskCodeTestArtifacts } from './code-delivery-context.js';
+import { completionMerge, taskCodeDeliveryApprovalError, taskCodeDeliveryContext, taskCodeTestArtifacts } from './code-delivery-context.js';
 import { prepareUpstreamArtifactsForStage, taskFileServiceApprovalError } from './file-service-handoff.js';
 import { builtinDeliveryStages, deliveryStagesFor } from '../expert/delivery-stages.js';
 import { EX, STAGES } from '../expert/data.js';
@@ -220,7 +220,7 @@ function taskRepoStageArtifacts(task, stage, artifacts) {
   if (repos.length < 2) return artifacts;
   var fallback = repos.find(function (repo) { return repo.isDefault; }) || repos[0];
   var tagged = artifacts.map(function (artifact) { return artifact.stageId === stage.id && !artifact.repoKey ? {...artifact, repoKey:fallback.repoKey} : artifact; });
-  if (taskIsDocStage(stage)) return tagged;
+  if (taskIsDocStage(stage) || /测试|验证|验收|评审/.test(stage.name)) return tagged;
   var branch = 'kteam/' + task.project + '/' + String(task.code || task.id);
   taskStageChangedRepos(task, stage).forEach(function (repo) {
     var id = 'code-' + stage.id + '-' + repo.repoKey;
@@ -310,7 +310,7 @@ export function reviewTaskStage(task, approved, options) {
     }
     var artifacts = (task.executionArtifacts || []).map(function (artifact) {
       const context = taskCodeDeliveryContext(task);
-      if (context?.isTesting && artifact.deliveryId && artifact.deliveryId !== context.last?.id) return artifact;
+      if (context?.isTesting && context.last && artifact.deliveryId && artifact.deliveryId !== context.last?.id) return artifact;
       return artifact.stageId === stage.id ? {...artifact, status:'已通过'} : artifact;
     });
     if (artifacts.length) patch.executionArtifacts = artifacts;
@@ -322,6 +322,12 @@ export function reviewTaskStage(task, approved, options) {
     }
 
   }
+  if (approved && !task.deliversAgent && !task.fileServiceDemoKey && task.handoffMode !== 'file' && task.handoffMode !== 'file-service') {
+    Object.assign(patch, completionMerge(task, stage, next, next ? null : taskCodeDeliveryContext(task), flowTimestamp()));
+  }
+  const notice = patch.pendingMerge?.handlerId
+    ? '任务已完成，已向 ' + tkGetPerson(patch.pendingMerge.handlerId).name + ' 发送分支合并待办'
+    : '';
   if (options?.automatic && approved) {
     var automaticHistory = (task.statusHistory || []).slice();
     var submitted = automaticHistory.at(-1);
@@ -329,23 +335,13 @@ export function reviewTaskStage(task, approved, options) {
     patch.statusHistory = automaticHistory.concat({from:task.status,to:patch.status,author:taskStageAgentName(task, stage.id),actorKind:'agent',stageId:stage.id,time:flowTimestamp(),message:'「' + stage.name + '」执行完成' + (next ? '，流转至「' + next.name + '」' : '，任务已完成')});
     if (patch.comments) patch.comments = task.comments || [];
   } else {
-    const endContext = approved && !next ? taskCodeDeliveryContext(task) : null;
-    const autoDel = endContext?.mergePolicy?.autoDeleteBranch !== false;
-    const hasUnmerged = !!(task.pendingMerge?.repos?.length);
-    const branchCleanupSuffix = endContext
-      ? (hasUnmerged
-        ? '（存在未合入改动，已按护栏保留远端任务分支 ' + endContext.branch + '，请在任务详情「去合并」补合）'
-        : task.handoffMode === 'git'
-          ? '（已将剩余文档归档合入 ' + (endContext.target || '目标分支') + (autoDel ? '，并自动清理远端任务分支 ' + endContext.branch : '，已按空间设置保留远端任务分支') + '）'
-          : (endContext.records?.length ? (autoDel ? '（已自动清理远端任务分支 ' + endContext.branch + '）' : '（已按空间设置保留远端任务分支）') : ''))
-      : '';
-    const deferredSuffix = options?.deferredMerge ? '（暂未合并到 ' + (options.deferredTarget || '目标分支') + '）' : '';
-    patch.statusHistory = (task.statusHistory || []).concat({from:task.status,to:patch.status,authorId:tkCurrentUserId(),actorKind:'person',stageId:stage.id,time:flowTimestamp(),message:'「' + stage.name + '」' + (approved ? '评审通过' + deferredSuffix + (next ? '，流转至「' + next.name + '」' : '，任务已完成' + branchCleanupSuffix) : '评审未通过，继续执行')});
+    const branchCleanupSuffix = notice ? '（' + notice.split('，')[1] + '）' : '';
+    patch.statusHistory = (task.statusHistory || []).concat({from:task.status,to:patch.status,authorId:tkCurrentUserId(),actorKind:'person',stageId:stage.id,time:flowTimestamp(),message:'「' + stage.name + '」' + (approved ? '评审通过' + (next ? '，流转至「' + next.name + '」' : '，任务已完成' + branchCleanupSuffix) : '评审未通过，继续执行')});
     // 阶段审核与流转合并为一条操作记录。
     if (patch.comments) patch.comments = task.comments || [];
   }
   tkUpdateTask(task.id, patch);
   /* 交付智能体的任务：「提交上架」阶段通过后，智能体开发里的对应智能体同步为已提交 */
   if (approved && !next && task.deliversAgent) document.dispatchEvent(new CustomEvent('lingee:agent-delivered', {detail:{name:task.deliversAgent}}));
-  return {ok:true, stage:stage, next:approved ? next : null, done:approved && !next};
+  return {ok:true, stage:stage, next:approved ? next : null, done:approved && !next, pending:notice};
 }

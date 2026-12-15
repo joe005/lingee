@@ -61,9 +61,22 @@ function initialItems() {
 
 let items = null;
 let itemsForUser = '';
+function syncMergeItems(userId) {
+  const tasks = visibleTasks().filter(task => task.status === 'done' && task.pendingMerge?.handlerId === userId && task.pendingMerge.repos.length);
+  const ids = new Set(tasks.map(task => 'merge-' + task.id));
+  items = items.filter(item => !item.id.startsWith('merge-') || ids.has(item.id));
+  for (const task of tasks) {
+    const id = 'merge-' + task.id;
+    const body = '任务已完成，请合并 ' + task.pendingMerge.repos.map(repo => repo.name + ' → ' + repo.target).join('、');
+    const existing = items.find(item => item.id === id);
+    if (existing) existing.body = body;
+    else items.unshift(makeItem(id,task,'branch_merge',0,body,'agent'));
+  }
+  return items;
+}
 export function inboxItems() {
   const userId = tkCurrentUserId();
-  if (items && itemsForUser === userId) return items;
+  if (items && itemsForUser === userId) return syncMergeItems(userId);
   itemsForUser = userId;
   const seeds = initialItems();
   let saved = {};
@@ -71,7 +84,7 @@ export function inboxItems() {
   const states = saved.states || {};
   items = seeds.map((item) => ({...item, ...states[item.id]}));
   (saved.added || []).forEach((item) => { if (item && item.id && !items.some((row) => row.id === item.id)) items.push(item); });
-  return items;
+  return syncMergeItems(userId);
 }
 export function inboxPersist() {
   const all = inboxItems();
@@ -91,6 +104,7 @@ export function inboxAddFromTaskChange(detail) {
   const {task,before,patch} = detail || {};
   if (!task || !before || !patch) return false;
   const changes = [];
+  if (Object.hasOwn(patch,'pendingMerge')) inboxPersist();
   if (patch.assignee && patch.assignee !== before.assignee) changes.push(['assignee_changed',`负责人变更为「${tkGetPerson(patch.assignee).name}」。`]);
   if (patch.status && patch.status !== before.status) {
     const agentFinished = patch.status === 'in_review' && Object.hasOwn(patch,'executionPlan');

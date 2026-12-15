@@ -35,6 +35,7 @@ try {
   if (Array.isArray(savedSessions)) chatSessions = savedSessions.filter(function (session) {
     return session && /^[a-z0-9]+$/i.test(session.id) && typeof session.title === 'string' && Array.isArray(session.exchanges);
   }).slice(0, 200).map(function (session) {
+    if (session.delivery) session.delivery.checkUntil = 0;
     session.exchanges = session.exchanges.filter(function (exchange) { return exchange && typeof exchange.prompt === 'string'; });
     /* 曾短暂改称「专家 / 专家团」时存下的会话标题，统一回到「智能体 / 智能体团队」 */
     session.title = session.title.replace(/智能体团队/g, '智能体团队').replace(/^(创建|编辑)智能体/, '$1智能体');
@@ -153,17 +154,12 @@ function renderChatSessions() {
   requirementsEntry?.classList.toggle('active', activeDemo);
   if (activeDemo) requirementsEntry?.setAttribute('aria-current', 'true');
   else requirementsEntry?.removeAttribute('aria-current');
-  var activeRoute = chatSessions.some(session => session.id === activeSessionId && session.cosmicRouteDemo);
-  var routeEntry = document.querySelector('[data-session="cosmic-route-demo"]');
-  routeEntry?.classList.toggle('active', activeRoute);
-  if (activeRoute) routeEntry?.setAttribute('aria-current', 'true');
-  else routeEntry?.removeAttribute('aria-current');
   var folders = document.getElementById('chatProjectFolders');
   if (!folders) return;
   var query = String(document.getElementById('sbSearchInput')?.value || '').trim().toLowerCase();
   function projectId(session) {
     var task = tkGetTasks().find(function (row) { return row.id === Number(session.taskId); });
-    var raw = session.projectId || task?.project || '';
+    var raw = task?.project || session.projectId || '';
     if (String(raw).indexOf('cosmic:') === 0) return 'cosmic-dev';
     return raw;
   }
@@ -226,10 +222,10 @@ function renderChatSessions() {
     var rows = [];
     sessions.forEach(function (session) {
       var tid = session.taskId ? String(session.taskId) : '';
-      if (tid && byTask.get(tid).length >= 2) {
+      var task = tid && tkGetTasks().find(function (t) { return String(t.id) === tid; });
+      if (tid && (task || byTask.get(tid).length >= 2 || session.mergeRound != null)) {
         if (seenTask.has(tid)) return;
         seenTask.add(tid);
-        var task = tkGetTasks().find(function (t) { return String(t.id) === tid; });
         rows.push({ kind: 'group', taskId: tid, task: task, sessions: byTask.get(tid) });
       } else {
         rows.push({ kind: 'single', session: session });
@@ -250,12 +246,13 @@ function renderChatSessions() {
       + chev + fld + '<span class="txt">' + escapeHtml(groupTitle) + '</span><span class="chat-task-group-count">' + items.length + '</span></button>'
       + '<div class="chat-task-group-list">' + items.map(function (r) { return sessionHtml(r.session, r.displayTitle); }).join('') + '</div></div>';
   }
-  var mySessions = chatSessions.filter(function (session) { return isMyChatSession(session) && !session.cosmicEnvInstall && !session.cosmicRequirementsDemo && !session.cosmicDevDemo && !session.cosmicRouteDemo; });
+  var mySessions = chatSessions.filter(function (session) { return isMyChatSession(session) && !session.cosmicEnvInstall && !session.cosmicRequirementsDemo; });
   var groups = new Map();
   var projectActionsHtml = document.querySelector('.sb-proj-head .grp-actions')?.outerHTML || '';
   mySessions.forEach(function (session) {
     var id = projectId(session);
-    if (!id || (query && !session.title.toLowerCase().includes(query) && !projectName(id).toLowerCase().includes(query))) return;
+    var taskTitle = query && tkGetTasks().find(row => row.id === Number(session.taskId))?.title;
+    if (!id || (query && !taskTitle?.toLowerCase().includes(query) && !session.title.toLowerCase().includes(query) && !projectName(id).toLowerCase().includes(query))) return;
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(session);
   });
@@ -287,6 +284,11 @@ function renderChatSessions() {
       + '<div class="chat-project-sessions">' + sessionsHtml + '</div></div>';
   }).join('');
 }
+export function revealTaskGroup(task) {
+  toggledChatTaskGroups.delete(String(task.id));
+  collapsedChatProjects.delete(String(task.project).startsWith('cosmic:') ? 'cosmic-dev' : task.project);
+}
+
 function createChatSession(title, taskId, cosmicAppName = '') {
   var task = tkGetTasks().find(function (row) { return row.id === taskId; });
   var projectId = task?.project || (cosmicAppName ? 'cosmic-dev' : 'personal-sessions');
@@ -294,9 +296,10 @@ function createChatSession(title, taskId, cosmicAppName = '') {
   var session = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), title: title, taskId: taskId, stageId: task?.executionStageId || '', projectId: projectId, teamId: teamId, ownerId: tkCurrentUserId(), executionPick: {...activePick}, exchanges: [] };
   if (cosmicAppName) session.cosmicAppName = cosmicAppName;
   if (projectId) collapsedChatProjects.delete(projectId);
+  if (task) revealTaskGroup(task);
   chatSessions.unshift(session);
   var regularCount = 0;
-  chatSessions = chatSessions.filter(function (row) { return row.demoState || row.cosmicRequirementsDemo || row.cosmicDevDemo || row.cosmicRouteDemo || ++regularCount <= 30; });
+  chatSessions = chatSessions.filter(function (row) { return row.demoState || row.cosmicRequirementsDemo || (row.delivery && row.delivery.step !== 'done') || ++regularCount <= 30; });
   activeSessionId = session.id;
   rememberActiveChatSession(session.id);
   saveChatSessions();

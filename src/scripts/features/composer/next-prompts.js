@@ -26,7 +26,7 @@ var NEXT_PROMPTS = {
 
 function endedSession() {
   var session = chatSessions.find(function (row) { return row.id === activeSessionId; });
-  if (!session) return null;
+  if (!session || session.delivery) return null;
   return session.demoState === 'ended' || session.demoState === 'confirmed' ? session : null;
 }
 
