@@ -153,6 +153,11 @@ function renderChatSessions() {
   requirementsEntry?.classList.toggle('active', activeDemo);
   if (activeDemo) requirementsEntry?.setAttribute('aria-current', 'true');
   else requirementsEntry?.removeAttribute('aria-current');
+  var activeRoute = chatSessions.some(session => session.id === activeSessionId && session.cosmicRouteDemo);
+  var routeEntry = document.querySelector('[data-session="cosmic-route-demo"]');
+  routeEntry?.classList.toggle('active', activeRoute);
+  if (activeRoute) routeEntry?.setAttribute('aria-current', 'true');
+  else routeEntry?.removeAttribute('aria-current');
   var folders = document.getElementById('chatProjectFolders');
   if (!folders) return;
   var query = String(document.getElementById('sbSearchInput')?.value || '').trim().toLowerCase();
@@ -245,7 +250,7 @@ function renderChatSessions() {
       + chev + fld + '<span class="txt">' + escapeHtml(groupTitle) + '</span><span class="chat-task-group-count">' + items.length + '</span></button>'
       + '<div class="chat-task-group-list">' + items.map(function (r) { return sessionHtml(r.session, r.displayTitle); }).join('') + '</div></div>';
   }
-  var mySessions = chatSessions.filter(function (session) { return isMyChatSession(session) && !session.cosmicEnvInstall && !session.cosmicRequirementsDemo; });
+  var mySessions = chatSessions.filter(function (session) { return isMyChatSession(session) && !session.cosmicEnvInstall && !session.cosmicRequirementsDemo && !session.cosmicDevDemo && !session.cosmicRouteDemo; });
   var groups = new Map();
   var projectActionsHtml = document.querySelector('.sb-proj-head .grp-actions')?.outerHTML || '';
   mySessions.forEach(function (session) {
@@ -291,7 +296,7 @@ function createChatSession(title, taskId, cosmicAppName = '') {
   if (projectId) collapsedChatProjects.delete(projectId);
   chatSessions.unshift(session);
   var regularCount = 0;
-  chatSessions = chatSessions.filter(function (row) { return row.demoState || row.cosmicRequirementsDemo || ++regularCount <= 30; });
+  chatSessions = chatSessions.filter(function (row) { return row.demoState || row.cosmicRequirementsDemo || row.cosmicDevDemo || row.cosmicRouteDemo || ++regularCount <= 30; });
   activeSessionId = session.id;
   rememberActiveChatSession(session.id);
   saveChatSessions();

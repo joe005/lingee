@@ -99,7 +99,7 @@ function appendStageArtifact(session, response, stage, index) {
   const status = document.createElement('p');
   status.className = 'ld-msg-text';
   status.textContent = current ? stage.name + '已生成，请预览确认。' : stage.name + '已确认。';
-  const card = createArtifactCard({ title:docTitle, desc:stage.description, variant:stage.id === 'implementation' ? 'app' : undefined, onOpen:() => {
+  const card = createArtifactCard({ title:docTitle, desc:stage.description, variant:'app', onOpen:() => {
     openStagePreview(session, index);
     showReview(session, index);
   } });

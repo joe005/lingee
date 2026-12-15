@@ -27,7 +27,7 @@ export function updatePredictedPrompt(editor, session) {
   if (!session || !editor.isContentEditable || editor.textContent.trim() || session.draftAttachments?.length) return;
   if (session.taskId || session.demoState || session.taskCreate || session.assetCreate || session.assetEdit
       || session.cosmicTeamDev || session.cosmicCodeRule || session.cosmicEnvInstall || session.localEnv
-      || session.gitInstall || session.previewRepair) return;
+      || session.gitInstall || session.previewRepair || session.cosmicRouteDemo) return;
   const turn = session.exchanges.at(-1);
   if (!turn?.done || turn.waiting || turn.failure || dismissedTurns.has(turn)) return;
   const prompt = nextPrompt(session, turn);

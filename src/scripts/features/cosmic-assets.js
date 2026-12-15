@@ -1,4 +1,3 @@
-import '../../styles/parts/cosmic-assets.css';
 import { $, $$ } from '../core/dom.js';
 import { fileExtension, fileTypeIcon } from '../core/file-type-icon.js';
 import { toast } from '../core/toast.js';
@@ -6,14 +5,13 @@ import { setNavActive, showView } from '../core/view.js';
 import { selectChatApp } from './attach-app.js';
 import { getEnvOptions } from './env.js';
 import { addSessionExchange, appendAssistantMessage, appendUserMessage, createArtifactCard, createChatSession, finishSessionExchange, messagesList, resetChatForStandalone } from './composer.js';
-import { activeSessionId, chatSessions } from './composer/sessions.js';
+import { activeSessionId, chatSessions, isMyChatSession, saveChatSessions } from './composer/sessions.js';
 import { openChatSession, openChatWithAttachments } from './composer/session-open.js';
 import { syncTogglePreviewBtn } from './chat.js';
 import { applyCosmicPreviewTemplate, buildDynamicTemplate, resolveCosmicFormTemplate } from './cosmic-form-catalog.js';
 import { teamById } from './expert/store.js';
 import { cvPersonName } from './collab/data/people.js';
-import { tkGetTasks } from './tasks-v2/data.js';
-import { openTaskDetail } from './tasks-v2/index.js';
+import { tkAddTask, tkCanViewTask, tkGetTasks } from './tasks-v2/data.js';
 
 /* 苍穹开发资产（以业务对象为单位的列表视图）+ 聚合文档弹窗 + 会话顶部轻量流程条 */
 
@@ -224,94 +222,35 @@ const COSMIC_OBJECTS = [
   }
 ];
 
-/* 详情弹窗演示数据：tasks 里的数字为真实协作任务 ID（点击进入任务详情），对象为演示任务；
-   sessions 为演示会话，标题命中真实会话时可直接进入，否则作为演示数据展示。 */
-const OBJECT_DETAIL_DEMO = {
-  'obj-po': {
-    sessions: [
-      { title: '采购订单表单与明细联动开发', rounds: 6, when: '今天 14:12' },
-      { title: '采购订单打印模板调整', rounds: 2, when: '昨天 17:40' },
-      { title: '采购订单规则配置清单交付', rounds: 3, when: '12-06 10:20', collab: true }
-    ],
-    tasks: [
-      1, 5, 9,
-      { code: 'T1002901', title: '采购订单分批下推与数量回写复测', status: 'in_progress', assignee: 'p06' },
-      { code: 'T1002902', title: '采购订单供应商准入异常用例核对', status: 'done', assignee: 'p05' }
-    ]
-  },
-  'obj-leave': {
-    sessions: [
-      { title: '请假单审批流与额度校验开发', rounds: 4, when: '今天 11:05' },
-      { title: '请假单移动端申请页适配', rounds: 2, when: '12-05 16:30' },
-      { title: '请假单半天假与跨周末用例复核', rounds: 6, when: '12-09 17:30', collab: true }
-    ],
-    tasks: [
-      { code: 'T1002107', title: '请假单审批流与额度校验', status: 'in_review', assignee: 'p05' },
-      { code: 'T1002903', title: '移动端返回草稿保留病假证明', status: 'in_progress', assignee: 'p02' },
-      { code: 'T1002904', title: '半天假与法定假日扣减回归', status: 'done', assignee: 'p06' }
-    ]
-  },
-  'obj-eqp': {
-    sessions: [
-      { title: '设备维修记录单维修工序录入', rounds: 5, when: '今天 13:20' },
-      { title: '设备维修记录单备件扣减', rounds: 2, when: '12-07 11:02' },
-      { title: '设备维修记录上线后履历抽查', rounds: 4, when: '12-06 16:25', collab: true }
-    ],
-    tasks: [
-      1503,
-      { code: 'T1002905', title: '设备履历归档字段联调', status: 'done', assignee: 'p03' },
-      { code: 'T1002906', title: '设备维修历史附件抽查', status: 'in_review', assignee: 'p05' }
-    ]
-  },
-  'obj-po-inbound': {
-    sessions: [
-      { title: '采购入库单到货批次拆分', rounds: 4, when: '昨天 09:22' },
-      { title: '采购入库单退货回写', rounds: 2, when: '12-05 10:40' },
-      { title: '采购入库部分实收与超量拦截验收', rounds: 5, when: '12-09 11:05', collab: true }
-    ],
-    tasks: [
-      17,
-      { code: 'T1002907', title: '采购入库反审核数量回退', status: 'in_review', assignee: 'p02' },
-      { code: 'T1002908', title: '质检不合格转退货待办复测', status: 'in_progress', assignee: 'p06' }
-    ]
-  },
-  'obj-supplier-entry': {
-    sessions: [
-      { title: '供应商准入申请字段与审批范围确认', rounds: 4, when: '12-08 09:10', collab: true },
-      { title: '供应商资质动态显隐与必填联调', rounds: 7, when: '12-08 14:05' },
-      { title: '供应商准入驳回补件验收', rounds: 3, when: '12-09 09:40', collab: true }
-    ],
-    tasks: [
-      { code: 'T1002909', title: '确认生产类供应商证照清单', status: 'done', assignee: 'p04' },
-      { code: 'T1002910', title: '信用代码查重与原申请联查', status: 'in_review', assignee: 'p03' },
-      { code: 'T1002911', title: '供应商驳回补件用例复测', status: 'in_progress', assignee: 'p05' }
-    ]
-  },
-  'obj-inv-turnover': {
-    sessions: [
-      { title: '库存周转月报指标与组织口径确认', rounds: 5, when: '12-06 15:00', collab: true },
-      { title: '库存周转报表钻取与导出联调', rounds: 4, when: '12-07 14:20' },
-      { title: '库存周转样本对账与月结验收', rounds: 6, when: '12-08 15:45', collab: true }
-    ],
-    tasks: [
-      { code: 'T1002912', title: '库存周转月结样本对账', status: 'done', assignee: 'p05' },
-      { code: 'T1002913', title: '库存组织数据权限回归', status: 'in_review', assignee: 'p06' },
-      { code: 'T1002914', title: '跨月退货成本归属确认', status: 'backlog', assignee: 'p04' }
-    ]
-  },
-  'obj-bd-material': {
-    sessions: [
-      { title: '物料编码规则与计量单位字段确认', rounds: 3, when: '12-05 14:20', collab: true },
-      { title: '物料导入样例与重复项提示调试', rounds: 5, when: '12-06 09:20' },
-      { title: '物料停用后在历史单据的展示回归', rounds: 3, when: '12-07 16:35', collab: true }
-    ],
-    tasks: [
-      { code: 'T1002915', title: '物料编码按组织唯一校验', status: 'done', assignee: 'p02' },
-      { code: 'T1002916', title: '物料批量导入错误定位', status: 'in_review', assignee: 'p03' },
-      { code: 'T1002917', title: '停用物料历史单据回归', status: 'done', assignee: 'p06' }
-    ]
-  }
+/* 任务标题未带完整对象名称时，用种子任务编号声明关联。 */
+const OBJECT_TASK_CODES = {
+  'obj-po': ['T1000001', 'T1000005', 'T1000009', 'T1001205'],
+  'obj-eqp': ['T1001503'],
+  'obj-po-inbound': ['T1000017', 'T1000020'],
+  'obj-supplier-entry': ['T1000010']
 };
+
+const OBJECT_TASK_EXAMPLES = {
+  'obj-po': ['采购订单分批下推与数量回写复测', '核对分批下推采购入库单后已收和待收数量，确认超量下推会被拦截。'],
+  'obj-leave': ['请假单审批流与额度校验', '验证保存草稿、提交审批和驳回重提，覆盖半天假及跨节假日的额度扣减。'],
+  'obj-eqp': ['设备履历归档字段联调', '审核维修单后按设备编号归档故障类型、换件与费用，重复审核时保持单条维修履历。'],
+  'obj-po-inbound': ['采购入库反审核数量回退', '验证反审核时回退订单累计入库数量，已关联付款单时拦截操作并保留库存状态。'],
+  'obj-supplier-entry': ['供应商准入申请补件复测', '验证驳回后原申请可补件重提，历史审批意见和历次上传资料可追溯。'],
+  'obj-inv-turnover': ['库存周转分析报表样本对账', '按库存组织和会计期间核对月度样本，验证缺少期初库存时标记数据不完整。'],
+  'obj-bd-material': ['物料基础资料组织内编码校验', '验证同组织重复编码会被拦截，跨组织可用相同编码，停用后历史单据仍能回显。']
+};
+
+function seedObjectTaskExamples() {
+  const project = 'cosmic-app-dev';
+  const key = 'lingee_cosmic_asset_task_examples_v1';
+  if (!tkCanViewTask({ project })) return;
+  try { if (localStorage.getItem(key)) return; } catch (e) { /* 使用任务关联去重 */ }
+  for (const [objectId, [title, desc]] of Object.entries(OBJECT_TASK_EXAMPLES)) {
+    if (tkGetTasks().some(t => t.cosmicAssetObjectId === objectId && t.project === project)) continue;
+    tkAddTask({ project, title, desc, cosmicAssetObjectId:objectId, status:'backlog', priority:'medium', labels:['需求'] });
+  }
+  try { localStorage.setItem(key, '1'); } catch (e) { /* 本地存储不可用时保留现有任务 */ }
+}
 
 const ENV_EXISTING_CATALOG = [
   { code: 'sal_saleorder', name: '销售订单', kind: '单据', app: '销售管理', env: 'scm-dev', createdAt: Date.parse('2026-11-21') },
@@ -357,7 +296,6 @@ let currentAppFilter = '';
 let selectedEnvName = '';
 let activeWorkItem = null;
 let modeMenuDismissBound = false;
-const objectSessionMap = new Map();
 
 function esc(v) {
   return String(v || '').replace(/[&<>"]/g, function (c) {
@@ -577,10 +515,7 @@ export function launchCosmicWorkItem(obj, opts) {
         ? '打开「' + obj.name + '」（' + obj.code + '）进行验收'
         : '继续开发「' + obj.name + '」（' + obj.code + '）';
   const session = createChatSession(options.title || obj.name, null, obj.app);
-  if (session && session.id) {
-    objectSessionMap.set(obj.id, session.id);
-    if (obj.code) objectSessionMap.set(obj.code, session.id);
-  }
+  rememberObjectSession(obj, session?.id);
   const exIdx = addSessionExchange(userPrompt);
   if (session && exIdx != null) finishSessionExchange(session.id, exIdx);
   appendUserMessage(userPrompt);
@@ -631,19 +566,18 @@ export function launchCosmicWorkItem(obj, opts) {
   }
 }
 
-function openCollabTaskForObject(obj) {
-  if (!obj || !obj.collab) return;
+function navigateToTask(task) {
   showView('collab');
   setNavActive('协作开发');
-  document.dispatchEvent(new CustomEvent('lingee:collab-nav', { detail: { tab: 'tasks' } }));
-  const tasks = tkGetTasks();
-  const target = tasks.find(t => String(t.id) === '1205' || (t.title && t.title.indexOf('采购') > -1))
-    || tasks.find(t => t.status === 'in_progress')
-    || tasks[0];
-  if (target) {
-    setTimeout(function () { openTaskDetail(target.id); }, 60);
-  }
-  toast('已跳转至协作任务「' + (target ? target.title : obj.collab.taskId) + '」');
+  document.dispatchEvent(new CustomEvent('lingee:collab-nav', { detail: { tab: 'tasks', taskId:task.id } }));
+}
+
+function openCollabTaskForObject(obj) {
+  if (!obj) return;
+  const code = obj.collab?.taskId;
+  const task = objectRelatedTasks(obj).find(t => matchesCollabTaskId(t, code));
+  if (task) navigateToTask(task);
+  else openObjectPreviewInChat(obj);
 }
 
 /* 预览模板：有元数据模板的对象按编码精确匹配，其余对象用名称生成动态表单，避免标题显示编码 */
@@ -657,14 +591,7 @@ function objectPreviewTemplate(obj) {
 }
 
 function findExistingSessionForObject(obj) {
-  const mappedId = objectSessionMap.get(obj.id) || (obj.code && objectSessionMap.get(obj.code));
-  if (mappedId) {
-    const byId = chatSessions.find(function (s) { return s.id === mappedId; });
-    if (byId) return byId;
-  }
-  return chatSessions.find(function (s) {
-    return !s.taskId && !s.assetCreate && !s.assetEdit && !s.taskCreate && s.title && s.title.indexOf(obj.name) > -1;
-  }) || null;
+  return objectRelatedSessions(obj).find(s => !s.taskId && !s.assetCreate && !s.assetEdit && !s.taskCreate) || null;
 }
 
 function openObjectPreviewInChat(obj) {
@@ -716,21 +643,38 @@ function detailStatusTag(status) {
   return '<span class="' + cls + '">' + label + '</span>';
 }
 
+function rememberObjectSession(obj, sessionId) {
+  const session = chatSessions.find(s => s.id === sessionId && isMyChatSession(s));
+  if (!session || !obj.code || session.cosmicObjectCodes?.includes(obj.code)) return;
+  session.cosmicObjectCodes = [...(session.cosmicObjectCodes || []), obj.code];
+  saveChatSessions();
+}
+
+function titleMatchesObject(title, obj) {
+  return !!title && title.includes(obj.name) && !COSMIC_OBJECTS.some(other =>
+    other.id !== obj.id && other.name.length > obj.name.length && other.name.includes(obj.name) && title.includes(other.name)
+  );
+}
+
 function objectRelatedSessions(obj) {
-  const mappedId = objectSessionMap.get(obj.id) || (obj.code && objectSessionMap.get(obj.code));
-  return chatSessions.filter(function (s) {
-    if (s.cosmicEnvInstall || !s.title) return false;
-    if (mappedId && s.id === mappedId) return true;
-    return s.title.indexOf(obj.name) > -1;
+  return chatSessions.filter(s => {
+    if (s.cosmicEnvInstall || !s.title || !isMyChatSession(s)) return false;
+    return s.cosmicObjectCodes?.length
+      ? s.cosmicObjectCodes.includes(obj.code)
+      : titleMatchesObject(s.title, obj);
   });
 }
 
+function matchesCollabTaskId(task, id) {
+  if (!id) return false;
+  return task.code === id || String(task.id) === String(id).replace(/^TK-/, '');
+}
+
 function objectRelatedTasks(obj) {
-  const collabId = obj.collab ? String(obj.collab.taskId) : '';
-  return tkGetTasks().filter(function (t) {
-    if (collabId && String(t.id) === collabId) return true;
-    return !!(t.title && t.title.indexOf(obj.name) > -1);
-  });
+  const codes = OBJECT_TASK_CODES[obj.id] || [];
+  return tkGetTasks().filter(t => tkCanViewTask(t)
+    && (t.cosmicAssetObjectId ? t.cosmicAssetObjectId === obj.id
+      : codes.includes(t.code) || matchesCollabTaskId(t, obj.collab?.taskId) || titleMatchesObject(t.title, obj)));
 }
 
 function docIconLabel(title) {
@@ -803,28 +747,17 @@ function openObjectDetailModal(obj) {
   let menuDocId = '';
 
   function renderSessions() {
-    const demo = OBJECT_DETAIL_DEMO[obj.id] || {};
-    const seen = {};
-    const rows = [];
-    objectRelatedSessions(obj).forEach(function (s) { seen[s.title] = true; rows.push({ session: s }); });
-    (demo.sessions || []).forEach(function (s) { if (!seen[s.title]) rows.push({ demoSession: s }); });
+    const rows = objectRelatedSessions(obj);
     if (!rows.length) { bodyEl.innerHTML = '<div class="ca-empty">暂无相关会话</div>'; return; }
     bodyEl.innerHTML = '<div class="ca-detail-docs">'
       + '<table class="ca-table ca-detail-table ca-session-table">'
       +   '<thead><tr><th>会话名称</th><th>类型</th><th>对话轮次</th><th>最近更新</th></tr></thead>'
-      +   '<tbody>' + rows.map(function (row) {
-            const live = row.session;
-            const mock = row.demoSession;
-            const title = live ? live.title : mock.title;
-            const rounds = live ? (live.exchanges ? live.exchanges.length : 0) : (mock.rounds || 0);
-            const collab = live ? !!live.taskId : !!mock.collab;
-            const when = live ? (live.updatedAt || '—') : (mock.when || '—');
-            const attr = live
-              ? ' data-detail-session="' + esc(live.id) + '"'
-              : ' data-detail-session-title="' + esc(mock.title) + '"';
+      +   '<tbody>' + rows.map(function (session) {
+            const rounds = session.exchanges?.length || 0;
+            const when = session.updatedAt || '—';
             return '<tr class="ca-detail-row">'
-              + '<td><button type="button" class="ca-row-link"' + attr + '>' + esc(title) + '</button></td>'
-              + '<td>' + (collab ? '协作任务会话' : '开发会话') + '</td>'
+              + '<td><button type="button" class="ca-row-link" data-detail-session="' + esc(session.id) + '">' + esc(session.title) + '</button></td>'
+              + '<td>' + (session.taskId ? '协作任务会话' : '开发会话') + '</td>'
               + '<td class="ca-num-col">' + rounds + '</td>'
               + '<td class="ca-num-col">' + esc(when) + '</td>'
               + '</tr>';
@@ -835,50 +768,24 @@ function openObjectDetailModal(obj) {
     $$('[data-detail-session]', bodyEl).forEach(function (btn) {
       btn.addEventListener('click', function () {
         const id = btn.getAttribute('data-detail-session');
+        if (!objectRelatedSessions(obj).some(s => s.id === id)) { renderSessions(); return; }
         close();
         openChatSession(id);
-      });
-    });
-    $$('[data-detail-session-title]', bodyEl).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const title = btn.getAttribute('data-detail-session-title');
-        const hit = chatSessions.find(x => x.title === title && !x.cosmicEnvInstall);
-        if (!hit) { toast('这条会话仅供演示'); return; }
-        close();
-        openChatSession(hit.id);
       });
     });
   }
 
   function renderTasks() {
-    const demo = OBJECT_DETAIL_DEMO[obj.id] || {};
-    const byId = {};
-    tkGetTasks().forEach(function (t) { byId[String(t.id)] = t; });
-    const rows = [];
-    const used = {};
-    (demo.tasks || []).forEach(function (item) {
-      if (typeof item === 'object') { rows.push({ mockTask: item }); return; }
-      const t = byId[String(item)];
-      if (t && !used[t.id]) { used[t.id] = true; rows.push({ task: t }); }
-    });
-    objectRelatedTasks(obj).forEach(function (t) {
-      if (used[t.id]) return;
-      used[t.id] = true;
-      rows.push({ task: t });
-    });
+    const rows = objectRelatedTasks(obj);
     if (!rows.length) { bodyEl.innerHTML = '<div class="ca-empty">暂无相关协作任务</div>'; return; }
     bodyEl.innerHTML = '<div class="ca-detail-docs">'
       + '<table class="ca-table ca-detail-table ca-task-table">'
       +   '<thead><tr><th>任务编号</th><th>任务名称</th><th>状态</th><th>负责人</th></tr></thead>'
-      +   '<tbody>' + rows.map(function (row) {
-            const t = row.task || row.mockTask;
+      +   '<tbody>' + rows.map(function (t) {
             const owner = t.assignee ? cvPersonName(t.assignee) : '';
-            const attr = row.task
-              ? ' data-detail-task="' + esc(t.id) + '"'
-              : ' data-detail-task-mock="' + esc(t.code) + '"';
             return '<tr class="ca-detail-row">'
               + '<td class="ca-num-col">' + (t.code ? esc(t.code) : '—') + '</td>'
-              + '<td><button type="button" class="ca-row-link"' + attr + '>' + esc(t.title) + '</button></td>'
+              + '<td><button type="button" class="ca-row-link" data-detail-task="' + esc(t.id) + '">' + esc(t.title) + '</button></td>'
               + '<td>' + detailStatusTag(t.status) + '</td>'
               + '<td>' + esc(owner || '—') + '</td>'
               + '</tr>';
@@ -888,26 +795,13 @@ function openObjectDetailModal(obj) {
     bindRowActivation();
     $$('[data-detail-task]', bodyEl).forEach(function (btn) {
       btn.addEventListener('click', function () {
-        openDetailTask(btn.getAttribute('data-detail-task'));
+        const id = Number(btn.getAttribute('data-detail-task'));
+        const task = objectRelatedTasks(obj).find(t => t.id === id);
+        if (!task) { renderTasks(); return; }
+        close();
+        navigateToTask(task);
       });
     });
-    $$('[data-detail-task-mock]', bodyEl).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const code = btn.getAttribute('data-detail-task-mock');
-        const task = tkGetTasks().find(item => item.code === code);
-        if (!task) { toast('这条任务仅供演示'); return; }
-        openDetailTask(task.id);
-      });
-    });
-  }
-
-  function openDetailTask(taskId) {
-    const raw = String(taskId);
-    close();
-    showView('collab');
-    setNavActive('协作开发');
-    document.dispatchEvent(new CustomEvent('lingee:collab-nav', { detail: { tab: 'tasks' } }));
-    openTaskDetail(/^\d+$/.test(raw) ? Number(raw) : raw);
   }
 
   function bindRowActivation() {
@@ -1212,6 +1106,8 @@ export function initCosmicAssets() {
   const panel = $('#cosmicAssetsPanel');
   const grid = $('#view-apps .apps-grid');
   if (!viewApps || !panel || !grid) return;
+  seedObjectTaskExamples();
+  document.addEventListener('lingee:auth-changed', seedObjectTaskExamples);
 
   const envBtn = $('#caEnvBtn');
   const envMenu = $('#caEnvMenu');
@@ -1453,7 +1349,7 @@ export function initCosmicAssets() {
       b.classList.toggle('active', b.getAttribute('data-apps-seg') === tab);
     });
     panel.hidden = tab !== 'cosmic';
-    grid.style.display = tab === 'general' ? '' : 'none';
+    grid.hidden = tab !== 'general';
   }
 
   $$('.apps-segment-btn', viewApps).forEach(function (btn) {
@@ -1552,10 +1448,7 @@ export function initCosmicAssets() {
       if (!hit.docs.some(d => d.title === summaryDoc.title)) {
         hit.docs.unshift(summaryDoc);
       }
-      if (activeSessionId) {
-        objectSessionMap.set(hit.id, activeSessionId);
-        if (hit.code) objectSessionMap.set(hit.code, activeSessionId);
-      }
+      rememberObjectSession(hit, activeSessionId);
     } else {
       const code = isCustom ? ('kdtest_biz_' + String(deliveredSeq).padStart(2, '0')) : tpl.code;
       const newObj = {
@@ -1576,10 +1469,7 @@ export function initCosmicAssets() {
         docs: [summaryDoc]
       };
       COSMIC_OBJECTS.unshift(newObj);
-      if (activeSessionId) {
-        objectSessionMap.set(newObj.id, activeSessionId);
-        objectSessionMap.set(newObj.code, activeSessionId);
-      }
+      rememberObjectSession(newObj, activeSessionId);
     }
     renderAppFilter();
     renderTable();

@@ -1,4 +1,3 @@
-import '../../styles/pages/asset-hub.css';
 import { $, $$ } from '../core/dom.js';
 import { setNavActive, showView } from '../core/view.js';
 import { EX } from '../features/expert/data.js';

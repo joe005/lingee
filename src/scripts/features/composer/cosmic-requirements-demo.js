@@ -39,6 +39,33 @@ const dialogue = [
   },
 ];
 
+const devTitle = '开发实现 · 采购申请单';
+const devSkill = '苍穹开发实现';
+const devDialogue = [
+  {
+    prompt:'按采购申请单需求规格开始开发，先出表单、列表和状态流转。',
+    process:[{ say:'我会用苍穹开发实现技能，先读取需求规格里的字段、状态与验收编号。', tools:[
+      { kind:'skill', text:devSkill },
+      { kind:'search', text:'读取采购申请单需求规格 REQ-01 至 REQ-04 与 AC-01 至 AC-04。' },
+    ] }],
+    response:'已定位需求：申请单号、申请部门、申请人、到货日期与明细表格，状态为草稿、待审批、已审核和已驳回。单号手工录入同组织唯一，提交时校验明细、数量和到货日期，按需求文档实现后确认即可继续生成插件。',
+  },
+  {
+    prompt:'确认。插件里保存校验单号唯一，提交校验明细不为空、数量大于零、到货日期不早于申请日；驳回后可修改重提并保留审批意见。',
+    process:[{ say:'已在保存与提交动作上挂校验插件，接下来补审批意见留痕与列表权限过滤。', tools:[
+      { kind:'think', text:'对齐 REQ-02 校验口径，按 AC-04 过滤授权组织与分派审批人。' },
+    ] }],
+    response:'表单、列表和插件已生成：保存动作校验单号唯一，提交动作校验明细与到货日期，驳回重提保留历次审批意见，列表按授权组织与分派审批人过滤。',
+  },
+  {
+    prompt:'继续把表单布局和插件配置整理成可预览的样子。',
+    process:[{ say:'我正在汇总实体字段、列表视图与插件配置，生成开发预览。', tools:[
+      { kind:'edit', text:'生成采购申请单开发预览，覆盖表单、列表、实体与插件配置。' },
+    ] }],
+    response:'开发实现完成，可在开发预览中查看采购申请单的表单、列表视图、实体字段和插件配置。',
+  },
+];
+
 export function initCosmicRequirementsDemo() {
   $('[data-session="cosmic-requirements-demo"]')?.addEventListener('click', () => {
     let session = chatSessions.find(row => row.cosmicRequirementsDemo && isMyChatSession(row));
@@ -53,6 +80,68 @@ export function initCosmicRequirementsDemo() {
     }
     openChatSession(session.id);
   });
+  $('[data-session="cosmic-dev-demo"]')?.addEventListener('click', () => {
+    let session = chatSessions.find(row => row.cosmicDevDemo && isMyChatSession(row));
+    if (!session) {
+      session = createChatSession(devTitle, null, '采购管理');
+      session.cosmicDevDemo = true;
+      session.executionPick = { kind:'expert', id:'cosmic-app-development-expert', auto:false };
+      session.executionLocked = true;
+      session.teamId = '';
+      session.exchanges = devDialogue.map(({ prompt, response }) => ({ prompt, response, done:true }));
+      saveChatSessions();
+    }
+    openChatSession(session.id);
+  });
+}
+
+function appendDevFollowUp(turn) {
+  appendUserMessage(turn.prompt);
+  appendRequirementsReply(turn.response);
+}
+
+export function openCosmicDevDemo(session) {
+  viewChat.classList.remove('preview-open');
+  syncTogglePreviewBtn();
+  renderExpertChips();
+  const input = $('#chatInput');
+  input.textContent = '';
+  input.contentEditable = 'true';
+  input.setAttribute('data-placeholder', '布置开发任务，输入 / 调用技能或命令');
+
+  let finalResponse;
+  devDialogue.forEach((turn, index) => {
+    appendUserMessage(turn.prompt, index === 0 ? { skill:devSkill, app:session.cosmicAppName } : null);
+    finalResponse = appendRequirementsReply(turn.response, turn.process, index);
+  });
+  appendPreviewCard(finalResponse, {
+    title:'采购申请单 · 开发预览',
+    variant:'app',
+    onOpen:openDevelopmentPreview,
+  });
+  session.exchanges.slice(devDialogue.length).forEach(appendDevFollowUp);
+  openDevelopmentPreview();
+  input.dispatchEvent(new Event('input', { bubbles:true }));
+  input.focus({ preventScroll:true });
+  renderChatSessions();
+  scrollChatBottom();
+}
+
+export function addCosmicDevFollowUp(session, prompt) {
+  let reply = '这条演示可继续补充插件校验、调整表单布局或整理部署清单。';
+  if (/部署|发布/.test(prompt)) {
+    reply = '已生成 **部署清单**：表单、列表、状态流与校验插件随应用包发布，插件部署状态可在开发预览中查看。';
+  } else if (/校验|规则/.test(prompt)) {
+    reply = '当前校验覆盖三条：保存时单号同组织唯一，提交时明细不为空且数量大于零，提交时到货日期不早于申请日。需要新增规则可以直接说。';
+  } else if (/用例|测试|验收/.test(prompt)) {
+    reply = '## 采购申请单开发自测\n\n1. **单号重复**：同组织重复单号保存应被拦截。\n2. **零数量提交**：提交应失败并定位到明细行。\n3. **驳回重提**：驳回后修改重提，历次审批意见保留。\n4. **权限**：跨组织账号查不到单据，未分派审批人无法审核。';
+  }
+  const turn = { prompt, response:reply, done:true };
+  session.exchanges.push(turn);
+  saveChatSessions();
+  appendDevFollowUp(turn);
+  renderChatSessions();
+  scrollChatBottom();
 }
 
 function appendRequirementsReply(text, process, index) {
@@ -146,6 +235,7 @@ export function openCosmicRequirementsDemo(session) {
   };
   appendPreviewCard(finalResponse, {
     title:artifact.docTitle,
+    variant:'app',
     onOpen:openPreview,
   });
   session.exchanges.slice(dialogue.length).forEach(appendFollowUp);

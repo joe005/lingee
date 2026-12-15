@@ -1,4 +1,3 @@
-import '../../styles/pages/todos.css';
 import { $ } from '../core/dom.js';
 import { showView, setNavActive } from '../core/view.js';
 import { toast } from '../core/toast.js';

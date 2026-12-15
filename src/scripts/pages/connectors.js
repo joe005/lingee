@@ -1,4 +1,3 @@
-import '../../styles/pages/connectors.css';
 import { $ } from '../core/dom.js';
 import { toast } from '../core/toast.js';
 import { showView } from '../core/view.js';

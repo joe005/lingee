@@ -7,7 +7,9 @@
 | 页面 HTML | `src/views/pages/<名称>.html` | 构建时按文件名顺序自动拼进 `<main>`（`<!--#include-dir -->`） |
 | 页面弹窗 | `src/modals/pages/<名称>.html` | 自动拼在全站弹窗之后 |
 | 页面脚本 | `src/scripts/pages/<名称>.js` | 导出 `init()`，在所有既有模块之后按文件名顺序调用 |
-| 页面样式 | `src/styles/pages/<名称>.css` | 在页面脚本里 `import '../../styles/pages/<名称>.css';` |
+| 页面样式 | `src/styles/pages/<名称>.css` | 在 `src/styles/app.css` 末尾加一行 `@import`，跟主样式一起阻塞加载 |
+
+页面样式不放页面脚本里 `import`：这些页面可以直接刷新打开，样式若晚于首屏绘制注入，刷新时会先按通用样式画出来再跳回正确布局。
 
 页面 HTML 的根元素写成：
 

@@ -212,7 +212,6 @@
   .chat-project-folder.collapsed .chat-project-sessions{display:none}
   /* 项目会话区：浅灰圆角容器（参考 Codex）；flex 列让子项铺满整行 */
   .chat-project-sessions{display:flex;flex-direction:column;background:var(--fill-1);border-radius:10px;padding:3px;margin:2px 0 6px 2px}
-  .chat-project-sessions .chat-session-entry{padding-left:17px}
   .chat-project-sessions .chat-session-entry.active{background:var(--hover)}
   .chat-project-more{align-self:flex-start;display:inline-flex;align-items:center;width:auto;margin-left:16px;padding:4px 5px;border:0;border-radius:8px;background:transparent;color:var(--neutral-500);font-size:var(--font-size-12);cursor:pointer}
   .chat-project-more:hover{background:var(--hover);color:var(--neutral-900)}
@@ -323,8 +322,8 @@
 .sidebar .chat-project-title { box-sizing:border-box; height:32px; padding:0 10px; gap:4px; color:var(--text-muted); font-size:var(--font-size-12); font-weight:400; line-height:18px; }
 .sidebar .chat-project-icon { width:14px; height:14px; }
 .sidebar .chat-project-sessions { padding:0; margin:0; background:transparent; border-radius:0; gap:2px; }
-.sidebar .chat-session-entry { box-sizing:border-box; height:32px; padding:0 10px; gap:6px; border-radius:20px; color:var(--neutral-700); font-size:var(--font-size-14); font-weight:400; line-height:22px; }
-.sidebar .chat-project-sessions .chat-session-entry { padding-left:28px; }
+.sidebar .chat-session-entry { box-sizing:border-box; height:32px; padding:0 10px 0 14px; gap:10px; border-radius:20px; color:var(--neutral-700); font-size:var(--font-size-14); font-weight:400; line-height:22px; }
+.sidebar .chat-session-entry:not(:has(> .dot))::before { content:""; flex:0 0 7px; }
 .sidebar .chat-task-group { display:flex; flex-direction:column; gap:2px; }
 .sidebar .chat-task-group-head { display:flex; align-items:center; gap:6px; width:100%; box-sizing:border-box; height:32px; padding:0 10px 0 20px; border:0; border-radius:20px; background:transparent; color:var(--neutral-700); font:inherit; font-size:var(--font-size-14); font-weight:400; line-height:22px; text-align:left; cursor:pointer; }
 .sidebar .chat-task-group-head:hover { background:var(--neutral-50); }

@@ -40,3 +40,13 @@
 @import './parts/shared-select.css';
 
 @import './parts/shared-create-button.css';
+
+/* 独立页面的样式。这些页面都可能被直接刷新打开，样式必须跟 app.css
+   一起阻塞加载；放在页面脚本里 import 会晚于首屏绘制，刷新时先按通用
+   样式画出来再跳回正确布局。顺序与页面脚本初始化顺序一致。 */
+@import './pages/asset-hub.css';
+@import './pages/connectors.css';
+@import './pages/newtask.css';
+@import './pages/skill-center.css';
+@import './pages/skill-submit.css';
+@import './pages/todos.css';

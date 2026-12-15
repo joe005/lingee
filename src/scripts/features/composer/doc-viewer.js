@@ -79,8 +79,8 @@ function showChatViewer(keepConversationAtBottom) {
   }
   if (viewer.classList.contains('show')) return;
   viewer.style.width = '';
-  if (restoringChatSession) {
-    viewer.classList.add('restoring');
+  if (restoringChatSession || viewChat.classList.contains('switching-session')) {
+    if (restoringChatSession) viewer.classList.add('restoring');
     viewer.classList.add('show');
     return;
   }

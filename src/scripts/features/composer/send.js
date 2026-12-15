@@ -20,7 +20,8 @@ import { answerTaskQuestion, getConversationTask, renderChatTaskSide, renderConv
 import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, set_chatViewerActiveKey, set_chatViewerTabs } from './doc-viewer.js';
 import { simulateAIResponse } from './stream.js';
 import { renderDraftAttachments } from './attachments.js';
-import { addCosmicRequirementsFollowUp } from './cosmic-requirements-demo.js';
+import { addCosmicDevFollowUp, addCosmicRequirementsFollowUp } from './cosmic-requirements-demo.js';
+import { addCosmicRouteFollowUp } from './cosmic-route-demo.js';
 import { updatePredictedPrompt } from './predicted-prompt.js';
 import { handleLocalEnvSend } from './local-env-chat.js';
 import { handleCosmicEnvInstallSend, readCosmicInstallRequest, startCosmicEnvInstall } from './cosmic-env-install.js';
@@ -175,6 +176,18 @@ function chatDoSend(){
   if(!t&&!hasAttachments){ chatInput.focus(); return; }
   if (session?.cosmicRequirementsDemo) {
     addCosmicRequirementsFollowUp(session, t);
+    chatInput.textContent = '';
+    refreshChatSend();
+    return;
+  }
+  if (session?.cosmicDevDemo) {
+    addCosmicDevFollowUp(session, t);
+    chatInput.textContent = '';
+    refreshChatSend();
+    return;
+  }
+  if (session?.cosmicRouteDemo) {
+    addCosmicRouteFollowUp(session, t);
     chatInput.textContent = '';
     refreshChatSend();
     return;

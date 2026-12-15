@@ -1,5 +1,5 @@
-/* 新会话页视觉单独维护，业务交互继续由 composer 与 expert 模块负责。 */
-import '../../styles/pages/newtask.css';
+/* 新会话页视觉单独维护，业务交互继续由 composer 与 expert 模块负责。
+   样式在 styles/pages/newtask.css，由 app.css 阻塞加载，避免刷新时无样式闪烁。 */
 import templates from '../features/newtask-templates.js';
 import { initNewtaskCosmicCapabilities } from '../features/newtask-cosmic-capabilities.js';
 import { focusAtEnd } from '../core/dom.js';

@@ -19,7 +19,7 @@ import { answerTaskQuestion, renderChatTaskSide, renderConversationTaskReference
 import { clearChatTaskSide, confirmChatStage } from './task-stage-confirm.js';
 import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, refreshMountedTaskDetail, openChatTaskViewer, renderChatViewerTab, set_chatViewerActiveKey } from './doc-viewer.js';
 import { initChatSplitResize } from './split-layout.js';
-import { chatPreviewCloseBtn, chatResizer, closePurchaseDevelopmentPreview, listBodyEl, listCheckAll, previewRefreshBtn, previewUrlInput, previewVp, renderMcpList, sortState, sortTypeMap, switchPreviewTab } from './preview.js';
+import { chatPreviewCloseBtn, chatResizer, closePurchaseDevelopmentPreview, initPurchasePreviewDesigner, listBodyEl, listCheckAll, previewRefreshBtn, previewUrlInput, previewVp, renderMcpList, sortState, sortTypeMap, switchPreviewTab } from './preview.js';
 import { chatDoSend, chatInput, chatSendBtn, doSend, refreshChatSend } from './send.js';
 import { bindAddDropdown } from './plus-menu.js';
 import { getActiveCosmicEntityFieldSets } from '../cosmic-form-catalog.js';
@@ -28,6 +28,7 @@ import { initLocalEnvChat } from './local-env-chat.js';
 import { initAskQuestion } from './ask-question.js';
 import { initCosmicEnvInstallChat } from './cosmic-env-install.js';
 import { initCosmicRequirementsDemo } from './cosmic-requirements-demo.js';
+import { initCosmicRouteDemo } from './cosmic-route-demo.js';
 import { renderDraftAttachments } from './attachments.js';
 import { clearPredictedPrompt, handlePredictedPromptKey } from './predicted-prompt.js';
 import { initGitInstallChat } from './git-install-chat.js';
@@ -42,6 +43,7 @@ function initComposer() {
   initGitInstallChat();
   initCosmicEnvInstallChat();
   initCosmicRequirementsDemo();
+  initCosmicRouteDemo();
   document.addEventListener('lingee:chat-leave', () => {
     renderDraftAttachments();
     clearPredictedPrompt(chatInput);
@@ -370,6 +372,7 @@ function initComposer() {
       else if(frame&&frame.src){frame.src=frame.src}
     });
   }
+  initPurchasePreviewDesigner();
   if(chatResizer){
     const panel = $('#chatPreviewSide');
     initChatSplitResize(viewChat, panel, chatResizer, {

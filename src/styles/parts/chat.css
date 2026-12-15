@@ -108,7 +108,7 @@
   .chat-doc-viewer{width:0;min-width:0;flex:none;overflow:hidden;border-left:0 solid var(--divider);background:var(--bg);display:flex;flex-direction:column;position:relative;transition:width .25s ease,min-width .25s ease,border-left-width .25s ease}
   .chat-doc-viewer.show{width:46%;min-width:var(--chat-document-min);max-width:calc(100% - var(--chat-pane-min));border-left-width:1px}
   .chat-doc-viewer[hidden]{display:none}
-  .chat-doc-viewer.resizing,.chat-doc-viewer.restoring{transition:none}
+  .chat-doc-viewer.resizing,.chat-doc-viewer.restoring,#view-chat.switching-session .chat-doc-viewer{transition:none}
   .chat-doc-viewer-resize{position:absolute;z-index:300;inset-block:0;inset-inline-start:0;width:8px;cursor:col-resize;touch-action:none}
   #view-chat.doc-open{flex-direction:row}
   #view-chat.asset-edit-open{flex-direction:row}
@@ -382,6 +382,9 @@
   #view-chat:not(.preview-open) .chat-preview-side,#view-chat:not(.preview-open) .chat-resizer{display:none}
   #view-chat.doc-open :is(.chat-preview-side,.chat-resizer){display:none}
   #view-chat.preview-open .chat-preview-side{width:46%;min-width:var(--chat-preview-min);max-width:calc(100% - var(--chat-pane-min) - 1px)}
+  /* 苍穹开发场景的演示会话：右侧预览默认展开到最宽，会话区保持最小宽度 */
+  #view-chat.cosmic-scenario.preview-open .chat-preview-side{width:calc(100% - var(--chat-pane-min) - 1px)}
+  #view-chat.cosmic-scenario .chat-doc-viewer.show{width:calc(100% - var(--chat-pane-min))}
   #view-chat .chat-resizer{width:1px;flex:none;cursor:col-resize;touch-action:none;background:var(--border);z-index:5;position:relative}
   #view-chat .chat-resizer::before{content:'';position:absolute;top:0;bottom:0;left:-4px;right:-4px}
   #view-chat :is(.chat-resizer,.chat-doc-viewer-resize)::after {

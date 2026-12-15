@@ -25,6 +25,7 @@ import { EX } from '../expert/data.js';
 import '../expert/editor.js';   /* 不再取用其导出，保留以维持模块求值顺序 */
 import { startAssetCreationChat } from '../composer.js';
 import { openExpertModal } from '../expert/library.js';
+import { openTaskDetail } from '../tasks-v2/index.js';
 /* 协作开发：初始化与对外暴露
    拆分自 src/scripts/main.js，逻辑逐行保留；副作用集中在下方 init* 函数里，
    由 main.js 按拆分前的原始顺序调用。 */
@@ -80,10 +81,11 @@ function cvInit(signal){
   })().finally(function(){ cvInitPromise = null; });
   return cvInitPromise;
 }
-function cvOpenEntry(tab, project){
+function cvOpenEntry(tab, project, taskId){
   loadCollabEntry(tab, cvInit, function(target){
     if(project) cvSetProject(project);
     cvSwitchView(target);
+    if(target==='tasks'&&taskId!=null) openTaskDetail(taskId);
   });
 }
 
@@ -122,7 +124,7 @@ export function initCollab() {
 
   /* 其他页面打开协作开发（侧栏菜单、智能体团队入口等）：对方只显示视图并发事件，
      初始化与切页签在这里；detail.tab 缺省为任务页签 */
-  document.addEventListener('lingee:collab-nav',function(e){ cvOpenEntry((e.detail&&e.detail.tab)||'tasks'); });
+  document.addEventListener('lingee:collab-nav',function(e){ cvOpenEntry(e.detail?.tab||'tasks',null,e.detail?.taskId); });
 
   /* URL 直接进入协作开发时，等模块加载完再渲染 */
   if(cvPendingTab){

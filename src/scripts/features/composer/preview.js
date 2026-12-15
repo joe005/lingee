@@ -34,16 +34,19 @@ function switchPreviewTab(target){
 
 let previousPreviewControls;
 
+/* 开发预览：地址栏与返回按钮按演示态处理，设计器入口保持可用 */
 export function openPurchaseDevelopmentPreview(){
   const side = $('#chatPreviewSide');
   if(!previousPreviewControls){
     const address = $('#previewUrlText');
-    const controls = ['#previewBack', '#previewEdit'].map(selector => $(selector));
-    previousPreviewControls = { address:address.value, disabled:controls.map(control => control.disabled) };
+    const back = $('#previewBack');
+    previousPreviewControls = { address:address.value, backDisabled:Boolean(back?.disabled) };
     address.value = '采购申请单';
     address.readOnly = true;
-    controls.forEach(control => { control.disabled = true; });
+    if(back) back.disabled = true;
   }
+  const edit = $('#previewEdit');
+  if(edit){ edit.classList.remove('on'); edit.setAttribute('aria-pressed','false'); }
   side.setAttribute('data-purchase-preview', '');
   side.classList.remove('is-browser');
   $('#chatPreviewFrame').srcdoc = purchasePreviewTemplate
@@ -54,6 +57,26 @@ export function openPurchaseDevelopmentPreview(){
   syncTogglePreviewBtn();
 }
 
+/* 从开发预览进入苍穹设计器：只退出演示态，预览面板保持打开 */
+function leavePurchasePreviewForDesigner(){
+  if(!previousPreviewControls) return;
+  $('#chatPreviewSide').removeAttribute('data-purchase-preview');
+  $('#chatPreviewFrame').removeAttribute('srcdoc');
+  const address = $('#previewUrlText');
+  address.readOnly = false;
+  const back = $('#previewBack');
+  if(back) back.disabled = previousPreviewControls.backDisabled;
+  previousPreviewControls = null;
+}
+
+export function initPurchasePreviewDesigner(){
+  document.addEventListener('click', event => {
+    if(!event.target.closest || !event.target.closest('#previewEdit')) return;
+    if(!$('#chatPreviewSide')?.hasAttribute('data-purchase-preview')) return;
+    leavePurchasePreviewForDesigner();
+  }, true);
+}
+
 export function closePurchaseDevelopmentPreview(){
   if(!previousPreviewControls) return;
   $('#chatPreviewSide').removeAttribute('data-purchase-preview');
@@ -62,9 +85,10 @@ export function closePurchaseDevelopmentPreview(){
   const address = $('#previewUrlText');
   address.value = previousPreviewControls.address;
   address.readOnly = false;
-  ['#previewBack', '#previewEdit'].forEach((selector, index) => {
-    $(selector).disabled = previousPreviewControls.disabled[index];
-  });
+  const back = $('#previewBack');
+  if(back) back.disabled = previousPreviewControls.backDisabled;
+  const edit = $('#previewEdit');
+  if(edit){ edit.classList.remove('on'); edit.setAttribute('aria-pressed','false'); }
   previousPreviewControls = null;
   try{switchPreviewTab(localStorage.getItem('chatPreviewTab') || 'preview')}catch(e){switchPreviewTab('preview')}
   syncTogglePreviewBtn();

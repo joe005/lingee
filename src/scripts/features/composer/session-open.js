@@ -20,7 +20,8 @@ import { chatInput } from './send.js';
 import { closePurchaseDevelopmentPreview } from './preview.js';
 import { openLocalEnvSession } from './local-env-chat.js';
 import { openCosmicEnvInstallSession } from './cosmic-env-install.js';
-import { openCosmicRequirementsDemo } from './cosmic-requirements-demo.js';
+import { openCosmicDevDemo, openCosmicRequirementsDemo } from './cosmic-requirements-demo.js';
+import { openCosmicRouteDemo } from './cosmic-route-demo.js';
 import { renderDraftAttachments } from './attachments.js';
 import { clearPredictedPrompt } from './predicted-prompt.js';
 import { openCodeRuleSession } from './cosmic-coderule-chat.js';
@@ -49,6 +50,21 @@ export function openChatWithAttachments(object, docs) {
 function openChatSession(sessionId) {
   var session = chatSessions.find(function (row) { return row.id === sessionId; });
   if (!session || !isMyChatSession(session)) return;
+  viewChat.classList.add('switching-session');
+  try {
+    renderChatSession(session);
+  } finally {
+    // 先应用切换后的抽屉布局，再恢复手动展开和收起的过渡。
+    void viewChat.offsetWidth;
+    viewChat.classList.remove('switching-session');
+  }
+}
+
+function renderChatSession(session) {
+  /* 苍穹开发场景的演示会话：预览打开时会话区默认保持最小宽度 */
+  var cosmicScenario = Boolean(session.cosmicEnvInstall || session.cosmicRequirementsDemo || session.cosmicDevDemo || session.cosmicRouteDemo);
+  viewChat.classList.toggle('cosmic-scenario', cosmicScenario);
+  if (cosmicScenario) $('#chatPreviewSide').style.width = '';
   clearPredictedPrompt(chatInput);
   closePurchaseDevelopmentPreview();
   if (session.taskId != null && !session.stageId) {
@@ -79,7 +95,7 @@ function openChatSession(sessionId) {
   messagesList.innerHTML = '';
   renderDraftAttachments(session);
   hideTaskQuestionPanel();
-  closeChatDocViewer();
+  closeChatDocViewer(true);
   hideAssetEditorPanel();
   set_chatViewerTabs([]);
   set_chatViewerActiveKey(null);
@@ -107,6 +123,8 @@ function openChatSession(sessionId) {
   if (session.gitInstall) { openGitInstallSession(session); return; }
   if (session.cosmicEnvInstall) { openCosmicEnvInstallSession(session); return; }
   if (session.cosmicRequirementsDemo) { openCosmicRequirementsDemo(session); return; }
+  if (session.cosmicDevDemo) { openCosmicDevDemo(session); return; }
+  if (session.cosmicRouteDemo) { openCosmicRouteDemo(session); return; }
   if (session.cosmicCodeRule) { openCodeRuleSession(session); return; }
   if (session.cosmicTeamDev) { openCosmicTeamDevelopment(session); return; }
   if (session.taskCreate) {

@@ -173,6 +173,21 @@
   outline-offset: 2px;
 }
 
+/* 首屏路由先于脚本选中应用页，侧栏高亮与首屏路由保持一致。 */
+html[data-initial-view="apps"] .sidebar .sb-scroll > .nav-item.active:not([data-dev-assets-nav]) {
+  background: transparent;
+  font-weight: 400;
+}
+
+html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
+  background: var(--neutral-100);
+  font-weight: 500;
+}
+
+#view-apps > .apps-grid[hidden] {
+  display: none;
+}
+
 /* 苍穹对象资产面板 */
 .ca-panel {
   position: relative;

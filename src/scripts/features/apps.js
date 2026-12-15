@@ -1,10 +1,10 @@
 import { $, $$ } from '../core/dom.js';
 import { toast } from '../core/toast.js';
-import { applyMode, navItems, setNavActive, showView } from '../core/view.js';
+import { applyMode, setNavActive, showView } from '../core/view.js';
 import { appDd, appDisplayName, chatAppDd, fullAppData, selectApp, selectChatApp } from './attach-app.js';
 import { syncTogglePreviewBtn } from './chat.js';
 import { closeAgentConfig, openAgentConfig } from './agent-config.js';
-import { appendAssistantMessage, appendUserMessage, messagesList, resetChatForStandalone, simulateAIResponse } from './composer.js';
+import { appendAssistantMessage, appendUserMessage, messagesList, resetChatForStandalone } from './composer.js';
 import { renderModeTag } from './expert/chips.js';
 import { teamById } from './expert/store.js';
 import surveyAppHtml from '../../artifacts/survey-app.html?raw';
@@ -465,35 +465,6 @@ export function initAppsNewDropdown() {
       ctxMenu.style.left=Math.min(rect.right+4,document.documentElement.clientWidth-220)+'px';
       ctxMenu.style.top=Math.min(rect.bottom+4,document.documentElement.clientHeight-200)+'px';
       ctxMenu.classList.add('show');
-    });
-  });
-  // 点击 sub-item 右侧三点按钮打开菜单
-  $$('.sub-more').forEach(function(btn){
-    btn.addEventListener('click',function(e){
-      e.stopPropagation();
-      e.preventDefault();
-      var item=btn.closest('.sub-item');
-      ctxTarget=item;
-      markCtxTarget(item);
-      var rect=btn.getBoundingClientRect();
-      ctxMenu.style.left=Math.min(rect.right+4,document.documentElement.clientWidth-220)+'px';
-      ctxMenu.style.top=Math.min(rect.bottom+4,document.documentElement.clientHeight-200)+'px';
-      ctxMenu.classList.add('show');
-    });
-  });
-  // 点击 sub-item 进入会话详情（带 data-session 的演示会话由各自模块渲染）
-  $$('.sub-item:not([data-session])').forEach(function(item){
-    item.addEventListener('click',function(){
-      var title=item.querySelector('.txt').textContent.trim();
-      showView('chat');
-      $('#chatTitle').textContent=title;
-      messagesList.innerHTML='';
-      appendUserMessage('帮我开发'+title+'功能');
-      var responseEl=appendAssistantMessage();
-      simulateAIResponse(responseEl,true);
-      selectChatApp('采购管理');
-      chatAppDd.classList.add('disabled');
-      navItems.forEach(function(n){n.classList.remove('active')});
     });
   });
   // 点击菜单项

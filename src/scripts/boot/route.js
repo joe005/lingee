@@ -1,8 +1,7 @@
-import { $, $$ } from '../core/dom.js';
+import { $$ } from '../core/dom.js';
 import { navItems, setNavActive, setNavActiveByView, showView } from '../core/view.js';
-import { chatAppDd, selectChatApp } from '../features/attach-app.js';
 import { set_cvPendingProj, set_cvPendingTab } from '../features/collab/view.js';
-import { appendAssistantMessage, appendUserMessage, messagesList, restoreChatSession, simulateAIResponse } from '../features/composer.js';
+import { restoreChatSession } from '../features/composer.js';
 import { dsNavEl, renderOverview } from '../features/design/index.js';
 import { stripBase } from '../core/base-path.js';
 import { getPlatformIdentity } from '../features/login.js';
@@ -55,17 +54,8 @@ export function initRoute() {
   }else if(dsViewParam==='chat'){
     showView('chat');
     setNavActive('新会话');
-    if(!restoreChatSession()){
-      /* 没有可恢复的会话时保留原有演示内容 */
-      var title='采购订单管理应用开发';
-      $('#chatTitle').textContent=title;
-      if(messagesList) messagesList.innerHTML='';
-      appendUserMessage('帮我开发'+title+'功能');
-      var responseEl=appendAssistantMessage();
-      simulateAIResponse(responseEl,true);
-      selectChatApp('采购管理');
-      if(chatAppDd) chatAppDd.classList.add('disabled');
-    }
+    /* 没有可恢复的会话时回到新会话页 */
+    if(!restoreChatSession()) showView('newtask');
 
   }else if(dsViewParam==='work'){
     /* 工作板块的页签与菜单在 initWork 里按视图是否可见还原 */

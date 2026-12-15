@@ -1,4 +1,3 @@
-import '../../styles/pages/skill-center.css';
 import { $, $$ } from '../core/dom.js';
 import { toast } from '../core/toast.js';
 import { requestDeleteConfirmation } from '../core/delete-confirm.js';
