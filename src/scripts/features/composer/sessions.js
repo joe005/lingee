@@ -240,10 +240,9 @@ function renderChatSessions() {
     var groupTitle = row.task?.title || row.sessions[0].title;
     var items = taskGroupRows(row.task, row.sessions);
     var chev = '<svg class="ic-chevron" viewBox="0 0 16 16" fill="none"><path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    var fld = '<svg class="ic-folder" viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.6l1.3 1.4H12.5A1.5 1.5 0 0 1 14 5.9v5.6a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
     return '<div class="chat-task-group' + (open ? ' open' : '') + '" data-chat-task-group="' + escapeHtml(row.taskId) + '">'
       + '<button type="button" class="chat-task-group-head" data-chat-task-group-toggle="' + escapeHtml(row.taskId) + '" aria-expanded="' + open + '" title="' + escapeHtml(groupTitle) + '">'
-      + chev + fld + '<span class="txt">' + escapeHtml(groupTitle) + '</span><span class="chat-task-group-count">' + items.length + '</span></button>'
+      + chev + '<span class="txt">' + escapeHtml(groupTitle) + '</span><span class="chat-task-group-count">' + items.length + '</span></button>'
       + '<div class="chat-task-group-list">' + items.map(function (r) { return sessionHtml(r.session, r.displayTitle); }).join('') + '</div></div>';
   }
   var mySessions = chatSessions.filter(function (session) { return isMyChatSession(session) && !session.cosmicEnvInstall && !session.cosmicRequirementsDemo; });

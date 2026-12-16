@@ -329,7 +329,6 @@
 .sidebar .chat-task-group-head:hover { background:var(--neutral-50); }
 .sidebar .chat-task-group-head .ic-chevron { width:12px; height:12px; flex:none; color:var(--text-muted); transition:transform .15s; }
 .sidebar .chat-task-group.open .chat-task-group-head .ic-chevron { transform:rotate(90deg); }
-.sidebar .chat-task-group-head .ic-folder { width:14px; height:14px; flex:none; color:var(--text-muted); }
 .sidebar .chat-task-group-head .txt { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .sidebar .chat-task-group-count { flex:none; font-size:var(--font-size-12); color:var(--text-muted); }
 .sidebar .chat-task-group:not(.open) .chat-task-group-list { display:none; }
