@@ -1,5 +1,5 @@
 import { capabilityTaskError, capabilityTaskSnapshot, capabilityLocalInstallError } from '../collab/capability-config.js';
-import { buildTaskRepoSelectionError, buildTaskNeedsRepo, buildTaskRepoSnapshot, buildTaskReposSnapshot, buildTaskRepos } from '../collab/repository-config.js';
+import { taskDocumentHandoff, buildTaskRepoSelectionError, buildTaskNeedsRepo, buildTaskRepoSnapshot, buildTaskReposSnapshot, buildTaskRepos } from '../collab/repository-config.js';
 import { ldPreflight, ldTaskEnvironmentId, ldRememberTaskDirectory, ldTaskReposCheck } from '../collab/local-dev/core.js';
 import { completionMerge, taskCodeDeliveryApprovalError, taskCodeDeliveryContext, taskCodeTestArtifacts } from './code-delivery-context.js';
 import { prepareUpstreamArtifactsForStage, taskFileServiceApprovalError } from './file-service-handoff.js';
@@ -93,10 +93,11 @@ export function startTaskStage(task, options) {
     if (!env.initialized) return {ok:false, message:env.status.reason || '请先准备本机环境'};
     if (!ldRememberTaskDirectory(task, repoSnapshot, currentHandlerId || tkCurrentUserId())) return {ok:false, message:'任务目录记录保存失败，请重试'};
   }
-  var upstreamPrep = prepareUpstreamArtifactsForStage(task, stage.id);
+  const documentHandoff = taskDocumentHandoff(task, tkProjectById(task.project), tkGetTasks());
+  var upstreamPrep = documentHandoff === 'git' ? { ok: true } : prepareUpstreamArtifactsForStage(task, stage.id);
   if (!upstreamPrep.ok) return {ok:false, message:upstreamPrep.message, upstreamPullBlocked:true};
   var assigneeId = currentHandlerId || tkCurrentUserId() || task.assignee;
-  tkUpdateTask(task.id, { executorSnapshot:executorSnapshot, ...(repoSnapshot ? {repoSnapshot:repoSnapshot} : {}), ...(reposSnapshot ? {reposSnapshot:reposSnapshot} : {}), status:'in_progress', assignee:assigneeId, executionStageId:stage.id, executionPlan:stagePlan(task,stage.id,'running'),
+  tkUpdateTask(task.id, { documentHandoff, executorSnapshot:executorSnapshot, ...(repoSnapshot ? {repoSnapshot:repoSnapshot} : {}), ...(reposSnapshot ? {reposSnapshot:reposSnapshot} : {}), status:'in_progress', assignee:assigneeId, executionStageId:stage.id, executionPlan:stagePlan(task,stage.id,'running'),
     ...(options?.fromSave ? {createdAndStarted:true} : {}),
     planStatus:task.executionPlan?.length ? 'confirmed' : task.planStatus,
     statusHistory:(task.statusHistory || []).concat({from:task.status,to:'in_progress',authorId:tkCurrentUserId(),stageId:stage.id,time:flowTimestamp(),creationStart:!!options?.fromSave,message:'开始执行「' + stage.name + '」'})});
@@ -108,6 +109,10 @@ export function submitTaskStage(task) {
   var stage = taskExecutionStages(task).find(function (row) { return row.id === task.executionStageId; });
   if (!stage && task.executionPlan?.length) stage = taskExecutionStages(task).find(function (row) { return task.executionPlan.find(function (item) { return item.id === row.id; })?.status !== 'done'; });
   if (!stage) return {ok:false};
+  if (task.documentHandoff === 'git' && !buildTaskRepos(task, tkProjectById(task.project)).length) {
+    toast('请先关联仓库并完成初始化，再通过 Git 交接文档', 'warning');
+    return {ok:false};
+  }
   var artifacts = task.executionArtifacts || [];
   if (!tkGetTaskArtifacts(task).some(function (artifact) { return artifact.stageId === stage.id; })) {
     var now = new Date();
@@ -202,7 +207,7 @@ function flowTimestamp() {
 
 
 /* ---------- 多仓任务：分仓提交与交接 ----------
-   文档类阶段（需求、设计、规划、原型）只写默认仓库的 docs/wi-<任务编号>/，其他仓库沿用输入提交；
+   文档类阶段在 Git 模式只提交默认仓，在文件服务模式各仓沿用输入提交；
    代码类阶段可以改多个仓库，改过的仓库各自提交并推送任务分支，没改的沿用输入提交。
    审核通过时按仓库提交，各仓都成功才流转；某仓失败时保留已成功的结果，只重试失败项。
    原型演示：三个及以上仓库的代码阶段，第二个仓库未改动，最后一个仓库首次推送失败。 */
@@ -212,6 +217,7 @@ function taskShortHash(text) {
 export function taskIsDocStage(stage) { return /需求|设计|规划|原型/.test(stage?.name || ''); }
 export function taskStageChangedRepos(task, stage) {
   var repos = task.reposSnapshot || [];
+  if (taskIsDocStage(stage) && task.documentHandoff === 'file-service') return [];
   if (taskIsDocStage(stage)) return repos.filter(function (repo) { return repo.isDefault; });
   return repos.filter(function (repo, index) { return !(repos.length >= 3 && index === 1); });
 }
@@ -323,7 +329,9 @@ export function reviewTaskStage(task, approved, options) {
 
   }
   if (approved && !task.deliversAgent && !task.fileServiceDemoKey && task.handoffMode !== 'file' && task.handoffMode !== 'file-service') {
-    Object.assign(patch, completionMerge(task, stage, next, next ? null : taskCodeDeliveryContext(task), flowTimestamp()));
+    const merge = completionMerge(task, stage, next, next ? null : taskCodeDeliveryContext(task), flowTimestamp());
+    if (task.documentHandoff === 'file-service' && merge.pendingMerge?.docsOnly) merge.pendingMerge = null;
+    Object.assign(patch, merge);
   }
   const notice = patch.pendingMerge?.handlerId
     ? '任务已完成，已向 ' + tkGetPerson(patch.pendingMerge.handlerId).name + ' 发送分支合并待办'

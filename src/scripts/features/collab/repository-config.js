@@ -47,7 +47,7 @@ function independentRecords(p, all) {
     const saved = all[scopeKey(p, id)] || {};
     const mergeMode = saved.mergeMode === 'direct' ? 'direct' : 'mr';
     const autoDeleteBranch = saved.autoDeleteBranch !== false;
-    values.push([scopeKey(p,id),{mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === own.defaultRepo) ? own.defaultRepo : repositories[0]?.key || '', mergeMode, autoDeleteBranch}]);
+    values.push([scopeKey(p,id),{mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === own.defaultRepo) ? own.defaultRepo : repositories[0]?.key || '', mergeMode, autoDeleteBranch, documentHandoff:saved.documentHandoff}]);
   }
   for (const [key,value] of values) all[key] = value;
   return all;
@@ -64,13 +64,13 @@ export function buildRepoResolve(p, wsId = '', key = '') {
   return selected ? {...selected} : {repo:'',baseBranch:'main'};
 }
 export function buildRepoSave(p, wsId, fields) {
-  if (fields.mode === 'inherit') return false;
+  if (fields.mode === 'inherit' || (fields.documentHandoff !== undefined && !['file-service', 'git'].includes(fields.documentHandoff))) return false;
   const all = independentRecords(p,read());
   const repositories = (fields.repositories || (fields.repo ? [fields] : [])).map(row);
   const prev = all[scopeKey(p, wsId)] || {};
   const mergeMode = fields.mergeMode ? (fields.mergeMode === 'direct' ? 'direct' : 'mr') : (prev.mergeMode === 'direct' ? 'direct' : 'mr');
   const autoDeleteBranch = typeof fields.autoDeleteBranch === 'boolean' ? fields.autoDeleteBranch : prev.autoDeleteBranch !== false;
-  const value = {mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === fields.defaultRepo) ? fields.defaultRepo : repositories[0]?.key || '', mergeMode, autoDeleteBranch};
+  const value = {mode:'independent',repositories,defaultRepo:repositories.some(r => r.key === fields.defaultRepo) ? fields.defaultRepo : repositories[0]?.key || '', mergeMode, autoDeleteBranch, documentHandoff:fields.documentHandoff || prev.documentHandoff};
   all[scopeKey(p, wsId)] = value;
   try { localStorage.setItem(BUILD_REPO_KEY, JSON.stringify(all)); } catch (_) { return false; }
   document.dispatchEvent(new CustomEvent('lingee:build-repositories-changed', {detail:{project:p.id,workspace:wsId || ''}}));
@@ -143,6 +143,38 @@ export function buildTaskRepos(task, project) {
   return rows.map(r => ({...r, baseBranch:task.repoBranches?.[r.key] || r.baseBranch, repoKey:r.key, primary:r.key === list.defaultRepo, isDefault:r.key === defaultKey}));
 }
 export function buildTaskIsMultiRepo(task, project) { return buildTaskRepos(task, project).length > 1; }
+function hasGitDocument(task) {
+  const delivered = a => a.deliveryKind === 'git-document' && a.commit && a.path;
+  return task.executionArtifacts?.some(delivered) ||
+    Object.values(task.stageDeliveries || {}).some(rows => rows.some(row => row.artifacts?.some(delivered))) ||
+    (task.handoffMode === 'git' && task.executionPlan?.some(stage => stage.status === 'done' && /需求|设计|规划|原型/.test(stage.title)));
+}
+
+// 原型按空间首次读取时初始化，不改写其他空间或原有仓库字段。
+export function spaceDocumentHandoff(project, wsId, tasks) {
+  const key = scopeKey(project, wsId);
+  const settings = read();
+  const saved = settings[key]?.documentHandoff;
+  if (saved === 'git' || saved === 'file-service') return saved;
+  const legacy = tasks.some(t => t.project === project.id && (t.workspaceId || '') === (wsId || '') && hasGitDocument(t));
+  const mode = legacy ? 'git' : 'file-service';
+  const own = settings[key] || buildRepoOwn(project, wsId);
+  settings[key] = { ...own, documentHandoff: mode };
+  try { localStorage.setItem(BUILD_REPO_KEY, JSON.stringify(settings)); } catch { /* 存储不可写时仍显示推断结果 */ }
+  return mode;
+}
+export function lockedDocumentHandoff(task) {
+  if (task.documentHandoff) return task.documentHandoff;
+  if (task.handoffMode === 'git' || hasGitDocument(task)) return 'git';
+  if (task.fileServiceDemoKey || ['file', 'file-service'].includes(task.handoffMode)
+      || task.executionArtifacts?.some(a => a.deliveryKind === 'file_service')) return 'file-service';
+  if (task.repoSnapshot || task.gitBranch || task.statusHistory?.some(row => row.to === 'in_progress')
+      || task.executionPlan?.some(stage => ['done', 'review', 'running', 'blocked'].includes(stage.status))) return 'git';
+  return '';
+}
+export function taskDocumentHandoff(task, project, tasks) {
+  return lockedDocumentHandoff(task) || (project ? spaceDocumentHandoff(project, task.workspaceId || '', tasks) : 'file-service');
+}
 export function buildSpaceMergePolicy(p, wsId = '') {
   if (!p) return { mergeMode: 'mr', autoDeleteBranch: true };
   const own = buildRepoOwn(p, wsId);

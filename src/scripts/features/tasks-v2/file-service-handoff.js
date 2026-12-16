@@ -81,13 +81,19 @@ export function taskFileServiceApprovalError(task) {
 }
 
 /* 将阶段所有文档产物导出单文件或模拟打包下载 */
-function serializeArtifactText(artifact) {
+export function serializeArtifactText(artifact) {
+  if (!artifact) return '';
   if (typeof artifact.content === 'string') return artifact.content;
   const parts = ['# ' + (artifact.docTitle || artifact.fileName || artifact.type || '文档')];
   if (artifact.summary) parts.push('', artifact.summary);
   (artifact.sections || []).forEach(sec => {
     parts.push('', '## ' + sec.heading);
-    (sec.blocks || []).forEach(b => { if (b.p) parts.push('', b.p); });
+    (sec.blocks || []).forEach(b => {
+      if (b.p) parts.push('', b.p);
+      if (Array.isArray(b.ul)) parts.push(...b.ul.map(line => '- ' + line));
+      if (Array.isArray(b.ol)) parts.push(...b.ol.map((line, i) => (i + 1) + '. ' + line));
+      if (b.table?.rows) parts.push(...[b.table.head, ...b.table.rows].filter(Array.isArray).map(row => row.join(' | ')));
+    });
   });
   return parts.join('\n');
 }
@@ -103,7 +109,18 @@ function triggerBlobDownload(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export function gitDocumentError(artifact) {
+  if (artifact?.deliveryKind !== 'git-document') return '';
+  if (artifact.gitError === 'denied') return '无权查看该文档，请向原仓库管理员申请权限。';
+  if (artifact.gitError === 'offline') return '原仓库不可达，请检查仓库连接。';
+  if (artifact.gitError === 'missing') return '原提交或文件已不存在，无法查看历史版本。';
+  if (!artifact.repoName || !artifact.commit || !artifact.path) return '缺少原仓库、提交或文件路径，无法定位历史版本。';
+  return '';
+}
+
 export function downloadSingleArtifact(artifact) {
+  const error = gitDocumentError(artifact);
+  if (error) { toast(error, 'warning'); return; }
   if (!artifact) return;
   if (isArtifactSaveFailed(artifact)) {
     toast('该文档尚未保存到文件服务，请先重试上传', 'warning');
@@ -119,7 +136,7 @@ export function downloadSingleArtifact(artifact) {
 }
 
 export function downloadStageArtifactsZip(task, stageName, artifacts) {
-  const docs = (artifacts || []).filter(a => !isCodeArtifact(a) && !isArtifactSaveFailed(a));
+  const docs = (artifacts || []).filter(a => a.deliveryKind !== 'git-document' && !isCodeArtifact(a) && !isArtifactSaveFailed(a));
   if (!docs.length) {
     toast('当前阶段没有可打包下载的已保存文档', 'warning');
     return;
@@ -138,24 +155,36 @@ export function downloadStageArtifactsZip(task, stageName, artifacts) {
 }
 
 /* 失败文件重试上传 / 跨设备手动补传 */
-export function retryStageArtifactUpload(taskId, artifactId, manualFile) {
+export function retryStageArtifactUpload(taskId, artifactId, manualFile, rescan = false) {
   const task = tkGetTasks().find(row => row.id === Number(taskId));
   if (!task) return { ok: false, message: '任务不存在' };
   const list = (task.executionArtifacts || []).slice();
   const idx = list.findIndex(a => a.id === artifactId);
   if (idx < 0) return { ok: false, message: '未找到对应产物记录' };
   const target = list[idx];
+  if (!isArtifactSaveFailed(target) || task.executionStageId !== target.stageId ||
+      tkCurrentStageHandlerId(task) !== tkCurrentUserId() || !['blocked', 'in_review'].includes(task.status)) {
+    return { ok: false, message: '仅当前处理人可处理本阶段失败项' };
+  }
+  if (rescan && !(target.demoRemoved && isArtifactBlacklisted(target))) {
+    return { ok: false, message: '请先移出受限文件' };
+  }
+  if (manualFile && isArtifactBlacklisted(target)) return { ok: false, message: '请移出受限文件并重新扫描' };
+  if (manualFile && (!manualFile.size || manualFile.size > 50 * 1024 * 1024)) {
+    return { ok: false, message: '请选择非空且不超过 50 MB 的文件' };
+  }
   if (manualFile && BLACKLIST_EXTS.has((manualFile.name.split('.').pop() || '').toLowerCase())) {
     return { ok: false, message: '所选文件命中受限扩展名黑名单，禁止上传到文件服务' };
   }
-  if (!manualFile && isArtifactBlacklisted(target)) {
+  if (!rescan && !manualFile && isArtifactBlacklisted(target)) {
     return { ok: false, message: '受限格式（.' + fileExt(target) + '）无法保存到文件服务，请改选合规文档或移至代码仓库走 Git' };
   }
   const nextName = manualFile?.name || target.fileName || target.docTitle;
   const nextSize = manualFile?.size || target.size || 245760;
   const nextSha = 'sha256:' + String(Date.now()).slice(-8) + 'a9c4';
   const nextFileRef = '19423182736458' + String(Date.now()).slice(-5) + '.' + (nextName.split('.').pop() || 'md');
-  list[idx] = {
+  if (rescan) list.splice(idx, 1);
+  else list[idx] = {
     ...target,
     fileName: nextName,
     docTitle: manualFile ? nextName : target.docTitle,
@@ -164,19 +193,24 @@ export function retryStageArtifactUpload(taskId, artifactId, manualFile) {
     fileRef: nextFileRef,
     saveStatus: 'stored',
     saveError: '',
-    status: task.status === 'in_review' ? '待评审' : target.status,
+    status: '待评审',
   };
   /* 同步更新最新交付批次中对应文件的状态 */
   const deliveries = task.stageDeliveries ? { ...task.stageDeliveries } : null;
   if (deliveries && Array.isArray(deliveries[target.stageId])) {
     deliveries[target.stageId] = deliveries[target.stageId].map((ver, i, arr) => {
       if (i !== arr.length - 1) return ver;
-      const nextFiles = (ver.artifacts || []).map(f => f.id === artifactId ? { ...f, ...list[idx] } : f);
+      const nextFiles = (ver.artifacts || []).filter(f => !rescan || f.id !== artifactId).map(f => f.id === artifactId ? { ...f, ...list[idx] } : f);
       const stillFailed = nextFiles.some(isArtifactSaveFailed);
       return { ...ver, status: stillFailed ? 'failed' : 'pending_review', artifacts: nextFiles };
     });
   }
+  const ready = !list.some(a => a.stageId === target.stageId && isArtifactSaveFailed(a));
   tkUpdateTask(task.id, {
+    ...(ready && task.status === 'blocked' ? {
+      status: 'in_review',
+      executionPlan: task.executionPlan.map(st => st.id === target.stageId ? { ...st, status: 'review' } : st),
+    } : {}),
     executionArtifacts: list,
     ...(deliveries ? { stageDeliveries: deliveries } : {}),
   });
@@ -195,8 +229,8 @@ export function upstreamApprovedDocArtifacts(task, currentStageId) {
   upstreamStages.forEach(st => {
     const deliveries = stageDeliveries(task, st.id);
     const approved = deliveries.slice().reverse().find(v => v.status === 'approved' || v.status === 'auto_approved');
-    const source = approved ? approved.artifacts : tkGetTaskArtifacts(task).filter(a => a.stageId === st.id);
-    source.filter(a => !isCodeArtifact(a) && !isArtifactSaveFailed(a)).forEach(a => docs.push(a));
+    const source = approved?.artifacts || [];
+    source.filter(a => a.deliveryKind !== 'git-document' && !isCodeArtifact(a) && !isArtifactSaveFailed(a)).forEach(a => docs.push({ ...a, inputDeliveryId: approved.deliveryId, inputVersion: approved.version, restoredPath: st.id + '/' + (a.path || a.fileName) }));
   });
   return docs;
 }
@@ -216,6 +250,8 @@ export function prepareUpstreamArtifactsForStage(task, stageId) {
   return {
     ok: true,
     count: docs.length,
+    inputs: [...new Set(docs.map(a => a.inputDeliveryId))],
+    paths: docs.map(a => a.restoredPath),
     targetDir: 'docs/wi-' + (task.code || task.id) + '/',
   };
 }
@@ -234,14 +270,14 @@ export function stageDeliveries(task, stageId) {
   if (!task || !stageId) return [];
   const explicit = task.stageDeliveries?.[stageId];
   if (Array.isArray(explicit) && explicit.length) return explicit;
-  const stageArtifacts = tkGetTaskArtifacts(task).filter(a => a.stageId === stageId);
+  const stageArtifacts = (task.fileServiceDemoKey ? task.executionArtifacts || [] : tkGetTaskArtifacts(task)).filter(a => a.stageId === stageId);
   if (!stageArtifacts.length) return [];
   const plan = task.executionPlan?.find(s => s.id === stageId);
   const hasFailed = stageArtifacts.some(isArtifactSaveFailed);
   const status = hasFailed ? 'failed'
     : plan?.status === 'done' ? (plan?.requiresConfirmation === false ? 'auto_approved' : 'approved')
     : 'pending_review';
-  return [{
+  const latest = {
     deliveryId: stageId + '-v1',
     version: 'V1',
     trigger: '首次提交',
@@ -250,20 +286,39 @@ export function stageDeliveries(task, stageId) {
     submittedAt: stageArtifacts[0]?.date || '2026-12-06 16:00',
     reviewComment: '',
     artifacts: stageArtifacts,
-  }];
+  };
+  // 已完成的客服工单示例按需生成旧稿，兼容已缓存的演示任务。
+  const prd = task.demoCompletedExample && stageArtifacts.find(a => a.id === 'requirements' && a.version === 'v1.2');
+  if (!prd || hasFailed) return [latest];
+  const revisions = ['v1.0', 'v1.1'].map((version, i) => {
+    const doc = structuredClone(prd);
+    doc.version = version;
+    doc.status = '已打回';
+    doc.date = prd.date.split(' ')[0] + (i ? ' 09:10' : ' 08:30');
+    doc.sections[0].blocks[0].p = i ? '客服可按工单编号查询，并按处理状态筛选。' : '客服可按工单编号查询详情。';
+    doc.sections[2].blocks[0].table.rows = [['FR-01', '按工单编号查询详情', 'P0']];
+    if (i) doc.sections[2].blocks[0].table.rows.push(['FR-02', '按处理状态筛选工单', 'P0']);
+    doc.sections[4].blocks[0].ol = i ? ['按状态筛选后，列表与工单详情状态一致。'] : ['输入有效工单编号后可查看详情。'];
+    return { ...latest, deliveryId: stageId + '-' + version, version, status: 'rejected',
+      submittedAt: doc.date, trigger: i ? '评审打回重提' : '首次提交',
+      reviewComment: i ? '补充性能及验收要求。' : '请补充按工单状态筛选。',
+      artifacts: stageArtifacts.map(a => a === prd ? doc : a) };
+  });
+  return [...revisions, { ...latest, deliveryId: stageId + '-v1.2', version: prd.version, trigger: '评审打回重提' }];
 }
 
-/* 角色重叠默认视图优先级：本阶段处理人 / 本阶段评审人看最新版（含待评审）；
-   下游处理人及空间其他有效成员默认看最新已通过版本（含免评审自动通过）。 */
-export function defaultDeliveryForViewer(task, stageId, deliveries) {
-  if (!deliveries?.length) return null;
-  const me = tkCurrentUserId();
-  const plan = task?.executionPlan?.find(s => s.id === stageId);
-  const isCurrentStage = task?.executionStageId === stageId;
-  const isStageActor = isCurrentStage && (tkCurrentStageHandlerId(task) === me || plan?.assigneeId === me || plan?.reviewerId === me);
-  if (isStageActor) return deliveries[deliveries.length - 1];
-  const latestApproved = deliveries.slice().reverse().find(v => v.status === 'approved' || v.status === 'auto_approved');
-  return latestApproved || deliveries[deliveries.length - 1];
+// 预览读取最新一次提交；执行输入仍由 upstreamApprovedDocArtifacts 独立选择。
+export function stageCardDelivery(task, stageId) {
+  const handler = task.executionStageId === stageId && tkCurrentStageHandlerId(task) === tkCurrentUserId();
+  return stageDeliveries(task, stageId).filter(d => d.status !== 'uploading' && (handler || d.status !== 'failed')).at(-1);
+}
+
+export function previewDeliveries(task, stageId) {
+  return stageDeliveries(task, stageId).filter(d => !['failed', 'uploading'].includes(d.status));
+}
+
+export function artifactVersionKey(artifact) {
+  return (artifact?.path || artifact?.fileName || artifact?.docTitle || artifact?.id || '').replace(/^\.\//, '');
 }
 
 export function deliveryStatusLabel(status) {
@@ -306,9 +361,8 @@ export function computeLineDiff(leftText, rightText) {
 
 /* 按规范化相对路径 path 与 sha256 计算两版文件级差异 */
 export function diffStageDeliveries(baseDelivery, targetDelivery) {
-  const keyOf = a => (a.path || a.fileName || a.docTitle || a.id).replace(/^\.\//, '');
-  const baseMap = new Map((baseDelivery?.artifacts || []).map(a => [keyOf(a), a]));
-  const targetMap = new Map((targetDelivery?.artifacts || []).map(a => [keyOf(a), a]));
+  const baseMap = new Map((baseDelivery?.artifacts || []).map(a => [artifactVersionKey(a), a]));
+  const targetMap = new Map((targetDelivery?.artifacts || []).map(a => [artifactVersionKey(a), a]));
   const allKeys = Array.from(new Set([...targetMap.keys(), ...baseMap.keys()]));
   return allKeys.map(key => {
     const left = baseMap.get(key) || null;
@@ -322,21 +376,28 @@ export function diffStageDeliveries(baseDelivery, targetDelivery) {
 }
 
 /* Markdown 中相对路径图片映射（不修改原字节，预览时动态替换同批次图片产物） */
-export function resolveMarkdownRelativeImage(src, sameDeliveryArtifacts) {
-  if (!src || /^https?:|^data:/i.test(src)) return null;
-  const normalized = src.replace(/^\.\//, '').replace(/^\/+/, '');
-  return (sameDeliveryArtifacts || []).find(a => {
-    const p = (a.path || a.fileName || '').replace(/^\.\//, '');
-    return p === normalized || (a.fileName && a.fileName === normalized.split('/').pop());
-  }) || null;
+export function resolveMarkdownRelativeImage(src, sameDeliveryArtifacts, documentPath = '') {
+  if (!src) return null;
+  let path;
+  try { path = decodeURIComponent(src.split(/[?#]/)[0]); } catch { return null; }
+  if (/^(?:[a-z]+:|\/)|\\/i.test(path)) return null;
+  const parts = documentPath.split('/').slice(0, -1);
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else parts.push(part);
+  }
+  return (sameDeliveryArtifacts || []).find(a => (a.path || a.fileName || '').replace(/^\.\//, '') === parts.join('/')) || null;
 }
 
-/* ---------- 专项体验链接：?fileServiceDemo=handoff|versions|failed|pullfail ---------- */
+/* ---------- 专项体验链接：?fileServiceDemo=handoff|versions|failed|pullfail|norepo|legacy ---------- */
 const DEMO_FLOW_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 220" width="640" height="220"><rect width="640" height="220" rx="12" fill="#f7f7fa"/><rect x="28" y="72" width="136" height="68" rx="10" fill="#eef3ff" stroke="#495dff" stroke-width="1.5"/><text x="96" y="102" text-anchor="middle" font-size="13" font-weight="600" fill="#2d2d2d">阶段提交 Sidecar</text><text x="96" y="122" text-anchor="middle" font-size="11" fill="#767676">docs/wi-任务/ 直传</text><line x1="164" y1="106" x2="232" y2="106" stroke="#495dff" stroke-width="1.5"/><polygon points="232,101 242,106 232,111" fill="#495dff"/><rect x="242" y="72" width="156" height="68" rx="10" fill="#ffffff" stroke="#e0e0e0" stroke-width="1.5"/><text x="320" y="102" text-anchor="middle" font-size="13" font-weight="600" fill="#2d2d2d">Build 文件服务代理</text><text x="320" y="122" text-anchor="middle" font-size="11" fill="#767676">全空间成员免 Git 查阅</text><line x1="398" y1="106" x2="466" y2="106" stroke="#08a040" stroke-width="1.5"/><polygon points="466,101 476,106 466,111" fill="#08a040"/><rect x="476" y="72" width="136" height="68" rx="10" fill="#e8faef" stroke="#08a040" stroke-width="1.5"/><text x="544" y="102" text-anchor="middle" font-size="13" font-weight="600" fill="#2d2d2d">下游自动拉取</text><text x="544" y="122" text-anchor="middle" font-size="11" fill="#767676">SHA-256 校验还原</text></svg>';
 
 export function initFileServiceDemo(onDemoReady) {
   const mode = initialFileServiceDemo;
-  const requested = ['handoff', 'versions', 'failed', 'pullfail'].includes(mode);
+  const requested = ['handoff', 'versions', 'failed', 'pullfail', 'norepo', 'legacy'].includes(mode);
   const registered = new Set();
 
   function load() {
@@ -361,9 +422,31 @@ export function initFileServiceDemo(onDemoReady) {
     }
 
     function ensureDemoTask(kind) {
-      const key = projectId + '-' + kind;
+      const key = projectId + '-' + kind + (kind === 'failed' ? '-rescan' : '');
       const existing = tkGetTasks().find(t => t.fileServiceDemoKey === key);
       if (existing) return existing;
+
+      if (kind === 'legacy') {
+        const artifacts = [
+          ['需求说明.md', ''], ['权限说明.md', 'denied'], ['接口设计.md', 'offline'],
+          ['测试报告.md', 'missing'], ['原型说明.md', 'unknown'],
+        ].map(([name, gitError], i) => ({
+          id: key + '-' + i, stageId: 'requirements', deliveryKind: 'git-document',
+          fileName: name, docTitle: name, format: 'md', type: '历史文档', status: '已通过',
+          gitError, ...(!gitError || gitError === 'missing' || gitError === 'offline' ? {
+            repoName: 'order-center', commit: '8a4f21c', path: 'docs/order/' + name,
+          } : {}),
+          ...(!gitError ? { content: '# 订单查询需求说明\n\n订单列表支持按客户和下单日期筛选。\n\n原仓库 order-center · 提交 8a4f21c · docs/order/需求说明.md' } : {}),
+        }));
+        return tkAddTask({
+          title: '历史 Git 文档查看', desc: '空间已切换为文件服务，本任务保留原仓库的交付版本。',
+          fileServiceDemoKey: key, handoffMode: 'git', project: projectId, assignee: me, createdBy: me,
+          issueType: '需求', priority: 'high', labels: ['历史任务'], status: 'done',
+          planStatus: 'confirmed', executionStageId: 'requirements', executionArtifacts: artifacts,
+          executionPlan: [{ id: 'requirements', title: '需求分析', workType: '需求分析', assigneeId: me, status: 'done', requiresConfirmation: true }],
+          stageDeliveries: { requirements: [{ deliveryId: key + '-v1', version: 'V1', status: 'approved', submittedBy: myName, submittedAt: '2026-10-16 10:00', artifacts }] },
+        });
+      }
 
       if (kind === 'failed') {
         const failedArtifacts = [
@@ -383,20 +466,20 @@ export function initFileServiceDemo(onDemoReady) {
           },
           {
             id: key + '-script', stageId: 'requirements', deliveryKind: 'file_service',
-            path: 'check-env.sh', fileName: 'check-env.sh', docTitle: 'check-env.sh',
+            demoRemoved: true, path: 'check-env.sh', fileName: 'check-env.sh', docTitle: 'check-env.sh',
             type: '受限文件', format: 'sh', size: 1024, sha256: '', saveStatus: 'failed',
-            saveError: '命中黑名单扩展名（.sh），脚本文件请放入代码仓库走 Git，或改选合规文档补传',
+            saveError: '命中黑名单扩展名（.sh），移出脚本后重新扫描',
             status: '保存失败', author: myName, date: '2026-12-07 14:20',
           },
         ];
         return tkAddTask({
           title: '文件服务体验：保存失败阻断验收与重试补传',
-          desc: '演示文档保存失败与受限格式拦截：存在未保存成功文件时，评审面板「通过评审」置灰阻断流转，发起转交提示风险；逐项重试或手动补传后自动解除阻断。',
+          desc: '脚本已移出交付目录，请重新扫描并确认清单。表格上传失败，重试成功后进入评审。',
           fileServiceDemoKey: key, project: projectId, assignee: me, createdBy: me,
-          issueType: '需求', priority: 'high', labels: ['文件服务'], status: 'in_review',
+          issueType: '需求', priority: 'high', labels: ['文件服务'], status: 'blocked',
           planStatus: 'confirmed', executionStageId: 'requirements',
           executionPlan: [
-            { id: 'requirements', title: '需求分析', workType: '需求分析', assigneeId: me, status: 'review', requiresConfirmation: true },
+            { id: 'requirements', title: '需求分析', workType: '需求分析', assigneeId: me, status: 'blocked', requiresConfirmation: true },
             { id: 'implementation', title: '开发实现', workType: '开发实现', assigneeId: me, status: 'pending', requiresConfirmation: true },
           ],
           executionArtifacts: failedArtifacts,
@@ -482,6 +565,23 @@ export function initFileServiceDemo(onDemoReady) {
           content: '<!doctype html><html><body><h1>原型静态稿</h1></body></html>',
         },
       ];
+      if (kind === 'norepo') {
+        return tkAddTask({
+          title: '无仓库交接需求与原型', desc: '产品已在独立任务目录完成需求和原型。开发接手后可补充关联仓库，沿用已通过的文档。',
+          fileServiceDemoKey: key, project: projectId, assignee: me, createdBy: me,
+          issueType: '需求', priority: 'high', labels: ['文件服务'], status: 'backlog',
+          handoffMode: 'file-service', demoRepoStep: 'none', planStatus: 'confirmed',
+          executionStageId: 'implementation', executionArtifacts: v2Artifacts,
+          executionPlan: [
+            { id: 'requirements', title: '需求分析', workType: '需求分析', assigneeId: me, status: 'done', requiresConfirmation: true },
+            { id: 'implementation', title: '开发实现', workType: '开发实现', assigneeId: me, status: 'pending', requiresConfirmation: true },
+          ],
+          stageDeliveries: { requirements: [
+            { deliveryId: key + '-v1', version: 'V1', status: 'rejected', artifacts: v1Artifacts, submittedBy: myName, submittedAt: '2026-12-06 11:20', trigger: '首次提交' },
+            { deliveryId: key + '-v2', version: 'V2', status: 'approved', artifacts: v2Artifacts, submittedBy: myName, submittedAt: '2026-12-07 15:10', trigger: '评审打回重提' },
+          ] },
+        });
+      }
       const devArtifacts = [
         {
           id: key + '-dev-doc', stageId: 'implementation', deliveryKind: 'file_service',
@@ -542,7 +642,7 @@ export function initFileServiceDemo(onDemoReady) {
     tkSyncPeople();
 
     if (requested) {
-      const picked = mode === 'failed' ? failedTask : mode === 'pullfail' ? pullFailTask : handoffTask;
+      const picked = ['legacy', 'norepo'].includes(mode) ? ensureDemoTask(mode) : mode === 'failed' ? failedTask : mode === 'pullfail' ? pullFailTask : handoffTask;
       setTimeout(() => onDemoReady(picked, mode), 0);
     }
   }

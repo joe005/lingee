@@ -3,7 +3,7 @@ import { renderRecruitmentSettings } from './recruitment-settings.js';
 import { ldEnvironmentId, ldProjectStatus, ldRepoPermission, ldMine, ldSaveMine, ldBindingHasRunningTasks, ldSpaceDir, ldSpaceDirChangeError, ldDetectRepo, ldIsDetectingRepo } from './local-dev/core.js';
 import { ldOpenSpaceDirDialog } from './local-dev/space-dir-dialog.js';
 import { ldOpenAuth } from './local-dev/auth-dialog.js';
-import { buildRepoOwn, buildRepoList, buildRepoIdentity, buildTaskRepoKeys, buildSpaceMergePolicy, buildSaveSpaceMergePolicy } from './repository-config.js';
+import { spaceDocumentHandoff, buildRepoOwn, buildRepoList, buildRepoIdentity, buildTaskRepoKeys, buildSpaceMergePolicy, buildSaveSpaceMergePolicy } from './repository-config.js';
 import { initSelectDropdowns } from '../../core/select-dropdown.js';
 import { $ } from '../../core/dom.js';
 import { toast } from '../../core/toast.js';
@@ -15,7 +15,7 @@ import giteeIcon from '../../../assets/git-platform/gitee.svg';
 import gitlabIcon from '../../../assets/git-platform/gitlab.svg';
 import genericIcon from '../../../assets/git-platform/generic.svg';
 import { getSettingsScope, setSettingsScope } from './space-switch.js';
-import { mgrCurrentPersonId } from '../manager/data.js';
+import { mgrCurrentPersonId, mgrProjectTasks } from '../manager/data.js';
 import { personName, spaceMemberIds, wsAdminIds, wsDelete, wsDeleteBlockReason, wsLeave, wsLeaveBlockReason, wsMemberIds, wsOwnerId, wsProjectById, wsScopePath, wsTasksOf } from '../manager/workspaces.js';
 import { isWsHost } from './data.js';
 import { basicAddMember, basicCanViewManagement, basicRepoConfig, basicEditable, basicRemoveMember, basicSaveGeneral, basicSaveRepo, basicSetMemberRole } from './basic-settings-data.js';
@@ -85,6 +85,20 @@ function closeRepoMenus(root, except) {
 var repoDraft = null;
 var repoEditing = -1;
 var repoEditBackup = null;
+function documentHandoffSection(mode, editable) {
+  const options = [['file-service', '文件服务'], ['git', 'Git 仓库']];
+  const buttons = options.map(([value, name]) =>
+    '<button type="button" class="cv-repo-policy-opt' + (value === mode ? ' is-active' : '')
+    + '" data-cv-handoff="' + value + '" aria-pressed="' + (value === mode) + '"'
+    + (editable ? '' : ' disabled') + '>' + name + '</button>').join('');
+  return '<section class="cv-repo-section" aria-label="文档交接">'
+    + '<div class="cv-repo-section-head"><h3>文档交接</h3></div>'
+    + '<div class="cv-repo-policy-card"><div class="cv-repo-policy-row">'
+    + '<div class="cv-repo-policy-meta"><div class="cv-repo-policy-title">文档交接方式</div>'
+    + '<p class="cv-repo-policy-desc">' + (mode === 'git' ? '交接文档前需关联仓库。' : '未关联仓库也能交接文档。')
+    + '仅影响尚未开始执行的任务。</p></div>'
+    + '<div class="cv-repo-policy-seg" role="group" aria-label="文档交接方式">' + buttons + '</div></div></div></section>';
+}
 function repoPolicySection(p, ws, editable) {
   const policy = buildSpaceMergePolicy(p, ws?.id || '');
   const dis = editable ? '' : ' disabled';
@@ -125,7 +139,7 @@ function repo(p, ws) {
     + '<div class="cv-repo-section-head"><h3>代码仓库' + (count ? '<span class="cv-repo-section-count">' + count + '</span>' : '') + '</h3>' + add + '</div>'
     + (count ? '<div class="cv-repo-list' + (editable ? ' is-editable' : '') + '">' + spaceDirectoryStatus(p, ws) + rows + '</div>' : emptyCard) + '</section>';
   return '<form data-cv-basic-form="repo"><div class="cv-basic-heading"><div><h2>仓库</h2></div></div>'
-    + repoListSection + repoPolicySection(p, ws, editable)
+    + repoListSection + documentHandoffSection(spaceDocumentHandoff(p, ws?.id || '', mgrProjectTasks(p.id)), editable) + repoPolicySection(p, ws, editable)
     + '<p class="cv-basic-error" role="alert" hidden></p></form>'
     + (editable ? repoEditor(p, ws, editable, repoDraft.repositories, repoDraft.defaultRepo) : '');
 }
@@ -496,6 +510,27 @@ export function initBasicSettings(host) {
         const after = repoPermission(p, ws, item);
         toast('「' + item.name + '」' + (after.ready ? '检测通过' : after.label + (after.reason ? '：' + after.reason : '')), after.ready ? 'success' : 'warning');
       });
+      return;
+    }
+    const handoff = e.target.closest('[data-cv-handoff]');
+    if (handoff) {
+      const ctx = scope();
+      const mode = handoff.dataset.cvHandoff;
+      if (!ctx.p || !basicEditable(ctx.p, ctx.ws) || !['file-service', 'git'].includes(mode)) return;
+      if (handoff.getAttribute('aria-pressed') === 'true') return;
+      const target = mode === 'git' ? 'Git 仓库' : '文件服务';
+      const message = '仅从未执行的任务使用新方式。已开始执行的任务保持原方式，历史产物仍从原位置读取，不会迁移。'
+        + (mode === 'git' ? '未关联仓库的任务须先关联仓库并完成初始化才能交接文档。' : '');
+      if (!await requestDeleteConfirmation(message, { title: '确认切换为' + target + '？', confirmLabel: '确认切换', tone: 'warning' })) return;
+      const current = scope();
+      if (current.p?.id !== ctx.p.id || current.ws?.id !== ctx.ws?.id || !basicEditable(current.p, current.ws)) {
+        toast('空间或权限已变化，请重新确认', 'warning');
+        return;
+      }
+      const saved = buildSaveSpaceMergePolicy(current.p, current.ws?.id || '', { documentHandoff: mode });
+      if (!saved) { toast('文档交接方式保存失败，请重试', 'warning'); return; }
+      renderBasicSettings(host, 'repo');
+      toast('文档交接方式已更新，已开始执行的任务保持不变', 'success');
       return;
     }
     const autoDel = e.target.closest('[data-cv-repo-auto-delete]');

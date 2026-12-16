@@ -1,10 +1,10 @@
 import { initSelectDropdowns } from '../../../core/select-dropdown.js';
 import { taskCodeDeliveryContext } from '../code-delivery-context.js';
 import {
-  artifactPreviewBlockReason, computeLineDiff, defaultDeliveryForViewer, deliveryStatusLabel,
+  gitDocumentError, serializeArtifactText, artifactPreviewBlockReason, computeLineDiff, artifactVersionKey, previewDeliveries, deliveryStatusLabel,
   diffStageDeliveries, downloadSingleArtifact, downloadStageArtifactsZip, formatArtifactSize,
   isArtifactBlacklisted, isArtifactSaveFailed, isCodeArtifact, isImageArtifact, isTextDiffArtifact,
-  resolveMarkdownRelativeImage, retryStageArtifactUpload, stageDeliveries, taskFileServiceApprovalError,
+  resolveMarkdownRelativeImage, retryStageArtifactUpload, taskFileServiceApprovalError,
   taskHasFailedStageArtifacts,
 } from '../file-service-handoff.js';
 import { openTaskStatusConversation } from '../../composer.js';
@@ -243,15 +243,19 @@ export function renderTaskArtifact(artifact, options) {
   var code = isCodeArtifact(artifact);
   var blacklisted = isArtifactBlacklisted(artifact);
   var sizeText = formatArtifactSize(artifact.size);
-  var subtitle = code && (artifact.repoName || artifact.branch || artifact.commit)
+  var gitError = gitDocumentError(artifact);
+  var subtitle = artifact.deliveryKind === 'git-document'
+    ? gitError || [artifact.repoName, artifact.commit, artifact.path].join(' · ')
+    : code && (artifact.repoName || artifact.branch || artifact.commit)
     ? [artifact.repoName, artifact.branch, artifact.commit].filter(Boolean).join(' · ')
     : (artifact.path && artifact.path !== (artifact.fileName || artifact.docTitle) ? artifact.path : '');
   var canRetry = options?.canRetry !== false;
-  var actionHtml = failed
+  var actionHtml = gitError ? '<span class="tk-artifact-code-tag">Git</span>' : failed
     ? (canRetry
       ? '<span class="tk-artifact-status is-failed" title="' + escapeHtml(artifact.saveError || '保存失败') + '">保存失败</span>'
         + (!blacklisted ? '<button type="button" class="tk-artifact-act-btn is-brand" data-artifact-retry="' + escapeHtml(artifact.id) + '">重试上传</button>' : '')
-        + '<button type="button" class="tk-artifact-act-btn" data-artifact-manual-upload="' + escapeHtml(artifact.id) + '">手动补传</button>'
+        + (blacklisted && artifact.demoRemoved ? '<button type="button" class="tk-artifact-act-btn is-brand" data-rescan-id="' + escapeHtml(artifact.id) + '">重新扫描</button>'
+        : '<button type="button" class="tk-artifact-act-btn" data-artifact-manual-upload="' + escapeHtml(artifact.id) + '">手动补传</button>')
       : '<span class="tk-artifact-status is-failed" title="' + escapeHtml(artifact.saveError || '保存失败') + '">保存失败</span>')
     : (!code
       ? (sizeText ? '<span class="tk-artifact-size">' + escapeHtml(sizeText) + '</span>' : '')
@@ -279,6 +283,8 @@ function renderArtifactImagePreview(artifact) {
     + '</article>';
 }
 function renderArtifactBlockedOrFailed(artifact) {
+  const gitError = gitDocumentError(artifact);
+  if (gitError) return '<div class="tk-file-state-card"><h4>无法查看历史文档</h4><p>' + escapeHtml(gitError) + '</p></div>';
   var fileName = artifact.fileName || artifact.docTitle || artifact.type || '文件';
   if (isArtifactSaveFailed(artifact)) {
     var blacklisted = isArtifactBlacklisted(artifact);
@@ -301,18 +307,24 @@ function renderArtifactBlockedOrFailed(artifact) {
   }
   return '';
 }
-function renderDocPreviewContent(artifact, sameDeliveryArtifacts) {
-  var canDownload = !isCodeArtifact(artifact) && !isArtifactSaveFailed(artifact);
+function renderDocPreviewContent(artifact, sameDeliveryArtifacts, versions, current) {
+  const controls = versions.length > 1
+    ? '<span>历史版本</span><span class="shared-select-host tk-doc-history"><select data-doc-history aria-label="历史版本">'
+      + versions.slice().reverse().map(v => '<option value="' + escapeHtml(v.deliveryId) + '"' + (v === current ? ' selected' : '') + '>'
+        + escapeHtml(v.version + (v === versions.at(-1) ? '（最新）' : '')) + '</option>').join('')
+      + '</select></span><button type="button" class="tk-doc-preview-download" data-doc-compare>版本对比</button>'
+    : '';
+  var canDownload = !gitDocumentError(artifact) && !isCodeArtifact(artifact) && !isArtifactSaveFailed(artifact);
   var blockedHtml = renderArtifactBlockedOrFailed(artifact);
   var bodyHtml = blockedHtml
     ? blockedHtml
     : isWebsiteArtifact(artifact) ? renderWebsitePreview(artifact)
     : isImageArtifact(artifact) ? renderArtifactImagePreview(artifact)
     : (!(artifact.sections || []).length && typeof artifact.content === 'string' && !isCodeArtifact(artifact))
-      ? renderMarkdownContent(artifact.content, artifact.fileName || artifact.docTitle || artifact.type, sameDeliveryArtifacts)
+      ? renderMarkdownContent(artifact.content, artifact.path || artifact.fileName || artifact.docTitle || artifact.type, sameDeliveryArtifacts)
     : renderArtifactDocument(artifact);
   return '<div class="tk-doc-preview-resize" id="tkDocPreviewResize" role="separator" aria-orientation="vertical" aria-label="调整文档预览宽度" tabindex="0"></div>' +
-    '<div class="tk-doc-preview-head">' +
+    '<div class="tk-doc-preview-head">' + controls +
       (canDownload ? '<button type="button" class="tk-doc-preview-download" id="tkDocPreviewDownload" aria-label="下载原文件" data-tooltip="下载原文件"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>下载</span></button>' : '') +
       '<button type="button" class="tk-doc-preview-close" id="tkDocPreviewClose" aria-label="关闭文档预览" data-tooltip="关闭">' +
         '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>' +
@@ -357,7 +369,7 @@ function renderMarkdownContent(content, fileName, sameDeliveryArtifacts) {
       closeList();
       var alt = imageMatch[1] || '配图';
       var rawSrc = imageMatch[2];
-      var resolved = resolveMarkdownRelativeImage(rawSrc, sameDeliveryArtifacts);
+      var resolved = resolveMarkdownRelativeImage(rawSrc, sameDeliveryArtifacts, fileName);
       if (resolved?.svgData) {
         html += '<figure class="tk-md-inline-figure"><img src="data:image/svg+xml;charset=utf-8,' + encodeURIComponent(resolved.svgData) + '" alt="' + escapeHtml(alt) + '"><figcaption>' + escapeHtml(alt + ' · ' + (resolved.path || resolved.fileName)) + '</figcaption></figure>';
       } else if (resolved?.imageUrl) {
@@ -398,7 +410,7 @@ function renderReviewArtifactPreview(artifact, sameDeliveryArtifacts) {
   var dlBtn = !isCodeArtifact(artifact)
     ? '<button type="button" class="tk-review-inline-dl" data-artifact-download="' + escapeHtml(artifact.id) + '">下载原文件</button>' : '';
   if (!(artifact.sections || []).length && typeof artifact.content === 'string') {
-    return '<div class="tk-review-doc-bar">' + dlBtn + '</div>' + renderMarkdownContent(artifact.content, fileName, sameDeliveryArtifacts);
+    return '<div class="tk-review-doc-bar">' + dlBtn + '</div>' + renderMarkdownContent(artifact.content, artifact.path || fileName, sameDeliveryArtifacts);
   }
   return '<div class="tk-review-doc-bar">' + dlBtn + '</div>' + renderArtifactDocument(artifact);
 }
@@ -427,10 +439,10 @@ function reviewArtifactSamples(task, artifacts) {
 }
 function listReviewArtifacts(task) {
   var targetStageId = pageState.listReviewPreviewStageId || task.executionStageId;
-  var deliveries = stageDeliveries(task, targetStageId);
-  if (deliveries.length && (task.stageDeliveries?.[targetStageId]?.length || pageState.listReviewPreviewDeliveryId)) {
+  var deliveries = previewDeliveries(task, targetStageId);
+  if (deliveries.length && (deliveries.length > 1 || task.stageDeliveries?.[targetStageId]?.length || pageState.listReviewPreviewDeliveryId)) {
     var chosen = deliveries.find(function (v) { return v.deliveryId === pageState.listReviewPreviewDeliveryId; })
-      || defaultDeliveryForViewer(task, targetStageId, deliveries);
+      || deliveries.at(-1);
     pageState.listReviewPreviewDeliveryId = chosen?.deliveryId || null;
     return chosen?.artifacts || [];
   }
@@ -448,6 +460,7 @@ function closeListReviewPreview(restoreFocus) {
   els.tkListReviewOverlay.hidden = true;
   pageState.listReviewPreviewTaskId = null;
   pageState.listReviewPreviewArtifactId = null;
+  pageState.listReviewPreviewPath = null;
   pageState.listReviewPreviewStageId = null;
   pageState.listReviewPreviewDeliveryId = null;
   pageState.artifactCompareState = null;
@@ -481,11 +494,11 @@ function renderCompareView(task, deliveries) {
   var selectorsHtml = '<div class="tk-cmp-toolbar">'
     + '<div class="tk-cmp-pickers">'
     + '<span class="shared-select-host tk-cmp-select"><select data-cmp-select="base" aria-label="基准版本">'
-    + deliveries.map(function (d) { return '<option value="' + escapeHtml(d.deliveryId) + '"' + (d.deliveryId === base.deliveryId ? ' selected' : '') + '>' + escapeHtml(d.version + ' · ' + deliveryStatusLabel(d.status)) + '</option>'; }).join('')
+    + deliveries.map(function (d) { return '<option value="' + escapeHtml(d.deliveryId) + '"' + (d.deliveryId === base.deliveryId ? ' selected' : '') + '>' + escapeHtml(d.version + (d === deliveries.at(-1) ? '（最新）' : '') + ' · ' + deliveryStatusLabel(d.status)) + '</option>'; }).join('')
     + '</select></span>'
     + '<span class="tk-cmp-arrow">→</span>'
     + '<span class="shared-select-host tk-cmp-select"><select data-cmp-select="target" aria-label="目标版本">'
-    + deliveries.map(function (d) { return '<option value="' + escapeHtml(d.deliveryId) + '"' + (d.deliveryId === target.deliveryId ? ' selected' : '') + '>' + escapeHtml(d.version + ' · ' + deliveryStatusLabel(d.status)) + '</option>'; }).join('')
+    + deliveries.map(function (d) { return '<option value="' + escapeHtml(d.deliveryId) + '"' + (d.deliveryId === target.deliveryId ? ' selected' : '') + '>' + escapeHtml(d.version + (d === deliveries.at(-1) ? '（最新）' : '') + ' · ' + deliveryStatusLabel(d.status)) + '</option>'; }).join('')
     + '</select></span>'
     + '</div>'
     + '<div class="tk-cmp-mode-group" role="group" aria-label="对比模式">'
@@ -503,7 +516,7 @@ function renderCompareView(task, deliveries) {
     var leftArt = activeRow.left, rightArt = activeRow.right;
     var sample = rightArt || leftArt;
     if (isTextDiffArtifact(sample)) {
-      var rows = computeLineDiff(leftArt?.content || '', rightArt?.content || '');
+      var rows = computeLineDiff(serializeArtifactText(leftArt), serializeArtifactText(rightArt));
       if (cmp.mode === 'inline') {
         bodyContent = '<div class="tk-diff-table-wrap"><table class="tk-diff-table is-inline"><tbody>' + rows.map(function (r) {
           var mark = r.kind === 'add' ? '+' : r.kind === 'del' ? '-' : ' ';
@@ -517,9 +530,9 @@ function renderCompareView(task, deliveries) {
       }
     } else {
       bodyContent = '<div class="tk-cmp-side-by-side">'
-        + '<section class="tk-cmp-pane"><header>' + escapeHtml(base.version) + (leftArt ? ' · ' + escapeHtml(formatArtifactSize(leftArt.size) || leftArt.type || '') : ' · 无此文件') + '</header>'
+        + '<section class="tk-cmp-pane" data-preview-delivery="' + escapeHtml(base.deliveryId) + '"><header>' + escapeHtml(base.version) + (leftArt ? ' · ' + escapeHtml(formatArtifactSize(leftArt.size) || leftArt.type || '') : ' · 无此文件') + '</header>'
         + (leftArt ? renderReviewArtifactPreview(leftArt, base.artifacts) : '<div class="tk-list-review-empty">该版本不存在此文件</div>') + '</section>'
-        + '<section class="tk-cmp-pane"><header>' + escapeHtml(target.version) + (rightArt ? ' · ' + escapeHtml(formatArtifactSize(rightArt.size) || rightArt.type || '') : ' · 已删除') + '</header>'
+        + '<section class="tk-cmp-pane" data-preview-delivery="' + escapeHtml(target.deliveryId) + '"><header>' + escapeHtml(target.version) + (rightArt ? ' · ' + escapeHtml(formatArtifactSize(rightArt.size) || rightArt.type || '') : ' · 已删除') + '</header>'
         + (rightArt ? renderReviewArtifactPreview(rightArt, target.artifacts) : '<div class="tk-list-review-empty">该版本已删除此文件</div>') + '</section>'
         + '</div>';
     }
@@ -530,8 +543,10 @@ function renderCompareView(task, deliveries) {
     initSelectDropdowns(cmpSelects);
     cmpSelects.forEach(function (sel) {
       sel.addEventListener('change', function () {
-        if (sel.getAttribute('data-cmp-select') === 'base') pageState.artifactCompareState.baseId = sel.value;
-        else pageState.artifactCompareState.targetId = sel.value;
+        const key = sel.getAttribute('data-cmp-select') === 'base' ? 'baseId' : 'targetId';
+        const other = key === 'baseId' ? 'targetId' : 'baseId';
+        if (cmp[other] === sel.value) cmp[other] = cmp[key];
+        cmp[key] = sel.value;
         renderListReviewPreview();
       });
     });
@@ -541,7 +556,7 @@ function renderListReviewPreview() {
   var task = tkGetTasks().find(function (row) { return row.id === pageState.listReviewPreviewTaskId; });
   if (!task || (!pageState.listReviewPreviewReadOnly && task.status !== 'in_review')) { closeListReviewPreview(false); return; }
   var targetStageId = pageState.listReviewPreviewStageId || task.executionStageId;
-  var deliveries = stageDeliveries(task, targetStageId);
+  var deliveries = previewDeliveries(task, targetStageId);
   els.tkListReviewTitle.textContent = task.title;
   if (pageState.artifactCompareState && deliveries.length > 1) {
     renderCompareView(task, deliveries);
@@ -553,16 +568,18 @@ function renderListReviewPreview() {
     var fallbackRepo = repos.find(function (repo) { return repo.isDefault; }) || repos[0];
     var repoOf = function (artifact) { return artifact.repoKey || fallbackRepo?.repoKey || ''; };
     if (repos.length) artifacts = repos.flatMap(function (repo) { return artifacts.filter(function (artifact) { return repoOf(artifact) === repo.repoKey; }); });
-    var active = artifacts.find(function (artifact) { return artifact.id === pageState.listReviewPreviewArtifactId; }) || artifacts[0];
+    var active = artifacts.find(a => a.id === pageState.listReviewPreviewArtifactId)
+      || (pageState.listReviewPreviewPath ? artifacts.find(a => artifactVersionKey(a) === pageState.listReviewPreviewPath) : artifacts[0]);
+    if (active) pageState.listReviewPreviewPath = artifactVersionKey(active);
     pageState.listReviewPreviewArtifactId = active?.id || null;
     els.tkListReviewCount.textContent = artifacts.length;
-    var savedDocs = artifacts.filter(function (a) { return !isCodeArtifact(a) && !isArtifactSaveFailed(a); });
+    var savedDocs = artifacts.filter(function (a) { return a.deliveryKind !== 'git-document' && !isCodeArtifact(a) && !isArtifactSaveFailed(a); });
     var versionBarHtml = (deliveries.length > 1 || savedDocs.length > 1)
       ? '<div class="tk-review-sidebar-tools">'
         + (deliveries.length > 1
-          ? '<span class="shared-select-host tk-review-ver-select"><select data-review-version-select aria-label="切换产物版本">'
+          ? '<span>历史版本</span><span class="shared-select-host tk-review-ver-select"><select data-review-version-select aria-label="查看历史版本">'
             + deliveries.slice().reverse().map(function (d) {
-              return '<option value="' + escapeHtml(d.deliveryId) + '"' + (d.deliveryId === pageState.listReviewPreviewDeliveryId ? ' selected' : '') + '>' + escapeHtml(d.version + ' · ' + deliveryStatusLabel(d.status)) + '</option>';
+              return '<option value="' + escapeHtml(d.deliveryId) + '"' + (d.deliveryId === pageState.listReviewPreviewDeliveryId ? ' selected' : '') + '>' + escapeHtml(d.version + (d === deliveries.at(-1) ? '（最新）' : '') + ' · ' + deliveryStatusLabel(d.status)) + '</option>';
             }).join('')
             + '</select></span>'
             + '<button type="button" class="tk-review-tool-btn" data-review-open-compare>版本对比</button>'
@@ -586,9 +603,10 @@ function renderListReviewPreview() {
         renderListReviewPreview();
       });
     }
-    els.tkListReviewBody.innerHTML = active ? renderReviewArtifactPreview(active, artifacts) : '<div class="tk-list-review-empty">当前阶段暂无可预览产物</div>';
+    els.tkListReviewBody.innerHTML = active ? renderReviewArtifactPreview(active, artifacts) : '<div class="tk-list-review-empty">' + (pageState.listReviewPreviewPath ? '该版本中没有此文件，可在左侧选择其他产物' : '当前阶段暂无可预览产物') + '</div>';
   }
-  var canReview = !pageState.listReviewPreviewReadOnly && task.status === 'in_review' && tkCurrentStageHandlerId(task) === tkCurrentUserId();
+  var historyView = deliveries.length > 1 && pageState.listReviewPreviewDeliveryId !== deliveries.at(-1).deliveryId;
+  var canReview = !pageState.listReviewPreviewReadOnly && !historyView && !pageState.artifactCompareState && task.status === 'in_review' && tkCurrentStageHandlerId(task) === tkCurrentUserId();
   var fileServiceErr = canReview ? taskFileServiceApprovalError(task) : '';
   els.tkListReviewApprove.hidden = !canReview;
   els.tkListReviewRevise.hidden = !canReview;
@@ -603,6 +621,8 @@ function renderListReviewPreview() {
       ? '测试通过后直接提交「' + task.deliversAgent + '」上架审核，管理员审核通过后正式生效。'
       : '请核对产物内容。需要调整时可返回任务会话继续修改。';
   if (canReview && !fileServiceErr && codeContext?.isTesting && codeContext.last) els.tkListReviewHint.textContent = '请核对本轮测试报告与实际环境验证结果；通过验收后自动关联本轮提测。';
+  if (historyView || pageState.artifactCompareState) els.tkListReviewHint.textContent = '仅查看，切换版本不会改变当前交付或执行输入。';
+  else if (pageState.listReviewPreviewReadOnly) els.tkListReviewHint.textContent = '查看产物';
   els.tkListReviewBody.scrollTop = 0;
 }
 export function openListReviewPreview(taskId, trigger, options = {}) {
@@ -612,7 +632,8 @@ export function openListReviewPreview(taskId, trigger, options = {}) {
   pageState.listReviewPreviewTaskId = task.id;
   pageState.listReviewPreviewStageId = options.stageId || task.executionStageId;
   pageState.listReviewPreviewDeliveryId = options.deliveryId || null;
-  pageState.listReviewPreviewArtifactId = null;
+  pageState.listReviewPreviewArtifactId = options.artifactId || null;
+  pageState.listReviewPreviewPath = null;
   pageState.artifactCompareState = options.compare || null;
   pageState.listReviewPreviewFocus = trigger || document.activeElement;
   renderListReviewPreview();
@@ -648,7 +669,10 @@ export function initListReviewPreviewEvents() {
     var dlBtn = event.target.closest('[data-artifact-download]');
     if (dlBtn) {
       var curTask = tkGetTasks().find(function (r) { return r.id === pageState.listReviewPreviewTaskId; });
-      var allArts = curTask ? listReviewArtifacts(curTask) : [];
+      var pane = dlBtn.closest('[data-preview-delivery]');
+      var allArts = pane && curTask
+        ? previewDeliveries(curTask, pageState.listReviewPreviewStageId).find(d => d.deliveryId === pane.dataset.previewDelivery)?.artifacts || []
+        : curTask ? listReviewArtifacts(curTask) : [];
       var target = allArts.find(function (a) { return a.id === dlBtn.getAttribute('data-artifact-download'); });
       if (target) downloadSingleArtifact(target);
       return;
@@ -663,9 +687,12 @@ export function initListReviewPreviewEvents() {
     }
     if (event.target.closest('[data-review-open-compare]')) {
       var cmpTask = tkGetTasks().find(function (r) { return r.id === pageState.listReviewPreviewTaskId; });
-      var ds = cmpTask ? stageDeliveries(cmpTask, pageState.listReviewPreviewStageId || cmpTask.executionStageId) : [];
+      var ds = cmpTask ? previewDeliveries(cmpTask, pageState.listReviewPreviewStageId || cmpTask.executionStageId) : [];
       if (ds.length > 1) {
-        pageState.artifactCompareState = { baseId: ds[ds.length - 2].deliveryId, targetId: ds[ds.length - 1].deliveryId, mode: 'split', onlyChanged: false, selectedKey: '' };
+        var current = pageState.listReviewPreviewDeliveryId;
+        var latest = ds.at(-1).deliveryId;
+        pageState.artifactCompareState = { baseId: current && current !== latest ? current : ds.at(-2).deliveryId,
+          targetId: latest, mode: 'split', onlyChanged: false, selectedKey: pageState.listReviewPreviewPath || '' };
         renderListReviewPreview();
       }
       return;
@@ -768,7 +795,9 @@ function docPreviewPanel() {
   }
   return panel;
 }
-export function openDocPreview(artifact, sameDeliveryArtifacts) {
+export function openDocPreview(artifact, sameDeliveryArtifacts, deliveryId) {
+  pageState.docPreviewDeliveryId = deliveryId || null;
+  pageState.docPreviewOriginalId = artifact.id;
   pageState.docPreviewArtifact = artifact;
   pageState.docPreviewSiblings = sameDeliveryArtifacts || null;
   renderDocPreviewPanel();
@@ -779,7 +808,35 @@ export function renderDocPreviewPanel() {
   var panel = docPreviewPanel();
   clearTimeout(pageState.docPreviewCloseTimer);
   unmountAgentConfig();
-  panel.innerHTML = renderDocPreviewContent(artifact, pageState.docPreviewSiblings);
+  const task = tkGetTasks().find(t => t.id === state.drawerTaskId);
+  const key = artifactVersionKey(artifact);
+  const versions = task && !isArtifactSaveFailed(artifact)
+    ? previewDeliveries(task, artifact.stageId).filter(v => v.artifacts.some(a => artifactVersionKey(a) === key))
+    : [];
+  const current = versions.find(v => v.deliveryId === pageState.docPreviewDeliveryId) || versions.at(-1);
+  panel.innerHTML = renderDocPreviewContent(artifact, pageState.docPreviewSiblings, versions, current);
+  const history = panel.querySelector('[data-doc-history]');
+  if (history) {
+    initSelectDropdowns([history]);
+    history.addEventListener('change', () => {
+      const selected = versions.find(v => v.deliveryId === history.value);
+      const next = selected?.artifacts.find(a => artifactVersionKey(a) === key);
+      if (!next) return;
+      pageState.docPreviewArtifact = next;
+      pageState.docPreviewDeliveryId = selected.deliveryId;
+      pageState.docPreviewSiblings = selected.artifacts;
+      renderDocPreviewPanel();
+    });
+    const compare = panel.querySelector('[data-doc-compare]');
+    compare.addEventListener('click', () => {
+      const latest = versions.at(-1);
+      const base = current === latest ? versions.at(-2) : current;
+      openListReviewPreview(task.id, compare, {
+        readOnly: true, stageId: artifact.stageId, deliveryId: current.deliveryId, artifactId: artifact.id,
+        compare: { baseId: base.deliveryId, targetId: latest.deliveryId, mode: 'split', onlyChanged: false, selectedKey: key },
+      });
+    });
+  }
   /* 智能体类开发成果直接打开智能体配置面板（与智能体开发会话同一份） */
   if (artifact.agentConfig) {
     var agentHost = panel.querySelector('.tk-doc-preview-body');
@@ -791,7 +848,7 @@ export function renderDocPreviewPanel() {
   panel.classList.add('show');
   expandDrawerForDocPreview(panel);
   els.tkDrawerBody.querySelectorAll('[data-artifact-preview]').forEach(function (row) {
-    row.classList.toggle('is-previewing', row.getAttribute('data-artifact-preview') === artifact.id);
+    row.classList.toggle('is-previewing', row.getAttribute('data-artifact-preview') === pageState.docPreviewOriginalId);
   });
   var dlBtn = panel.querySelector('#tkDocPreviewDownload');
   if (dlBtn) dlBtn.addEventListener('click', function () { downloadSingleArtifact(artifact); });
@@ -824,6 +881,9 @@ function expandDrawerForDocPreview(panel) {
 export function closeDocPreview() {
   unmountAgentConfig();
   pageState.docPreviewArtifact = null;
+  pageState.docPreviewDeliveryId = null;
+  pageState.docPreviewOriginalId = null;
+  pageState.docPreviewSiblings = null;
   var panel = els.tkDrawerBody.querySelector(':scope > #tkDocPreview');
   if (!panel) return;
   panel.classList.remove('show');

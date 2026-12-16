@@ -60,6 +60,11 @@ function startTaskConversationRun(task, origin) {
   sendComposerText(tkTaskSessionOpeningMessage(task, origin, task.executionStageId || null));
 }
 export function retryBlockedTask(task) {
+  if (task?.status === 'blocked' && task.executionArtifacts?.some(a => a.stageId === task.executionStageId && a.saveStatus === 'failed')) {
+    toast('请在阶段产物中处理保存失败的文件', 'warning');
+    openDrawer(task.id);
+    return;
+  }
   if (task?.status !== 'blocked') return;
   if (tkCurrentStageHandlerId(task) !== tkCurrentUserId()) { toast('仅当前阶段处理人可重试', 'warning'); return; }
   /* 本地环境未就绪导致的阻塞：「去配置」打开准备面板，就绪后恢复并重新开始执行 */

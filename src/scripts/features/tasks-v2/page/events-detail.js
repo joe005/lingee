@@ -1,11 +1,12 @@
+import { showTaskConfirm } from '../confirm.js';
 import { initStageReturn } from './stage-return.js';
 import { initStageTransfer } from './stage-transfer.js';
 import { toast } from '../../../core/toast.js';
 import { openTaskStatusConversation } from '../../composer.js';
 import { TK_STATUSES, tkCurrentUserId, tkGetTaskArtifacts, tkGetTasks, tkPeopleInProject, tkUpdateTask } from '../data.js';
 import {
-  defaultDeliveryForViewer, downloadSingleArtifact, downloadStageArtifactsZip,
-  retryStageArtifactUpload, retryUpstreamPullForStage, stageDeliveries,
+  previewDeliveries, downloadSingleArtifact,
+  prepareUpstreamArtifactsForStage, retryStageArtifactUpload, retryUpstreamPullForStage,
 } from '../file-service-handoff.js';
 import { openNewIssueCopy, openNewIssueEdit } from '../new-issue-ui.js';
 import { submitTaskStage, taskStageHandoffPatch, taskRetryRepoHandoff } from '../task-execution.js';
@@ -201,6 +202,31 @@ export function bindDetailEvents() {
       if (dlItem) downloadSingleArtifact(dlItem);
       return;
     }
+    if (sessionTask?.demoRepoStep && e.target.closest('[data-prepare-repos]')) {
+      if (sessionTask.demoRepoStep === 'none') {
+        tkUpdateTask(sessionTask.id, { demoRepoStep: 'partial' });
+        toast('前端仓已就绪，后端仓权限不足，原文档仍可查看', 'warning');
+      } else if (sessionTask.demoRepoStep === 'partial') {
+        var prepared = prepareUpstreamArtifactsForStage(sessionTask, 'implementation');
+        if (!prepared.ok || !prepared.count) { toast('上游文档未就绪', 'warning'); return; }
+        tkUpdateTask(sessionTask.id, { demoRepoStep: 'ready', demoPrepared: prepared });
+        toast('后端仓已就绪，已按阶段还原上游文档', 'success');
+      }
+      render();
+      openDrawer(sessionTask.id);
+      return;
+    }
+    var rescan = e.target.closest('[data-rescan-id]');
+    if (rescan && sessionTask) {
+      showTaskConfirm('check-env.sh 已移出目录，确认从本次交付清单移除？', function () {
+        var result = retryStageArtifactUpload(sessionTask.id, rescan.dataset.rescanId, null, true);
+        if (!result.ok) { toast(result.message, 'warning'); return; }
+        toast(result.remaining ? '清单已更新，仍有文件待补传' : '清单已更新，已进入待评审', 'success');
+        render();
+        openDrawer(sessionTask.id);
+      }, '重新扫描', '确认调整', 'primary');
+      return;
+    }
     var retryArtBtn = e.target.closest('[data-artifact-retry]');
     if (retryArtBtn && sessionTask) {
       e.stopPropagation();
@@ -229,20 +255,10 @@ export function bindDetailEvents() {
       manualPicker.click();
       return;
     }
-    var zipBtn = e.target.closest('[data-action="download-stage-zip"]');
-    if (zipBtn && sessionTask) {
-      var zipStageId = zipBtn.getAttribute('data-stage-id');
-      var zipStageName = zipBtn.getAttribute('data-stage-name') || '阶段';
-      var zipDeliveries = stageDeliveries(sessionTask, zipStageId);
-      var zipSelected = zipDeliveries.find(function (d) { return d.deliveryId === pageState.stageSelectedDeliveries?.[sessionTask.id + ':' + zipStageId]; })
-        || defaultDeliveryForViewer(sessionTask, zipStageId, zipDeliveries);
-      downloadStageArtifactsZip(sessionTask, zipStageName, zipSelected ? zipSelected.artifacts : tkGetTaskArtifacts(sessionTask).filter(function (a) { return a.stageId === zipStageId; }));
-      return;
-    }
-    var cmpBtn = e.target.closest('[data-action="open-stage-compare"], [data-action="open-upstream-diff"]');
+    var cmpBtn = e.target.closest('[data-action="open-upstream-diff"]');
     if (cmpBtn && sessionTask) {
       var cmpStageId = cmpBtn.getAttribute('data-stage-id');
-      var cmpDeliveries = stageDeliveries(sessionTask, cmpStageId);
+      var cmpDeliveries = previewDeliveries(sessionTask, cmpStageId);
       if (cmpDeliveries.length < 2) { toast('当前阶段仅有一个版本，暂无历史版本可对比', 'warning'); return; }
       openListReviewPreview(sessionTask.id, cmpBtn, {
         readOnly: true,
@@ -282,7 +298,8 @@ export function bindDetailEvents() {
         }
         var artList = siblingArts || tkGetTaskArtifacts(artTask);
         var artItem = artList.find(function (a) { return a.id === artifactId; });
-        if (artItem) openDocPreview(artItem, siblingArts || artList);
+        if (!artItem) return;
+        openDocPreview(artItem, siblingArts || artList, deliveryId);
       }
       return;
     }

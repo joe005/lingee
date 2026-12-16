@@ -1,9 +1,8 @@
 import '../../collab/repository-config.js';   /* 保留以维持模块求值顺序（详情已不展示代码仓库与目标分支） */
-import { buildTaskRepos } from '../../collab/repository-config.js';
-import { initSelectDropdowns } from '../../../core/select-dropdown.js';
+import { buildTaskRepos, lockedDocumentHandoff } from '../../collab/repository-config.js';
 import { toast } from '../../../core/toast.js';
 import {
-  defaultDeliveryForViewer, deliveryStatusLabel, isArtifactSaveFailed, isCodeArtifact, stageDeliveries,
+  isCodeArtifact, stageCardDelivery,
 } from '../file-service-handoff.js';
 import { wsPathNames } from '../../../core/workspace-tree.js';
 import { DELETE_ICON } from '../../../core/delete-icon.js';
@@ -145,6 +144,7 @@ function renderTaskDeliveryOverview(task, activity, artifacts, stageHistoryHtml,
   var stages = activity.filter(function (entry) { return entry.expertId; });
   if (!stages.length && !activity.length && pageState.taskDetailVersion !== 'latest') return reportHtml || '';
   var plannedStages = taskExecutionStages(task);
+  var lockedMode = lockedDocumentHandoff(task);
   var mySessions = pageState.taskDetailVersion === 'latest' ? tkGetMySessions(task) : [];
   var latest = stages.at(-1);
   var byId = new Map(stages.map(function (entry) { return [entry.stageId, entry]; }));
@@ -168,6 +168,7 @@ function renderTaskDeliveryOverview(task, activity, artifacts, stageHistoryHtml,
     + '<div class="tk-exec-card-head tk-agent-report-head">' + (pageState.taskDetailVersion === 'latest' ? renderTaskTeamAvatarGroup(team) : '<span class="tk-exec-card-mark tk-agent-report-mark" aria-hidden="true">✦</span>') + '<div class="tk-exec-card-identity tk-agent-report-heading"><strong>' + escapeHtml(team?.name || '任务智能体团队') + '</strong>'
      + (pageState.taskDetailVersion === 'v1' ? '<span>当前阶段 · ' + escapeHtml(currentDetail) + '</span>' : '') + '</div></div>'
      + (pageState.taskDetailVersion === 'latest' ? '' : '<div class="tk-feed-stage-overview-head"><strong>执行计划</strong></div>')
+    + (latestLayout && lockedMode ? '<div class="tk-stage-artifact-bar">文档交接 · ' + (lockedMode === 'git' ? 'Git 仓库' : '文件服务') + '</div>' : '')
     + (latestLayout ? '<div class="tk-feed-stage-table-wrap"><table class="tk-feed-stage-table"><caption class="sr-only">执行计划</caption><colgroup><col class="tk-stage-col-mark"><col class="tk-stage-col-name"><col class="tk-stage-col-expert"><col class="tk-stage-col-assignee"><col class="tk-stage-col-state"><col class="tk-stage-col-actions"></colgroup><thead class="sr-only"><tr><th>标记</th><th>阶段</th><th>执行智能体</th><th>处理人</th><th>状态</th><th>操作</th></tr></thead>' : '<ol class="tk-feed-stage-list">') + plannedStages.map(function (stage, index) {
       var entry = byId.get(stage.id);
       var state = entry?.state || 'pending';
@@ -178,31 +179,23 @@ function renderTaskDeliveryOverview(task, activity, artifacts, stageHistoryHtml,
       var expert = (entry && EXPERTS.find(function (item) { return item.id === entry.expertId; }))
         || Object.values(EX).find(function (item) { return item.name === agentName; });
       var plan = task.executionPlan?.find(function (item) { return item.id === stage.id; });
-      var deliveries = latestLayout ? stageDeliveries(task, stage.id) : [];
-      var verKey = task.id + ':' + stage.id;
-      var selectedDelivery = deliveries.find(function (d) { return d.deliveryId === pageState.stageSelectedDeliveries?.[verKey]; })
-        || defaultDeliveryForViewer(task, stage.id, deliveries);
-      var stageArtifacts = latestLayout && (['done', 'review'].includes(state) || deliveries.some(function (d) { return d.status === 'failed'; }))
-        ? (selectedDelivery ? selectedDelivery.artifacts : artifacts.filter(function (artifact) { return artifact.stageId === stage.id; })) : [];
+      var selectedDelivery = latestLayout ? stageCardDelivery(task, stage.id) : null;
+      var stageArtifacts = ['done', 'review'].includes(state) || selectedDelivery?.status === 'failed'
+        ? selectedDelivery?.artifacts || [] : [];
       var detailId = 'tkStageDetail' + index;
       var pullFail = latestLayout && task.upstreamPullFailure && !task.upstreamPullFailure.resolved && task.upstreamPullFailure.stageId === stage.id;
       var upstreamNotice = latestLayout && plan?.upstreamUpdated ? plan.upstreamUpdated : null;
-      var hasDetail = latestLayout && (stageArtifacts.length > 0 || pullFail || upstreamNotice);
+      var handoff = '';
+      if (task.demoRepoStep && stage.id === 'requirements') {
+        var step = task.demoRepoStep;
+        var summary = step === 'none' ? '未关联仓库 · 独立任务目录'
+          : step === 'partial' ? '前端仓已就绪 · 后端仓无访问权限'
+          : '前后端仓已就绪 · 已还原需求 V2（' + task.demoPrepared.count + ' 个文件）';
+        handoff = '<div class="tk-stage-artifact-bar"><span>' + escapeHtml(summary) + '</span>'
+          + (step === 'ready' ? '' : '<button type="button" class="tk-stage-bar-btn" data-prepare-repos>' + (step === 'none' ? '关联前后端仓库' : '重试后端仓') + '</button>') + '</div>';
+      }
+      var hasDetail = latestLayout && (handoff || stageArtifacts.length > 0 || pullFail || upstreamNotice);
       if (!latestLayout) return '<li class="tk-feed-stage is-' + state + (isCurrent ? ' is-current' : '') + '" aria-label="' + escapeHtml(stage.name + '，处理人' + assignee + '，' + label) + '"' + (isCurrent ? ' aria-current="step"' : '') + '><span class="tk-feed-stage-mark" aria-hidden="true"></span><span class="tk-feed-stage-name">' + escapeHtml(stage.name) + '</span><span class="tk-feed-stage-assignee" title="处理人：' + escapeHtml(assignee) + '">处理人 <b>' + escapeHtml(assignee) + '</b></span><span class="tk-feed-stage-state">' + label + '</span>' + (isCurrent ? '<span class="tk-feed-stage-current-tag">当前</span>' : '') + '</li>';
-      var savedDocCount = stageArtifacts.filter(function (a) { return !isCodeArtifact(a) && !isArtifactSaveFailed(a); }).length;
-      var stageToolbar = (deliveries.length > 1 || savedDocCount > 1)
-        ? '<div class="tk-stage-artifact-bar">'
-          + (deliveries.length > 1
-            ? '<span class="shared-select-host tk-stage-ver-select"><select data-stage-version-select="' + escapeHtml(stage.id) + '" aria-label="阶段产物版本">'
-              + deliveries.slice().reverse().map(function (d) {
-                return '<option value="' + escapeHtml(d.deliveryId) + '"' + (d.deliveryId === selectedDelivery?.deliveryId ? ' selected' : '') + '>' + escapeHtml(d.version + ' · ' + deliveryStatusLabel(d.status)) + '</option>';
-              }).join('')
-              + '</select></span>'
-              + '<button type="button" class="tk-stage-bar-btn" data-action="open-stage-compare" data-stage-id="' + escapeHtml(stage.id) + '">版本对比</button>'
-            : '')
-          + (savedDocCount > 1 ? '<button type="button" class="tk-stage-bar-btn" data-action="download-stage-zip" data-stage-id="' + escapeHtml(stage.id) + '" data-stage-name="' + escapeHtml(stage.name) + '">打包下载</button>' : '')
-          + '</div>'
-        : '';
       var upstreamNoticeHtml = upstreamNotice
         ? '<div class="tk-stage-upstream-notice"><span>上游产物已更新（' + escapeHtml(upstreamNotice.fromVersion + ' → ' + upstreamNotice.toVersion) + '）</span>'
           + '<button type="button" class="tk-stage-notice-link" data-action="open-upstream-diff" data-stage-id="' + escapeHtml(upstreamNotice.stageId) + '">查看差异</button></div>'
@@ -212,7 +205,7 @@ function renderTaskDeliveryOverview(task, activity, artifacts, stageHistoryHtml,
           + '<button type="button" class="tk-stage-repos-retry" data-action="upstream-pull-retry">重试拉取</button></div>'
         : '';
       var detailHtml = hasDetail
-        ? '<div class="tk-feed-stage-detail" id="' + detailId + '">' + upstreamNoticeHtml + pullFailHtml + stageToolbar
+        ? '<div class="tk-feed-stage-detail" id="' + detailId + '">' + handoff + upstreamNoticeHtml + pullFailHtml
           + (stageArtifacts.length ? renderStageArtifactGroups(task, stageArtifacts, selectedDelivery?.deliveryId, isCurrent) : '') + '</div>'
         : '';
       return '<tbody><tr class="tk-feed-stage-row is-' + state + (isCurrent ? ' is-current' : '') + '"' + (isCurrent ? ' aria-current="step"' : '') + '>'
@@ -954,17 +947,6 @@ export function openDrawer(taskId) {
       if (files.length) { e.preventDefault(); renderFiles(files); }
     };
   })();
-  var stageVersionSelects = Array.from(els.tkDrawerBody.querySelectorAll('select[data-stage-version-select]'));
-  if (stageVersionSelects.length) {
-    initSelectDropdowns(stageVersionSelects);
-    stageVersionSelects.forEach(function (sel) {
-      sel.addEventListener('change', function () {
-        var stId = sel.getAttribute('data-stage-version-select');
-        pageState.stageSelectedDeliveries[t.id + ':' + stId] = sel.value;
-        openDrawer(t.id);
-      });
-    });
-  }
   clearTimeout(pageState.drawerCloseTimer);
   cancelAnimationFrame(pageState.drawerOpenFrame);
   els.tkDrawer.classList.remove('hidden');

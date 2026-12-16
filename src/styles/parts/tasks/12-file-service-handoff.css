@@ -5,8 +5,6 @@
 
 /* 详情抽屉 · 阶段产物工具栏、状态提示与产物行扩展 */
 #tkDrawer .tk-stage-artifact-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
-#tkDrawer .tk-stage-ver-select { min-width: 144px; max-width: 220px; }
-#tkDrawer .tk-stage-ver-select > .shared-select-trigger { height: 28px; min-height: 28px; padding: 0 10px; border-radius: 6px; font-size: var(--font-size-12); }
 #tkDrawer .tk-stage-bar-btn { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; }
 #tkDrawer .tk-stage-bar-btn:hover { background: var(--hover); border-color: var(--border-hover); }
 #tkDrawer .tk-stage-bar-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -35,7 +33,9 @@
 #tkDrawer .tk-artifact-dl-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* 详情右侧文档预览头下载按钮 & 内联图/不可预览状态卡片 */
-#tkDocPreview .tk-doc-preview-head { align-items: center; gap: 8px; }
+#tkDocPreview .tk-doc-preview-head { align-items: center; flex-wrap: wrap; gap: 8px; font-size: var(--font-size-12); color: var(--text-secondary); }
+#tkDocPreview .tk-doc-history { width: 128px; }
+#tkDocPreview .tk-doc-history > .shared-select-trigger { height: 28px; min-height: 28px; border-radius: 6px; font-size: var(--font-size-12); }
 #tkDocPreview .tk-doc-preview-download { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: var(--font-size-12); font-weight: 500; cursor: pointer; transition: background .15s, border-color .15s; }
 #tkDocPreview .tk-doc-preview-download:hover { background: var(--hover); border-color: var(--border-hover); }
 #tkDocPreview .tk-doc-preview-download:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

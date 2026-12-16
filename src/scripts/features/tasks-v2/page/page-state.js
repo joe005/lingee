@@ -2,6 +2,6 @@
    初始值在各自模块顶部赋值，例如 pageState.drawerPreferredWidth = null。 */
 export var pageState = {
   boardDoneFilter:'all',
-  stageSelectedDeliveries:{},
+  listReviewPreviewPath:null,
   artifactCompareState:null,
 };
