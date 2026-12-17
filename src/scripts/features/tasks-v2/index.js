@@ -1,3 +1,4 @@
+import { initFreeCollab } from './free-collab.js';
 import { initTaskCardTimes } from './page/card-time.js';
 
 import { initBranchMergeDemo } from './branch-merge-demo.js';
@@ -60,6 +61,7 @@ function syncTaskDataView() {
 
 export function initTasksV2() {
   initTaskCardTimes();
+  initFreeCollab();
   initTaskConfirm();
   restoreTaskLabelCatalog();
   tkPruneOrphanTasks();

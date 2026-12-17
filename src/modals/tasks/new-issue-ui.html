@@ -20,6 +20,10 @@
                 <label class="niu-field shared-select-host"><span>智能体团队 <b>*</b></span><select id="niuTeam" aria-label="选择智能体团队"><option value="">请选择智能体团队</option></select></label>
                 <label class="niu-field shared-select-host"><span>任务类型 <b>*</b></span><select id="niuType" required aria-label="选择任务类型" disabled><option value="">请先选择智能体团队</option></select></label>
               </div>
+              <div id="fcMode" hidden>协作模式
+                <label><input type="radio" name="fcMode" id="fcFlow" checked> 流程协作</label>
+                <label><input type="radio" name="fcMode" id="fcFree"> 自由协作</label>
+              </div>
               <section class="niu-create-section--plan" id="niuCreatePlanPane" aria-label="开发流程" tabindex="-1">
                 <span id="niuCreateStageCount" hidden>0</span>
                 <h3 class="niu-create-plan-title">开发流程</h3>

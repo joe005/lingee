@@ -1,3 +1,4 @@
+import { createFreeTask } from './free-collab.js';
 import { capabilityOptions, capabilityExecutor, capabilityList, capabilityTaskError } from '../collab/capability-config.js';
 import { wsMemberIds, canCreateTaskIn } from '../manager/workspaces.js';
 import { wsById, wsPathNames } from '../../core/workspace-tree.js';
@@ -422,6 +423,9 @@ function setWizardStep(step) {
     if (item.dataset.niuWizardStep === wizardStep) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
     item.toggleAttribute('data-complete', plan && item.dataset.niuWizardStep === 'info');
   });
+  byId('fcMode').hidden = !creating || !plan;
+  byId('fcFlow').checked = true;
+  byId('niuInfoPane').classList.remove('fc-free');
   if (plan) renderPlan();
   closeRepoPopup();
   byId('niuCreateScroll').scrollTop = 0;
@@ -709,6 +713,15 @@ async function createTask(startNow) {
   const owner = selectedOwnerId;
   const scopeProject = tkProjectById(project), workspace = wsById(scopeProject, workspaceId);
   if (!ownLocked && workspace && (!canCreateTaskIn(scopeProject, workspace) || workspace.status === 'archived')) { toast('当前空间不可新建或移入任务', 'warning'); return; }
+  if (editingTaskId === null && byId('fcFree').checked) {
+    const team = taskTeamOf(currentTask());
+    const agents = [...new Set(planStageOptions(project).flatMap(stage => stage.expertIds.map(id => team?.expertDefinitions?.[id]?.name || EX[id]?.name)).filter(Boolean))];
+    if (!agents.length) { toast('所选团队暂无可独立参与的专家', 'warning'); return; }
+    const people = tkPeopleInProject(project).filter(item => !workspace || wsMemberIds(scopeProject,workspace).includes(item.id)).map(item => item.name);
+    createFreeTask({title, goal:description, team:team.name, space:projectName(project), owner:personName(project,owner), people, agents, materials:draftAttachments.map(file=>file.name || file.fileName || '任务附件')});
+    closeOverlays();
+    return;
+  }
   if (!skipPlanChecks && workspace && [owner].concat(draftStages.filter(stage => stage.status !== 'done').map(stage => stage.assigneeId)).some(id => id && !wsMemberIds(scopeProject, workspace).includes(id))) { toast('任务负责人和阶段执行人须先加入当前空间，请联系负责人添加成员', 'warning'); return; }
   if (!planLocked() && !draftStages.length) { toast('暂时无法安排执行计划，请检查空间已安装的智能体或团队', 'warning'); return; }
   const originalProject = editingTaskId === null ? null : tkGetTasks().find(item => item.id === editingTaskId)?.project;
@@ -933,6 +946,13 @@ export function initNewIssueUI(renderCallback, detailCallback) {
   byId('niuProjectTrigger').addEventListener('click', openProjectPopup);
   byId('niuProjectSearch').addEventListener('input', renderProjectOptions);
   byId('niuPersonSearch').addEventListener('input', renderPersonOptions);
+  byId('fcMode').addEventListener('change', () => {
+    const free = byId('fcFree').checked;
+    byId('niuInfoPane').classList.toggle('fc-free', free);
+    byId('niuCreateStart').hidden = free;
+    byId('niuCreateSubmit').classList.toggle('niu-button-primary', free);
+    byId('niuCreateSubmit').textContent = free ? '创建并讨论' : '保存';
+  });
   byId('niuWizardNext').addEventListener('click', () => {
     if (!validateTaskStep('info')) return;
     setWizardStep('plan');
