@@ -1,3 +1,4 @@
+import { freeStart } from './page/free-flow.js';
 import { capabilityOptions, capabilityExecutor, capabilityList, capabilityTaskError } from '../collab/capability-config.js';
 import { wsMemberIds, canCreateTaskIn } from '../manager/workspaces.js';
 import { wsById, wsPathNames } from '../../core/workspace-tree.js';
@@ -422,6 +423,8 @@ function setWizardStep(step) {
     if (item.dataset.niuWizardStep === wizardStep) item.setAttribute('aria-current', 'step'); else item.removeAttribute('aria-current');
     item.toggleAttribute('data-complete', plan && item.dataset.niuWizardStep === 'info');
   });
+  byId('lfMode').hidden = !creating || !plan;
+  byId('lfFlow').checked = true;
   if (plan) renderPlan();
   closeRepoPopup();
   byId('niuCreateScroll').scrollTop = 0;
@@ -709,11 +712,16 @@ async function createTask(startNow) {
   const owner = selectedOwnerId;
   const scopeProject = tkProjectById(project), workspace = wsById(scopeProject, workspaceId);
   if (!ownLocked && workspace && (!canCreateTaskIn(scopeProject, workspace) || workspace.status === 'archived')) { toast('当前空间不可新建或移入任务', 'warning'); return; }
-  if (!skipPlanChecks && workspace && [owner].concat(draftStages.filter(stage => stage.status !== 'done').map(stage => stage.assigneeId)).some(id => id && !wsMemberIds(scopeProject, workspace).includes(id))) { toast('任务负责人和阶段执行人须先加入当前空间，请联系负责人添加成员', 'warning'); return; }
-  if (!planLocked() && !draftStages.length) { toast('暂时无法安排执行计划，请检查空间已安装的智能体或团队', 'warning'); return; }
+  const free = editingTaskId === null && byId('lfFree').checked;
+  const team = free && taskTeamOf(currentTask());
+  const agents = free && [...new Set((team?.members?.length ? team.members : planStageOptions(project).flatMap(stage => stage.expertIds))
+    .map(id => team?.expertDefinitions?.[id]?.name || EX[id]?.name).filter(Boolean))];
+  if (free && !agents.length) { toast('当前团队没有可用的专家', 'warning'); return; }
+  if (!skipPlanChecks && workspace && [owner].concat(free ? [] : draftStages.filter(stage => stage.status !== 'done').map(stage => stage.assigneeId)).some(id => id && !wsMemberIds(scopeProject, workspace).includes(id))) { toast('任务负责人和阶段执行人须先加入当前空间，请联系负责人添加成员', 'warning'); return; }
+  if (!free && !planLocked() && !draftStages.length) { toast('暂时无法安排执行计划，请检查空间已安装的智能体或团队', 'warning'); return; }
   const originalProject = editingTaskId === null ? null : tkGetTasks().find(item => item.id === editingTaskId)?.project;
   const unassignedStage = (!planLocked() || project !== originalProject) && draftStages.find(stage => !tkPeopleInProject(project).some(person => person.id === stage.assigneeId));
-  if (unassignedStage) { toast('请为节点选择当前项目的执行人', 'warning'); selectCreateTab('plan'); byId('niuCreateStageList').querySelector('[data-niu-owner-stage="' + CSS.escape(unassignedStage.id) + '"]')?.focus(); return; }
+  if (!free && unassignedStage) { toast('请为节点选择当前项目的执行人', 'warning'); selectCreateTab('plan'); byId('niuCreateStageList').querySelector('[data-niu-owner-stage="' + CSS.escape(unassignedStage.id) + '"]')?.focus(); return; }
   const task = editingTask();
   if (editingTaskId !== null && !task) { toast('未找到任务', 'warning'); closeOverlays(); return; }
   if (task && !ownLocked) {
@@ -765,7 +773,9 @@ async function createTask(startNow) {
     repositoryKey, ...(repositoryKeys ? {repositoryKeys} : {}), ...(Object.keys(repoBranches).length ? { repoBranches } : {}), workspaceId, title, desc: description, issueType, attachments,
     status: 'backlog', priority: byId('niuPriority').value, dueDate: copiedTaskFields?.dueDate || '',
     assignee: owner, createdBy: tkCurrentUserId(), project, teamId, expertId, labels: copiedTaskFields?.labels || [], module: copiedTaskFields?.module || '',
-    executionPlan: draftStages.map(stage => ({ ...stage })),
+    executionPlan: free ? [] : draftStages.map(stage => ({ ...stage })),
+    ...(free ? { freeFlow: freeStart(team.name, agents, [personName(project,owner), ...tkPeopleInProject(project)
+      .filter(p => p.id !== owner && (!workspace || wsMemberIds(scopeProject,workspace).includes(p.id))).map(p => p.name)], description) } : {}),
     planStatus: 'draft',
   });
   if (created) {
@@ -775,6 +785,10 @@ async function createTask(startNow) {
   const shouldStart = startNow && created && created.executionPlan?.[0]?.assigneeId === tkCurrentUserId();
   renderTasks();
   closeOverlays();
+  if (free && created) {
+    refreshTaskDetail(created.id, true);
+    return;
+  }
   if (shouldStart) {
     import('./page/utils.js').then(function (taskActions) {
       taskActions.startTaskExecution(created.id, {fromSave:true});
@@ -933,6 +947,12 @@ export function initNewIssueUI(renderCallback, detailCallback) {
   byId('niuProjectTrigger').addEventListener('click', openProjectPopup);
   byId('niuProjectSearch').addEventListener('input', renderProjectOptions);
   byId('niuPersonSearch').addEventListener('input', renderPersonOptions);
+  byId('lfMode').addEventListener('change', () => {
+    const free = byId('lfFree').checked;
+    byId('niuCreateStart').hidden = free;
+    byId('niuCreateSubmit').classList.toggle('niu-button-primary', free);
+    byId('niuCreateSubmit').textContent = free ? '创建并安排' : '保存';
+  });
   byId('niuWizardNext').addEventListener('click', () => {
     if (!validateTaskStep('info')) return;
     setWizardStep('plan');

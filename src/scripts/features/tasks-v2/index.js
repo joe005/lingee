@@ -111,7 +111,7 @@ export function initTasksV2() {
   });
   // 隐藏骨架在旧初始化结束后接线，不改变现有事件顺序和首屏。
   initExecutionPlan();
-  initNewIssueUI(render, function (taskId) { if (state.drawerTaskId === taskId) openDrawer(taskId); });
+  initNewIssueUI(render, function (taskId, createdFree) { if (createdFree || state.drawerTaskId === taskId) openDrawer(taskId); });
   /* 协作开发的工作台骨架改由 collab/workbench.js 初始化（main.js 紧接本函数调用） */
   initIssueNavigation({ issue: openIssueDetail });
   initBranchMergeDemo(function (task) {

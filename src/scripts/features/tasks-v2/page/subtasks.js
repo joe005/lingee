@@ -11,7 +11,8 @@ import { setChannel } from '../../sidebar.js';
 import { createDeliveryActivity } from '../../collab/delivery-activity.js';
 import { EX, EXPERTS, xav } from '../../expert/data.js';
 import { taskExecutorTeam } from '../../expert/task-team.js';
-import { TK_PRIORITIES, TK_STATUSES, tkCanViewTask, tkCurrentUserId, tkGetPerson, tkGetStatusName, tkGetStatusObj, tkGetTaskArtifacts, tkGetTasks, tkPeopleInProject, tkProjectById, tkProjectsForCurrentUser } from '../data.js';
+import { mountFreeFlow } from './free-flow.js';
+import { tkUpdateTask, TK_PRIORITIES, TK_STATUSES, tkCanViewTask, tkCurrentUserId, tkGetPerson, tkGetStatusName, tkGetStatusObj, tkGetTaskArtifacts, tkGetTasks, tkPeopleInProject, tkProjectById, tkProjectsForCurrentUser } from '../data.js';
 import { taskListKind } from '../list-kind.js';
 import { taskTypeLabel } from '../list-template.js';
 import { getDemoPreRun, getDemoStageRun } from '../run-feedback.js';
@@ -815,6 +816,14 @@ export function openDrawer(taskId) {
   els.tkDrawer.setAttribute('data-detail-version', pageState.taskDetailVersion);
   els.tkDrawerTitle.title = '双击编辑标题';
   renderTaskStartAction();
+  if (t.freeFlow) {
+    els.tkDrawer.onpaste = null;
+    mountFreeFlow(els.tkDrawerBody, t, flow => {
+      const status = { ready:'backlog', waiting:'backlog', running:'in_progress', review:'in_review', done:'done' }[flow.phase];
+      tkUpdateTask(t.id, { freeFlow: flow, status });
+    }, pageState.drawerFloating || t.assignee !== tkCurrentUserId());
+    return revealTaskDrawer(taskId);
+  }
   var _savedDetailsOpen = Array.from(els.tkDrawerBody.querySelectorAll('details')).map(function (d) { return d.open; });
   els.tkDrawerBody.innerHTML =
     '<div class="tk-drawer-main"><div class="tk-drawer-main-inner">' +
@@ -947,6 +956,10 @@ export function openDrawer(taskId) {
       if (files.length) { e.preventDefault(); renderFiles(files); }
     };
   })();
+  revealTaskDrawer(taskId);
+}
+
+function revealTaskDrawer(taskId) {
   clearTimeout(pageState.drawerCloseTimer);
   cancelAnimationFrame(pageState.drawerOpenFrame);
   els.tkDrawer.classList.remove('hidden');

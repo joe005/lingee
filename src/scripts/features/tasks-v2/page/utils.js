@@ -180,7 +180,7 @@ export function showCardMenu(taskId, anchorEl, detailOnly) {
   if (sameMenuOpen) return;
   anchorEl.setAttribute('aria-expanded', 'true');
   var task = tkGetTasks().find(function (row) { return row.id === Number(taskId); });
-  var editable = tkCanEditTask(task);
+  var editable = !task?.freeFlow && tkCanEditTask(task);
   var menu = document.createElement('div');
   menu.className = 'tk-card-menu' + (detailOnly ? ' tk-drawer-more-menu' : '') + ' show';
   var itemSvg = {
@@ -191,8 +191,8 @@ export function showCardMenu(taskId, anchorEl, detailOnly) {
   };
   menu.innerHTML = ''
     + (editable ? '<div class="tk-card-menu-item" data-card-task="' + taskId + '" data-card-action="edit"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 5 5M4 20l4-1 13-13a2.8 2.8 0 0 0-4-4L4 15l-1 6Z"/></svg><span>编辑</span></div>' : '')
-    + (detailOnly || anchorEl.hasAttribute('data-delete-only-menu') || anchorEl.closest('.tk-card') || anchorEl.closest('.tk-list-card')?.querySelector('[data-list-task-action="start"]') || !tkCanStartTask(tkGetTasks().find(function (task) { return task.id === Number(taskId); })) ? '' : '<div class="tk-card-menu-item" data-card-task="' + taskId + '" data-card-action="chat">' + (pageState.taskStartLegacy ? TASK_START_CHAT_ICON : TASK_START_PLAY_ICON) + '<span>' + (pageState.taskStartLegacy ? '发起会话' : '开始执行') + '</span></div>')
-    + (!detailOnly && transferTargets(task).length
+    + (task?.freeFlow || detailOnly || anchorEl.hasAttribute('data-delete-only-menu') || anchorEl.closest('.tk-card') || anchorEl.closest('.tk-list-card')?.querySelector('[data-list-task-action="start"]') || !tkCanStartTask(tkGetTasks().find(function (task) { return task.id === Number(taskId); })) ? '' : '<div class="tk-card-menu-item" data-card-task="' + taskId + '" data-card-action="chat">' + (pageState.taskStartLegacy ? TASK_START_CHAT_ICON : TASK_START_PLAY_ICON) + '<span>' + (pageState.taskStartLegacy ? '发起会话' : '开始执行') + '</span></div>')
+    + (!task?.freeFlow && !detailOnly && transferTargets(task).length
       ? '<button type="button" role="menuitem" class="tk-card-menu-item" data-card-task="' + taskId + '" data-card-action="transfer">' + itemSvg.transfer + '<span>转交</span></button>' : '')
     + (tkCanDeleteTask(tkGetTasks().find(function (task) { return task.id === Number(taskId); }))
       ? '<button type="button" role="menuitem" class="tk-card-menu-item danger" data-card-task="' + taskId + '" data-card-action="delete">' + itemSvg.delete + '<span>删除</span></button>'
@@ -324,6 +324,7 @@ export function priWeight(p) {
 export function handleTaskCardPrimaryAction(taskId, action, trigger) {
   var task = tkGetTasks().find(function (row) { return row.id === Number(taskId); });
   if (!task) return;
+  if (task.freeFlow) return openDrawer(task.id);
   if (['start','review','retry','reply'].includes(action) && tkCurrentStageHandlerId(task) !== tkCurrentUserId()) { toast('仅当前阶段处理人可操作', 'warning'); return; }
   if (action === 'edit') {
     if (!tkCanEditTask(task)) { toast(tkTaskEditBlockedReason(task), 'warning'); return; }
