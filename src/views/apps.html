@@ -13,8 +13,6 @@
         <button type="button" class="apps-segment-btn" data-apps-seg="general" role="tab" aria-selected="false">通用应用</button>
       </div>
       <div class="apps-head-right">
-        <button class="apps-refresh" type="button" aria-label="刷新" title="刷新"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
-        <div class="apps-search"><input type="text" placeholder="搜索"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></div>
         <div class="apps-new-wrap">
           <button class="lingee-create btn-new apps-new-btn" type="button"><svg class="create-plus" width="10" height="10" viewBox="0 0 11 11" fill="none" aria-hidden="true"><path d="M5.25 0C5.66421 0 6 0.335786 6 0.75V4.5H9.75C10.1642 4.5 10.5 4.83579 10.5 5.25C10.5 5.66421 10.1642 6 9.75 6H6V9.75C6 10.1642 5.66421 10.5 5.25 10.5C4.83579 10.5 4.5 10.1642 4.5 9.75V6H0.75C0.335786 6 0 5.66421 0 5.25C0 4.83579 0.335786 4.5 0.75 4.5H4.5V0.75C4.5 0.335786 4.83579 0 5.25 0Z" fill="currentColor"/></svg>新建<svg class="ic dd-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
           <div class="apps-new-dropdown" id="appsNewDropdown">
@@ -25,43 +23,65 @@
         </div>
       </div>
     </div>
-    <section class="ca-panel" id="cosmicAssetsPanel" aria-label="苍穹应用">
+    <section class="ca-panel is-directory" id="cosmicAssetsPanel" aria-label="苍穹应用">
       <div class="ca-bar">
         <div class="ca-filters">
+          <div class="ca-env-wrap">
+            <button type="button" class="ca-env-btn" id="caEnvBtn" aria-haspopup="menu" aria-expanded="false">
+              <span id="caEnvLabel">scm-dev</span>
+              <svg class="ca-app-caret" width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
+            </button>
+            <div class="ca-env-menu" id="caEnvMenu" role="menu" hidden></div>
+          </div>
           <div class="ca-seg" role="tablist" aria-label="对象范围">
             <button type="button" class="ca-filter-pill active" data-ca-filter="all" role="tab" aria-selected="true">全部</button>
             <button type="button" class="ca-filter-pill" data-ca-filter="recent" role="tab" aria-selected="false">最近访问</button>
             <button type="button" class="ca-filter-pill" data-ca-filter="mine" role="tab" aria-selected="false">我创建的</button>
           </div>
-          <div class="ca-app-wrap">
-            <button type="button" class="ca-app-btn" id="caAppBtn" aria-haspopup="menu" aria-expanded="false">
-              <span id="caAppLabel">全部应用</span>
-              <svg class="ca-app-caret" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
-            </button>
-            <div class="ca-app-menu" id="caAppMenu" role="menu" hidden></div>
-          </div>
         </div>
-        <div class="ca-env-wrap">
-          <button type="button" class="ca-env-btn" id="caEnvBtn" aria-haspopup="menu" aria-expanded="false">
-            <span class="ca-env-dot" aria-hidden="true"></span>
-            <span id="caEnvLabel">scm-dev</span>
-          </button>
-          <div class="ca-env-menu" id="caEnvMenu" role="menu" hidden></div>
+        <div class="ca-results-tools">
+          <div class="ca-search-tools">
+            <button class="apps-refresh" type="button" aria-label="刷新" title="刷新"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg></button>
+            <form class="apps-search" role="search" autocomplete="off"><input type="search" id="appAssetSearch" name="q" readonly data-1p-ignore data-lpignore="true" aria-label="搜索应用或表单" autocomplete="off" placeholder="搜索"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></form>
+          </div>
+          <div class="ca-seg ca-layout-switch" role="group" aria-label="对象视图">
+            <button type="button" class="ca-view-btn" data-ca-view="cards" data-tooltip="卡片视图" aria-label="卡片视图" aria-pressed="false">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="2" width="4.5" height="4.5" rx="1"/><rect x="2" y="9.5" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="9.5" width="4.5" height="4.5" rx="1"/></svg>
+            </button>
+            <button type="button" class="ca-view-btn active" data-ca-view="list" data-tooltip="列表视图" aria-label="列表视图" aria-pressed="true">
+              <img src="/src/assets/figma/task-list/list.svg" alt="" width="16" height="16">
+            </button>
+          </div>
         </div>
       </div>
       <div class="ca-env-alert" id="caEnvAlert" role="status" hidden>
         <span>当前 ERP 环境未连接或授权已失效，无法实时同步最新业务对象。</span>
         <button type="button" class="ca-act-btn is-primary" id="caEnvAlertFix">去配置环境</button>
       </div>
+      <div class="ca-directory" id="caDirectory">
+        <nav class="cad-tree" aria-label="应用目录"></nav>
+        <label class="ca-groups"><input id="caGroups" type="checkbox">功能分组</label>
+      </div>
+      <div class="cad-divider">
+        <div class="cad-resize" role="separator" aria-orientation="vertical" aria-label="调整应用目录宽度" aria-controls="caDirectory" tabindex="0"></div>
+        <button type="button" class="cad-collapse" aria-controls="caDirectory" aria-expanded="true" aria-label="收起应用目录">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 4-4 4 4 4"/></svg>
+        </button>
+      </div>
+      <dialog class="cad-dialog" aria-labelledby="cadTitle">
+        <header><h3 id="cadTitle"></h3><form method="dialog"><button class="app-detail-close" aria-label="关闭">✕</button></form></header>
+        <div class="cad-content"></div>
+      </dialog>
+      <div class="ca-object-grid" hidden></div>
       <div class="ca-table-card">
         <table class="ca-table">
           <thead>
             <tr>
-              <th data-sort="code">编码</th>
-              <th data-sort="name">名称</th>
-              <th data-sort="kind">类型</th>
-              <th data-sort="app">所属应用</th>
-              <th data-sort="updatedAt">更新时间</th>
+              <th data-sort="code"><button type="button" class="ca-sort-label">编码</button></th>
+              <th data-sort="name"><button type="button" class="ca-sort-label">名称</button></th>
+              <th data-sort="kind"><button type="button" class="ca-sort-label">类型</button></th>
+              <th data-sort="app"><button type="button" class="ca-sort-label">所属应用</button></th>
+              <th data-sort="updatedAt"><button type="button" class="ca-sort-label">更新时间</button></th>
               <th>操作</th>
             </tr>
           </thead>

@@ -335,6 +335,7 @@ export function initApps() {
     appsGrid.appendChild(emptyMsg);
     var searchWrap=appsSearchInput.parentElement;
     var clearBtn=document.createElement('button');
+    clearBtn.type='button';
     clearBtn.className='apps-search-clear';
     clearBtn.setAttribute('aria-label','清除');
     clearBtn.innerHTML='<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>';
@@ -342,8 +343,7 @@ export function initApps() {
     clearBtn.addEventListener('click',function(){
       appsSearchInput.value='';
       appsSearchInput.focus();
-      searchWrap.classList.remove('has-text');
-      doSearch();
+      appsSearchInput.dispatchEvent(new Event('input'));
     });
     var composing=false;
     function doSearch(){

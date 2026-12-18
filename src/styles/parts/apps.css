@@ -47,6 +47,7 @@
   .tab:hover{background:#f0f0f0}
   .tab.active{background:#fff;color:var(--text-title);box-shadow:var(--pill-shadow)}
   .apps-search input{border:none;outline:none;background:none;font-size:var(--font-size-14);color:var(--text);width:100%}
+  #appAssetSearch::-webkit-search-cancel-button{appearance:none}
   .apps-search input::placeholder{color:var(--text-soft)}
   .apps-search .ic{width:16px;height:16px;color:var(--text-soft)}
   .apps-search-clear{display:none;align-items:center;justify-content:center;width:16px;height:16px;border:none;background:none;color:var(--text-soft);cursor:pointer;flex:none;padding:0;transition:color .15s}
@@ -193,3 +194,59 @@
 #view-apps > .ca-panel > .ca-env-alert{flex:none}
 #view-apps > .ca-panel > .ca-table-card{flex:1 1 auto;min-height:0;overflow:auto}
 #view-apps > .apps-grid{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;padding-bottom:24px}
+
+/* 通用应用沿用卡片节点，切换布局时保留搜索状态和详情入口。 */
+#view-apps .apps-head-right .ca-seg[hidden] {
+  display: none;
+}
+
+#view-apps > .apps-grid.is-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  background: var(--bg);
+  border-radius: var(--r-card);
+  box-shadow: var(--card-shadow);
+  padding-bottom: 0;
+  container-type: inline-size;
+}
+
+#view-apps .is-list .app-card {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 0;
+  padding: 12px 16px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--divider);
+  box-shadow: none;
+}
+
+#view-apps .is-list .app-card:hover {
+  background: var(--fill-1);
+}
+
+#view-apps .is-list .card-body {
+  display: grid;
+  grid-template-columns: minmax(160px, 30%) minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+#view-apps .is-list .card-desc {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#view-apps .is-list .app-card::after {
+  content: attr(data-created-at);
+  color: var(--text-secondary);
+  font-size: var(--font-size-14);
+}
+
+@container (max-width: 640px) {
+  #view-apps .is-list .card-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+}
