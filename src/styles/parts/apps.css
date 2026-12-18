@@ -188,6 +188,25 @@
 #view-apps > .ca-panel > .ca-table-card{flex:1 1 auto;min-height:0;overflow:auto}
 #view-apps > .apps-grid{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;padding-bottom:24px}
 
+/* 通用应用按内容撑开行高，标题与说明只使用正文容器的间距。 */
+#view-apps > .apps-grid:not(.is-list) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-auto-rows: max-content;
+}
+#view-apps > .apps-grid .card-title {
+  margin-block: 0;
+}
+#view-apps > .apps-grid:not(.is-list) .card-title {
+  padding-inline-end: 32px;
+}
+#view-apps > .apps-grid:not(.is-list) .card-body:not(:has(.card-desc)) {
+  align-self: center;
+}
+#view-apps > .apps-grid:not(.is-list) .card-desc {
+  line-height: var(--line-height-14);
+  overflow-wrap: anywhere;
+}
+
 /* 通用应用沿用卡片节点，切换布局时保留搜索状态和详情入口。 */
 #view-apps .apps-head-right .ca-seg[hidden] {
   display: none;
@@ -272,6 +291,7 @@
   }
   #view-apps .is-list .apps-list-head span:is(:nth-child(2),:nth-child(3)),
   #view-apps .is-list .app-card::after { display: none; }
+  #view-apps .is-list .app-card { padding-block: 8px; }
   #view-apps .is-list .card-icon-app { grid-row: 1 / 3; }
   #view-apps .is-list .card-desc { grid-area: 2 / 1; margin-left: 40px; }
   #view-apps .is-list .app-card .app-card-more { grid-area: 1 / 2 / 3; }

@@ -361,6 +361,7 @@ export function initApps() {
       });
       emptyMsg.style.display=visible?'none':'block';
     }
+    if (root === '#view-apps') appsGrid.addEventListener('lingee:apps-changed', doSearch);
     appsSearchInput.addEventListener('compositionstart',function(){composing=true});
     appsSearchInput.addEventListener('compositionend',function(){composing=false;doSearch()});
     appsSearchInput.addEventListener('input',function(){

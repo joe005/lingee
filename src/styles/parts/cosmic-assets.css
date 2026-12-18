@@ -260,6 +260,9 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 #view-apps > .apps-toolbar,
 #view-apps .ca-bar { margin-bottom: 12px; }
 #view-apps .apps-head { margin-bottom: 4px; flex-wrap: wrap; }
+#view-apps .apps-head .da-tabs { overflow-x: auto; }
+#view-apps .apps-head-right { flex-wrap: wrap; }
+#view-apps .apps-search { min-width: 0; }
 #view-apps .ca-env-wrap[hidden] { display: none; }
 #caEnvLabel {
   min-width: 0;
@@ -494,6 +497,7 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 }
 
 .ca-object-grid:not([hidden]) {
+  container: ca-cards / inline-size;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 272px), 1fr));
   min-height: 0;
@@ -536,9 +540,9 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 .ca-object-card .ca-card-more {
   display: grid;
   place-items: center;
-  flex: 0 0 28px;
+  width: 28px;
   height: 28px;
-  margin-left: auto;
+  justify-self: end;
   padding: 0;
   border: 0;
   border-radius: 8px;
@@ -546,11 +550,39 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   color: var(--text-secondary);
   cursor: pointer;
 }
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .ca-object-card:not(:hover, :focus-within, :has(:popover-open)) .ca-card-more {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.ca-object-card .ca-tag-gray { background: var(--fill-1); }
+
 .ca-card-more:hover,
 .ca-card-more:has(+ :popover-open) { background: var(--hover); color: var(--text-title); }
 .ca-object-card .ca-env-opt { justify-content: flex-start; height: 32px; }
 
+.ca-object-card header {
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto minmax(28px, 1fr);
+  gap: 8px;
+}
+@container ca-cards (width < 240px) {
+  .ca-object-card header { grid-template-columns: minmax(0, 1fr) 28px; }
+  .ca-object-card .ca-tag { grid-area: 2 / 1 / 3 / -1; justify-self: start; }
+  .ca-object-card footer { flex-wrap: wrap; gap: 4px; }
+}
+.ca-object-card .ca-card-title > svg {
+  flex: none;
+  color: var(--brand);
+}
+
 .ca-object-card .ca-card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   padding: 0;
   border: 0;
   background: transparent;
@@ -564,6 +596,7 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 }
 
 .ca-object-card .ca-obj-code-btn {
+  color: var(--text-secondary);
   align-self: flex-start;
   font-size: var(--font-size-12);
   max-width: 100%;
@@ -579,6 +612,17 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 
 .ca-object-card footer {
   margin-top: auto;
+  font-size: var(--font-size-12);
+}
+
+.ca-object-card footer > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ca-object-card footer .ca-obj-time {
+  flex: none;
 }
 
 .ca-table-card {
@@ -639,9 +683,20 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   opacity: 1;
 }
 
-.ca-obj-name {
+.ca-table .ca-obj-name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
   font-size: var(--font-size-14);
   color: var(--text);
+}
+
+.ca-table .ca-obj-name:is(:hover, :focus-visible) {
+  color: var(--brand);
+  text-decoration: underline;
 }
 
 .ca-obj-code {
@@ -942,7 +997,7 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 }
 
 .ca-detail-body {
-  min-height: 360px;
+  min-height: min(360px, 50vh);
   max-height: 64vh;
   overflow-y: auto;
 }
@@ -1001,6 +1056,16 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 
 .ca-detail-docs .ca-table {
   width: 100%;
+  min-width: 560px;
+}
+.ca-detail-docs .ca-doc-table {
+  min-width: 640px;
+}
+.ca-doc-table :is(.ca-doc-check-col,.ca-doc-op-col) {
+  padding-inline: 8px;
+}
+@media (hover: none), (any-pointer: coarse) {
+  .ca-doc-row :is(.ca-doc-check,.ca-doc-more) { opacity: 1; }
 }
 
 .ca-detail-docname {
@@ -1676,6 +1741,10 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   cursor: pointer;
 }
 
+.ca-import-main :is(.ca-import-name,.ca-import-sub) {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
 .ca-import-main {
   flex: 1;
   min-width: 0;

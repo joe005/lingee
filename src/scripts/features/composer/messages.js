@@ -17,7 +17,13 @@ import { renderAttachmentCards } from './attachments.js';
 
 /* ---------- composer input + send ---------- */
 var sendBtn=$('#sendBtn');
-function refreshSend(){ sendBtn.classList.toggle('active', input.textContent.trim().length>0); }
+export function composerText(editor) {
+  if (!editor.querySelector('[data-skill-mention]')) return editor.textContent.trim();
+  const copy = editor.cloneNode(true);
+  copy.querySelectorAll('[data-skill-mention]').forEach(chip => chip.remove());
+  return copy.textContent.trim();
+}
+function refreshSend(){ sendBtn.classList.toggle('active', Boolean(composerText(input))); }
 var chatMessages=$('#chatMessages');
 var messagesList=$('#messagesList');
 function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -130,6 +136,10 @@ function setComposerTaskReference(taskId) {
 function scrollChatBottom(){ chatMessages.scrollTop=chatMessages.scrollHeight; }
 
 /* chips：{skill, app}，苍穹应用会话在气泡开头显示技能与关联应用胶囊（与客户端一致） */
+export function cosmicMessageChips(skill, app) {
+  return skill || app ? { skill: skill || 'cosmic-app-builder', app } : null;
+}
+
 function appendUserMessage(text, chips, attachments){
   var msg=document.createElement('div');
   msg.className='message user';

@@ -127,7 +127,7 @@ function render(session) {
   let tools = [];
   for (const [index, block] of state.blocks.entries()) {
     if (block.user) {
-      appendUserMessage(block.user.replace(/^(使用管理员手机号 \d{3}\*{4}\d{4})（示例）$/u, '$1'));
+      appendUserMessage(block.user.replace(/^(使用管理员手机号 \d{3}\*{4}\d{4})（示例）$/u, '$1'), block.skill ? { skill:block.skill } : null);
       response = null;
       continue;
     }
@@ -377,7 +377,7 @@ export function readCosmicInstallRequest(text) {
   return { prompt, draft:separator < 0 ? '' : text.slice(0, separator) };
 }
 
-export function startCosmicEnvInstall(prompt, draft = prompt ? '' : input.textContent) {
+export function startCosmicEnvInstall(prompt, draft = prompt ? '' : input.textContent, skill) {
   let session = chatSessions.find(row => row.cosmicEnvInstall && isMyChatSession(row)
     && !['done', 'cancelled'].includes(row.cosmicEnvInstall.phase));
   if (!session) {
@@ -388,7 +388,7 @@ export function startCosmicEnvInstall(prompt, draft = prompt ? '' : input.textCo
     session.cosmicEnvInstall = {
       phase:'checking', config:{ database:localDatabase, directory:installDir, phone:samplePhone },
       draft,
-      blocks:[{ user:prompt || defaultPrompt }, { text:'我先通过定制开发工具箱检查这台 Mac 的机器条件、启动阻塞项和已有环境。' }],
+      blocks:[{ user:prompt || defaultPrompt, skill }, { text:'我先通过定制开发工具箱检查这台 Mac 的机器条件、启动阻塞项和已有环境。' }],
     };
   } else if (draft.trim()) {
     session.cosmicEnvInstall.draft = draft;

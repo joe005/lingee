@@ -9,7 +9,7 @@ import { pendingInputs } from '../expert/data.js';
 import { hideAssetEditorPanel } from '../expert/editor-panel.js';
 import { clearPick, set_activePick } from '../expert/store.js';
 import { tkGetTasks } from '../tasks-v2/data.js';
-import { appendAssistantMessage, appendUserMessage, createChatResultArtifactCard, createFinalResult, demoExchangeText, escapeHtml, messagesList, resolveChatTeam, scrollChatBottom, setComposerTaskReference, taskStageArtifact } from './messages.js';
+import { appendAssistantMessage, appendUserMessage, cosmicMessageChips, createChatResultArtifactCard, createFinalResult, demoExchangeText, escapeHtml, messagesList, resolveChatTeam, scrollChatBottom, setComposerTaskReference, taskStageArtifact } from './messages.js';
 import { activeResponseRun, activeSessionId, activeSessionTaskId, chatSessions, createChatSession, finishSessionExchange, isMyChatSession, rememberActiveChatSession, renderChatSessions, saveChatSessions, set_activeResponseRun, set_activeSessionId, set_activeSessionTaskId } from './sessions.js';
 import { hideTaskQuestionPanel, renderTaskCreateChat, setTaskCreateChipLabel } from './task-create-chat.js';
 import { renderAssetCreateChat, renderAssetEditChat } from './asset-chat.js';
@@ -18,6 +18,7 @@ import { refreshChatStageConfirm } from './task-stage-confirm.js';
 import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, openChatDocViewer, set_chatViewerActiveKey, set_chatViewerTabs } from './doc-viewer.js';
 import { appendTaskReadingSummary, renderMarkdown, simulateAIResponse } from './stream.js';
 import { chatInput } from './send.js';
+import { presetFormEdit } from './cosmic-skill-picker.js';
 import { closePurchaseDevelopmentPreview } from './preview.js';
 import { openLocalEnvSession } from './local-env-chat.js';
 import { openCosmicEnvInstallSession } from './cosmic-env-install.js';
@@ -61,7 +62,15 @@ function openChatSession(sessionId) {
   }
 }
 
+// 未发送的编辑草稿随会话暂存，保留手动改写的文字和技能标签的事件。
+const formDrafts = new WeakMap();
+let editingForm = null;
 function renderChatSession(session) {
+  if (editingForm && !editingForm.exchanges.length) {
+    formDrafts.set(editingForm, Array.from(chatInput.childNodes));
+    chatInput.replaceChildren();
+  }
+  editingForm = null;
   /* 苍穹开发场景的演示会话：预览打开时会话区默认保持最小宽度 */
   var cosmicScenario = Boolean(session.cosmicEnvInstall || session.cosmicRequirementsDemo || session.cosmicDevDemo || session.cosmicRouteDemo);
   viewChat.classList.toggle('cosmic-scenario', cosmicScenario);
@@ -87,7 +96,7 @@ function renderChatSession(session) {
     session.executionPick = {kind:null,id:'',auto:false};
     clearPick();
   }
-  showView('chat',{cosmicApp:!!session.cosmicAppName});
+  showView('chat',{cosmicApp:!!session.cosmicAppName,cosmicFormEdit:!!session.cosmicFormEdit});
   document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-hide'));
   if(session.cosmicAppName){
     selectChatApp(session.cosmicAppName);
@@ -145,6 +154,14 @@ function renderChatSession(session) {
   }
   chatInput.contentEditable = 'true';
   chatInput.setAttribute('data-placeholder', '布置开发任务，输入 / 调用技能或命令');
+  if (session.cosmicFormEdit && !session.exchanges.length) {
+    editingForm = session;
+    const draft = formDrafts.get(session);
+    if (draft) {
+      chatInput.replaceChildren(...draft);
+      formDrafts.delete(session);
+    } else presetFormEdit(chatInput, session.cosmicFormEdit, session.cosmicAppName);
+  }
   chatInput.dispatchEvent(new Event('input', { bubbles:true }));
   var task = tkGetTasks().find(function (row) { return row.id === activeSessionTaskId; });
   $('#chatTitle').textContent = session.mergeRound != null ? session.title : task ? task.title : session.title;
@@ -201,7 +218,7 @@ function renderChatSession(session) {
     return;
   }
   session.exchanges.forEach(function (exchange, index) {
-    if (!exchange.mergeRecord || exchange.prompt) appendUserMessage(exchange.prompt, session.cosmicAppName && exchange.prompt ? {skill:'cosmic-app-builder', app:session.cosmicAppName} : null, exchange.attachments);
+    if (!exchange.mergeRecord || exchange.prompt) appendUserMessage(exchange.prompt, cosmicMessageChips(exchange.skill, exchange.prompt && session.cosmicAppName), exchange.attachments);
     if (exchange.waiting) { appendAskCard(pendingInputs(exchange.prompt)); return; }
     var response = appendAssistantMessage(resolveChatTeam(session, task));
     if (exchange.mergeRecord) {

@@ -76,7 +76,7 @@ function renderExpertChips(){
       if(faces) faces.innerHTML=lockedTeam ? lockedTeam.members.slice(0,3).map(function(i){ return EX[i] ? '<img src="'+xav(EX[i].k)+'" alt="">' : ''; }).join('') : '';
       has=!!lockedTeam;
     }else{
-      if(label) label.textContent=has?name:(started?'默认执行':(pfx==='tkForm'?'选择智能体团队':'选择智能体'));
+      if(label) label.textContent=has?name:(started?'默认执行':(pfx==='tkForm'?'选择智能体团队':'开发智能体'));
       if(faces) faces.innerHTML=team ? team.members.slice(0,3).filter(function(id){return !!EX[id];}).map(function(id){return '<img src="'+xav(EX[id].k)+'" alt="">';}).join('')
         : (expert?'<img src="'+xav(expert.k)+'" alt="">':'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.2"/><path d="M20 20v-1.5a3.5 3.5 0 0 0-2.6-3.4"/><path d="M15.4 5.2a3.2 3.2 0 0 1 0 5.6"/></svg>');
     }
@@ -89,7 +89,7 @@ function renderExpertChips(){
         chip.setAttribute('aria-disabled',locked?'true':'false');
         chip.setAttribute('aria-haspopup',locked?'false':'true');
       }
-      chip.title=locked?reason:(has?'当前执行对象：'+name+'，点击更换':'选择智能体');
+      chip.title=locked?reason:(has?'当前执行对象：'+name+'，点击更换':'开发智能体');
     }
     if(pfx==='chat'){
       dd.title=locked?reason:'';
@@ -109,14 +109,14 @@ function renderExpertChips(){
 function renderExpertPicker(pfx,kw){
   var list=$('#'+pfx+'ExpertList'); if(!list) return;
   if(pfx==='tkForm' && tkFormHooks && tkFormHooks.render){ tkFormHooks.render(list,kw); return; }
-  kw=(kw||'').trim();
-  var teams=TEAMS.filter(function(t){ return layerVisible('team',t)&&(!kw || (composerTeamName(t)+t.desc).indexOf(kw)>=0); });
-  var experts=EXPERTS.filter(function(e){ return layerVisible('expert',e)&&(!kw || (e.name+e.role+e.desc+e.tags.join()).indexOf(kw)>=0); });
+  kw=(kw||'').trim().toLowerCase();
+  var teams=TEAMS.filter(function(t){ return layerVisible('team',t)&&(!kw || (composerTeamName(t)+(t.desc||'')).toLowerCase().indexOf(kw)>=0); });
+  var experts=EXPERTS.filter(function(e){ return e.enabled!==false&&layerVisible('expert',e)&&(!kw || (e.name+e.role+e.desc+e.tags.join()).toLowerCase().indexOf(kw)>=0); });
   var html='';
   if(teams.length){
     html+='<div class="pick-group">智能体团队</div>'+teams.map(function(t){
       var on=activePick.kind==='team'&&activePick.id===t.id;
-      return '<button type="button" class="app-item x-opt'+(on?' checked':'')+'" aria-pressed="'+on+'" data-pick-team="'+t.id+'">'
+      return '<button type="button" class="app-item x-opt'+(on?' checked':'')+'" aria-pressed="'+on+'" data-pick-team="'+t.id+'" data-tooltip="'+xesc(t.desc||composerTeamName(t))+'">'
         +facesHtml(t.members,3)
         +'<span class="x-opt-n">'+xesc(composerTeamName(t))+'</span>'
         +(layerOf('team',t)==='personal'?'<span class="asset-picker-local">本地</span>':'')
@@ -126,13 +126,14 @@ function renderExpertPicker(pfx,kw){
   if(experts.length){
     html+='<div class="pick-group">智能体</div>'+experts.map(function(e){
       var on=activePick.kind==='expert'&&activePick.id===e.id;
-      return '<button type="button" class="app-item x-opt'+(on?' checked':'')+'" aria-pressed="'+on+'" data-pick-expert="'+e.id+'">'
+      return '<button type="button" class="app-item x-opt'+(on?' checked':'')+'" aria-pressed="'+on+'" data-pick-expert="'+e.id+'" data-tooltip="'+xesc(e.desc||e.name)+'">'
         +'<img class="x-opt-av" src="'+xav(e.k)+'" alt="">'
         +'<span class="x-opt-n">'+xesc(e.name)+'</span>'
+        +(layerOf('expert',e)==='personal'?'<span class="asset-picker-local">本地</span>':'')
         +(on?'<svg class="ic ic-sm menu-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>':'')+'</button>';
     }).join('');
   }
-  list.innerHTML = html || '<div class="x-empty-sm">没有匹配的智能体或智能体团队</div>';
+  list.innerHTML = html || '<div class="x-empty-sm">'+(kw?'没有匹配的结果':'暂无可用的智能体或团队')+'</div>';
 }
 /* tkForm（任务管理新建任务弹窗）专属：二级展开 + 产物确认人由 tasks-v2 注入，
    nt / chat 不受影响。 */
@@ -214,7 +215,7 @@ function positionComposerSubmenu(dd){
   var menu=state.menu, rect=state.trigger.getBoundingClientRect();
   var maxH=Math.min(400,window.innerHeight-16);
   menu.style.maxHeight=maxH+'px';
-  var width=menu.offsetWidth||220;
+  var width=menu.offsetWidth||240;
   var left=rect.right;
   if(left+width>window.innerWidth-8) left=rect.left-width;
   menu.style.left=Math.max(8,Math.min(left,window.innerWidth-width-8))+'px';
@@ -323,7 +324,7 @@ export function initExpertChips() {
     var dd=$('#'+pfx+'ExpertDropdown'); if(!dd) return;
     var chipEl=dd.querySelector('[data-chip]'), si=$('#'+pfx+'ExpertSearchInput'), menuEl=dd.querySelector('.menu');
     if(si&&pfx!=='tkForm'){
-      si.placeholder='搜索智能体 / 智能体团队';
+      si.placeholder='搜索开发智能体/开发智能体团队';
       const clear=document.createElement('button');clear.type='button';clear.className='asset-picker-clear';clear.textContent='×';clear.setAttribute('aria-label','清空搜索');clear.hidden=!si.value;
       si.parentNode.appendChild(clear);
       clear.addEventListener('click',function(ev){ev.stopPropagation();si.value='';clear.hidden=true;renderExpertPicker(pfx,'');si.focus();});

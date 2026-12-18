@@ -12,7 +12,7 @@ import { renderExpertChips } from '../expert/chips.js';
 import { MODEL_TIERS, pendingInputs } from '../expert/data.js';
 import { pickValid, set_activePick } from '../expert/store.js';
 import { tkGetTasks } from '../tasks-v2/data.js';
-import { appendAssistantMessage, appendUserMessage, messagesList, refreshSend, resolveChatTeam } from './messages.js';
+import { appendAssistantMessage, appendUserMessage, composerText, cosmicMessageChips, messagesList, refreshSend, resolveChatTeam } from './messages.js';
 import { closeTaskExceptionHistory } from './task-history.js';
 import { activeResponseRun, activeSessionId, activeSessionTaskId, addSessionExchange, chatSessions, createChatSession, finishSessionExchange, renderChatSessions, saveChatSessions, set_activeResponseRun, set_activeSessionTaskId } from './sessions.js';
 import { answerTaskCreateMessage, hideTaskQuestionPanel } from './task-create-chat.js';
@@ -30,6 +30,7 @@ import { handleCodeRuleSend, isCodeRulePrompt, startCodeRuleSession } from './co
 import { handleCosmicTeamDevelopmentSend, startCosmicTeamDevelopment } from './cosmic-team-dev.js';
 import { handleGitInstallSend } from './git-install-chat.js';
 import { renderPreviewRepairConversation } from './preview-repair.js';
+import { selectedCosmicSkill } from './cosmic-skill-picker.js';
 import { resolveCosmicFormTemplate } from '../cosmic-form-catalog.js';
 /* 对话：新会话与对话页的发送、发送拦截器（拆自 composer.js） */
 
@@ -37,43 +38,48 @@ import { resolveCosmicFormTemplate } from '../cosmic-form-catalog.js';
 var newtaskSendInterceptor=null;
 function setNewtaskSendInterceptor(fn){ newtaskSendInterceptor=typeof fn==='function'?fn:null; }
 function doSend(automatic){
-  var t=input.textContent.trim();
+  var t=composerText(input);
+  const skill = selectedCosmicSkill(input);
   if(!t){ input.focus(); return; }
   /* 苍穹应用模式未选择关联应用时拦截；带任务关联的会话不依赖关联应用 */
   var modeEl=$('.mode-item.checked');
   var currentMode=modeEl?modeEl.getAttribute('data-val'):'';
   var linkedTask = getConversationTask();
-  var cosmicExample = !linkedTask && currentMode === '苍穹应用' ? findCosmicCapabilityExample(t) : null;
-  if(automatic !== true && newtaskSendInterceptor && !getConversationTask() && newtaskSendInterceptor(t, currentMode)){ input.innerHTML=''; refreshSend(); return; }
+  const cosmicMode = currentMode === '苍穹应用';
+  const cosmicRequest = cosmicMode || Boolean(skill);
+  var cosmicExample = !linkedTask && cosmicRequest ? findCosmicCapabilityExample(t) : null;
+  if(automatic !== true && !skill && newtaskSendInterceptor && !linkedTask && newtaskSendInterceptor(t, currentMode)){ input.innerHTML=''; refreshSend(); return; }
   if (automatic !== true && !linkedTask && startCosmicTeamDevelopment(t)) {
     input.textContent = '';
     refreshSend();
     return;
   }
-  if (automatic !== true && currentMode === '苍穹应用' && !linkedTask) {
+  if (automatic !== true && cosmicRequest && !linkedTask) {
     const installRequest = readCosmicInstallRequest(t);
     if (installRequest) {
-      startCosmicEnvInstall(installRequest.prompt, installRequest.draft);
+      startCosmicEnvInstall(installRequest.prompt, installRequest.draft, skill);
       input.innerHTML = '';
       refreshSend();
       return;
     }
-    const environments = getEnvOptions();
-    const current = environments.find(environment => environment.enabled);
-    if (!environments.length || (cosmicExample && (!current || current.pending))) {
-      toast(current?.pending ? '请先完成环境授权' : '请先选择环境','error');
-      $('#ntEnvDropdown [data-chip]').focus();
-      return;
+    if (cosmicMode && !skill) {
+      const environments = getEnvOptions();
+      const current = environments.find(environment => environment.enabled);
+      if (!environments.length || (cosmicExample && (!current || current.pending))) {
+        toast(current?.pending ? '请先完成环境授权' : '请先选择环境','error');
+        $('#ntEnvDropdown [data-chip]').focus();
+        return;
+      }
     }
   }
   /* 编码规则：走技能式多轮询问会话（业务对象 → 拆分确认 → 保存 → 启用），不直接出示例产物 */
   if(automatic !== true && cosmicExample && cosmicExample.id==='numbering' && !linkedTask){
-    startCodeRuleSession(t);
+    startCodeRuleSession(t, skill);
     input.innerHTML='';
     refreshSend();
     return;
   }
-  if(automatic !== true && currentMode==='苍穹应用' && appChip.classList.contains('muted') && !getConversationTask()){
+  if(automatic !== true && cosmicMode && !skill && appChip.classList.contains('muted') && !linkedTask){
     toast('请先选择关联应用','error');
     appDd.classList.remove('error');
     void appDd.offsetWidth;
@@ -82,11 +88,11 @@ function doSend(automatic){
   }
   var autoPicked=false;
   /* 已选开发快捷卡片由对应 builder 承接，不再叠加关键词匹配的专家团。 */
-  if(!pickValid()&&!currentMode){
+  if(!pickValid()&&!currentMode&&!skill){
     var am=autoMatch(t);
     if(am){ set_activePick(am); renderExpertChips(); autoPicked=true; }
   }
-  var cosmicAppName = !linkedTask && currentMode==='苍穹应用' && !appChip.classList.contains('muted')
+  var cosmicAppName = !linkedTask && cosmicMode && !appChip.classList.contains('muted')
     ? $('.chip-label',appChip).textContent.trim() : '';
   showView('chat',{cosmicApp:!!cosmicAppName});
   document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-hide'));
@@ -108,12 +114,12 @@ function doSend(automatic){
   $('#chatTitle').textContent = linkedTask?.title || cosmicExample?.title || t.slice(0, 60);
   var session = createChatSession($('#chatTitle').textContent, activeSessionTaskId, cosmicAppName);
   if (cosmicExample) session.projectId = 'cosmic-app-dev';
-  var exchangeIndex = addSessionExchange(t);
+  var exchangeIndex = addSessionExchange(t, skill);
   renderChatTaskSide();
   renderConversationTaskReference();
   var empty=$('#chatEmpty');
   if(empty) empty.remove();
-  appendUserMessage(t, cosmicAppName ? {skill:'cosmic-app-builder', app:cosmicAppName} : null);
+  appendUserMessage(t, cosmicMessageChips(skill, cosmicAppName));
   if(autoPicked) appendAutoNote();
   input.innerHTML=''; refreshSend();
   var pend=linkedTask ? [] : pendingInputs(t);
@@ -172,6 +178,7 @@ var chatSendInterceptor=null;
 function setChatSendInterceptor(fn){ chatSendInterceptor=typeof fn==='function'?fn:null; }
 function chatDoSend(){
   var t=builderInputText();
+  const skill = selectedCosmicSkill(chatInput);
   var session = chatSessions.find(row => row.id === activeSessionId);
   const hasAttachments = Boolean(session?.draftAttachments?.length);
   if(!t&&!hasAttachments){ chatInput.focus(); return; }
@@ -182,19 +189,19 @@ function chatDoSend(){
     return;
   }
   if (session?.cosmicRequirementsDemo) {
-    addCosmicRequirementsFollowUp(session, t);
+    addCosmicRequirementsFollowUp(session, t, skill);
     chatInput.textContent = '';
     refreshChatSend();
     return;
   }
   if (session?.cosmicDevDemo) {
-    addCosmicDevFollowUp(session, t);
+    addCosmicDevFollowUp(session, t, skill);
     chatInput.textContent = '';
     refreshChatSend();
     return;
   }
   if (session?.cosmicRouteDemo) {
-    addCosmicRouteFollowUp(session, t);
+    addCosmicRouteFollowUp(session, t, skill);
     chatInput.textContent = '';
     refreshChatSend();
     return;
@@ -209,7 +216,7 @@ function chatDoSend(){
   }
   if (handleCodeRuleSend(t)) { chatInput.innerHTML = ''; refreshChatSend(); return; }
   if (!hasAttachments && isCodeRulePrompt(t) && !session?.cosmicCodeRule) {
-    startCodeRuleSession(t);
+    startCodeRuleSession(t, skill);
     chatInput.innerHTML = '';
     refreshChatSend();
     return;
@@ -261,13 +268,13 @@ function chatDoSend(){
   if (creation) { if (answerTaskCreateMessage(creation, t)) { chatInput.innerHTML=''; refreshChatSend(); } chatInput.focus(); return; }
   if (answerTaskQuestion(t)) { chatInput.innerHTML=''; refreshChatSend(); return; }
   session ||= createChatSession($('#chatTitle').textContent || t.slice(0, 60),activeSessionTaskId);
-  var exchangeIndex = addSessionExchange(t);
+  var exchangeIndex = addSessionExchange(t, skill);
   const attachments = session.exchanges[exchangeIndex].attachments;
   if (hasAttachments) renderDraftAttachments(session);
   renderChatTaskSide();
   var empty=$('#chatEmpty');
   if(empty) empty.remove();
-  appendUserMessage(t, session.cosmicAppName && t ? {skill:'cosmic-app-builder', app:session.cosmicAppName} : null, attachments);
+  appendUserMessage(t, cosmicMessageChips(skill, t && session.cosmicAppName), attachments);
   chatInput.innerHTML=''; refreshChatSend();
   var task = tkGetTasks().find(function (row) { return row.id === activeSessionTaskId; });
   var responseEl=appendAssistantMessage(resolveChatTeam(session, task));

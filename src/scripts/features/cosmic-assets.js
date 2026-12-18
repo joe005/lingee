@@ -1,5 +1,5 @@
 import { initCosmicDirectory, initObjectActions, groupOf } from './cosmic-directory.js';
-import { $, $$ } from '../core/dom.js';
+import { $, $$, focusAtEnd } from '../core/dom.js';
 import { fileExtension, fileTypeIcon } from '../core/file-type-icon.js';
 import { toast } from '../core/toast.js';
 import { setNavActive, showView } from '../core/view.js';
@@ -582,26 +582,36 @@ function openCollabTaskForObject(obj) {
 
 /* 预览模板：有元数据模板的对象按编码精确匹配，其余对象用名称生成动态表单，避免标题显示编码 */
 function objectPreviewTemplate(obj) {
-  const lookupKey = (obj.code && obj.code.indexOf('待生成') === -1) ? obj.code : obj.name;
-  let tpl = obj.template || resolveCosmicFormTemplate(lookupKey, obj.app);
-  if (!obj.template && tpl && tpl.id === 'custom-bill' && tpl.title === lookupKey) {
-    tpl = buildDynamicTemplate(obj.name, obj.app);
-  }
-  return tpl;
+  if (obj.template) return obj.template;
+  const code = obj.code && !obj.code.includes('待生成') ? obj.code : '';
+  const tpl = resolveCosmicFormTemplate(code || obj.name, obj.app);
+  if (tpl && (code ? tpl.code === code : tpl.title === obj.name)) return tpl;
+  const dynamic = buildDynamicTemplate(obj.name, obj.app);
+  if (code) dynamic.code = code;
+  return dynamic;
 }
 
 function findExistingSessionForObject(obj) {
   return objectRelatedSessions(obj).find(s => !s.taskId && !s.assetCreate && !s.assetEdit && !s.taskCreate) || null;
 }
 
-function openObjectPreviewInChat(obj) {
-  const existing = findExistingSessionForObject(obj);
+function openObjectPreviewInChat(obj, { newSession = false } = {}) {
   const env = getActiveEnv();
   const envName = env ? env.name : (obj.env || 'scm-dev');
+  let session;
+  if (newSession) {
+    session = createChatSession(obj.name, null, obj.app);
+    session.executionPick = { kind: 'team', id: 'cosmic-app-dev', auto: false };
+    session.teamId = 'cosmic-app-dev';
+    session.cosmicFormEdit = { code: obj.code, env: envName };
+    rememberObjectSession(obj, session.id);
+  } else {
+    session = findExistingSessionForObject(obj);
+  }
   const tpl = objectPreviewTemplate(obj);
 
-  if (existing) {
-    openChatSession(existing.id);
+  if (session) {
+    openChatSession(session.id);
     const tier = obj.tier || 'large';
     const tierInfo = TIER_META[tier] || TIER_META.large;
     const isAccepted = !!(obj.evidence && (obj.evidence.uat || obj.evidence.released));
@@ -619,11 +629,15 @@ function openObjectPreviewInChat(obj) {
     renderWorkItemBar();
     const view = $('#view-chat');
     const side = $('#chatPreviewSide');
-    if (side) side.classList.remove('is-browser');
+    if (side) {
+      side.classList.remove('is-browser');
+      if (newSession) side.style.removeProperty('width');
+    }
     applyCosmicPreviewTemplate(tpl, envName);
     if (view) view.classList.add('preview-open');
     syncTogglePreviewBtn();
-    toast('已进入「' + obj.name + '」关联会话并打开预览');
+    if (newSession) focusAtEnd($('#chatInput'));
+    else toast('已进入「' + obj.name + '」关联会话并打开预览');
     return;
   }
 
@@ -675,6 +689,18 @@ function objectRelatedTasks(obj) {
   return tkGetTasks().filter(t => tkCanViewTask(t)
     && (t.cosmicAssetObjectId ? t.cosmicAssetObjectId === obj.id
       : codes.includes(t.code) || matchesCollabTaskId(t, obj.collab?.taskId) || titleMatchesObject(t.title, obj)));
+}
+
+const objectCardIcons = new Map([
+  ['单据', '<path d="M4 2h8l4 4v12H4zM12 2v5h4M7 10h6m-6 4h4"/>'],
+  ['动态表单', '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M5 7h10M5 11h4m3 0 1.5 1.5L15 11"/>'],
+  ['基础资料', '<ellipse cx="10" cy="5" rx="7" ry="3"/><path d="M3 5v10a7 3 0 0 0 14 0V5M3 10a7 3 0 0 0 14 0"/>'],
+  ['报表', '<path d="M3 2v15h15M7 13V9m4 4V4m4 9V7"/>']
+]);
+
+function objectCardIcon(kind) {
+  const shape = objectCardIcons.get(kind) || objectCardIcons.get('单据');
+  return `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
 }
 
 function docIconLabel(title) {
@@ -1196,10 +1222,9 @@ export function initCosmicAssets() {
   }
 
   function updateObjSortArrows() {
-    const sort = getObjectSort();
     $$('#view-apps .ca-table th[data-sort]').forEach(function (th) {
-      if (th.dataset.sort === sort.key) {
-        th.setAttribute('aria-sort', sort.direction === 'asc' ? 'ascending' : 'descending');
+      if (th.dataset.sort === objSortKey) {
+        th.setAttribute('aria-sort', objSortDir === 'asc' ? 'ascending' : 'descending');
       } else {
         th.removeAttribute('aria-sort');
       }
@@ -1208,14 +1233,15 @@ export function initCosmicAssets() {
 
   const objectGrid = $('.ca-object-grid', panel);
   const closeCardActions = initObjectActions(objectGrid);
-  objectGrid.addEventListener('click', function (event) {
+  panel.addEventListener('click', function (event) {
     const edit = event.target.closest('[data-obj-edit]');
     if (edit) {
       closeCardActions();
       const obj = COSMIC_OBJECTS.find(item => item.id === edit.dataset.objEdit);
-      if (obj) launchCosmicWorkItem(obj, { forPreview: true });
-      return;
+      if (obj) openObjectPreviewInChat(obj, { newSession: true });
     }
+  });
+  objectGrid.addEventListener('click', function (event) {
     if (event.target.closest('.cad-actions')) return;
     const card = event.target.closest('.ca-object-card');
     if (!card || event.target.closest('button') || window.getSelection()?.toString()) return;
@@ -1323,10 +1349,9 @@ export function initCosmicAssets() {
         ? 'data-obj-task="' + esc(o.id) + '"'
         : 'data-obj-dev="' + esc(o.id) + '"';
       const code = '<button type="button" class="ca-obj-code-btn" ' + nameActionAttr + '>' + esc(o.code) + '</button>';
-      const detail = '<button type="button" class="ca-act-btn" aria-label="查看详情 · ' + esc(o.name) + '" data-obj-detail="' + esc(o.id) + '">查看详情</button>';
       if (cards) {
         return '<article class="ca-object-card">'
-          + `<header><button type="button" class="ca-card-title" data-obj-detail="${esc(o.id)}" aria-label="查看详情 · ${esc(o.name)}">${esc(o.name)}</button><span class="ca-tag ca-tag-gray">${esc(o.kind)}</span>
+          + `<header><button type="button" class="ca-card-title" data-obj-detail="${esc(o.id)}" aria-label="查看详情 · ${esc(o.name)}">${objectCardIcon(o.kind)}<span>${esc(o.name)}</span></button><span class="ca-tag ca-tag-gray">${esc(o.kind)}</span>
               <button type="button" class="ca-card-more" popovertarget="caEdit-${esc(o.id)}" aria-label="${esc(o.name)}更多操作" title="更多操作">
                 <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>
               </button>
@@ -1338,17 +1363,18 @@ export function initCosmicAssets() {
           + code
           + '<footer><span>' + (scopedApp
             ? '<span class="ca-card-app">' + esc(o.app) + ' · </span>' + esc(groupOf(o))
-            : esc(o.app)) + '</span></footer>'
+            : esc(o.app)) + '</span>'
+          + '<span class="ca-obj-time" title="更新时间">' + esc(o.updatedAt) + '</span></footer>'
           + '</article>';
       }
       return '<tr>'
+        + '<td><button type="button" class="ca-obj-name" data-obj-detail="' + esc(o.id) + '" aria-label="查看详情 · ' + esc(o.name) + '">' + esc(o.name) + '</button></td>'
         + '<td>' + code + '</td>'
-        + '<td><span class="ca-obj-name">' + esc(o.name) + '</span></td>'
         + '<td class="ca-obj-meta">' + esc(o.kind) + '</td>'
         + (scopedApp ? '' : '<td>' + esc(o.app) + '</td>')
         + '<td class="ca-obj-meta ca-obj-time">' + esc(o.updatedAt) + '</td>'
         + '<td><div class="ca-actions">'
-        + detail
+        + '<button type="button" class="ca-act-btn" data-obj-edit="' + esc(o.id) + '" aria-label="编辑 · ' + esc(o.name) + '">编辑</button>'
         + '</div></td>'
         + '</tr>';
     }
@@ -1381,9 +1407,14 @@ export function initCosmicAssets() {
   $$('#view-apps .ca-table th[data-sort]').forEach(function (th) {
     $('.ca-sort-label', th).addEventListener('click', function () {
       const key = th.getAttribute('data-sort');
-      const sort = getObjectSort();
-      objSortKey = key;
-      objSortDir = sort.key === key && sort.direction === 'asc' ? 'desc' : 'asc';
+      if (objSortKey !== key) {
+        objSortKey = key;
+        objSortDir = 'asc';
+      } else if (objSortDir === 'asc') {
+        objSortDir = 'desc';
+      } else {
+        objSortKey = '';
+      }
       renderTable();
     });
   });

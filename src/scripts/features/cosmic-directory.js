@@ -126,7 +126,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
       root.innerHTML = `
         <div class="cad-root">
           <button type="button" class="cad-expand" aria-label="所有应用目录" aria-controls="cadClouds">${chevron}</button>
-          <button type="button" class="cad-all">所有的 <span></span></button>
+          <button type="button" class="cad-all">所有的</button>
         </div>
         <div id="cadClouds">` + (Array.from(clouds, ([cloud, apps]) => `
         <div class="cad-cloud" data-cloud="${esc(cloud)}">
@@ -155,7 +155,6 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
         </div></div>`).join('') || '<div class="ca-empty">暂无应用</div>') + '</div>';
     }
     $('.cad-all', root).setAttribute('aria-pressed', String(!selected && !state.cloud));
-    $('.cad-all span', root).textContent = rows.length;
     $('.cad-root .cad-expand', root).setAttribute('aria-expanded', String(!state.folded));
     $('#cadClouds', root).hidden = state.folded;
     root.querySelectorAll('.cad-cloud').forEach(node => {

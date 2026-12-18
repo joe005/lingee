@@ -44,7 +44,11 @@ export default defineConfig(({ mode }) => {
       },
       pages404(),
     ],
-    server: { host: livePreview ? '127.0.0.1' : '0.0.0.0', port: Number(env.PORT) || (livePreview ? 4173 : 5199), strictPort: livePreview, open: !livePreview },
+    // dev 用 '::' 双栈监听（IPv4+IPv6 一起占住）并 strictPort：
+    // 之前 host 0.0.0.0 只占 IPv4，若别的进程（如旧目录遗留的 dev server）占了 [::1]:5199，
+    // 浏览器按 localhost→::1 优先会连到旧服务，页面 HTML 与 JS 资源 404，登录表单退化成原生提交。
+    // 现在任一地址族占用端口都会启动报错，不再静默连到错误服务。
+    server: { host: livePreview ? '127.0.0.1' : '::', port: Number(env.PORT) || (livePreview ? 4173 : 5199), strictPort: true, open: !livePreview },
     build: {
       outDir: 'dist',
       assetsInlineLimit: 100000000,

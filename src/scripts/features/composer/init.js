@@ -19,11 +19,12 @@ import { answerTaskQuestion, renderChatTaskSide, renderConversationTaskReference
 import { clearChatTaskSide, confirmChatStage } from './task-stage-confirm.js';
 import { chatViewerActiveKey, chatViewerTabs, closeChatDocViewer, refreshMountedTaskDetail, openChatTaskViewer, renderChatViewerTab, set_chatViewerActiveKey } from './doc-viewer.js';
 import { initChatSplitResize } from './split-layout.js';
-import { chatPreviewCloseBtn, chatResizer, closePurchaseDevelopmentPreview, initPurchasePreviewDesigner, listBodyEl, listCheckAll, previewRefreshBtn, previewUrlInput, previewVp, renderMcpList, sortState, sortTypeMap, switchPreviewTab } from './preview.js';
+import { chatPreviewCloseBtn, chatResizer, closePurchaseDevelopmentPreview, initCapabilityEmptyState, initPurchasePreviewDesigner, listBodyEl, listCheckAll, previewRefreshBtn, previewUrlInput, previewVp, sortState, sortTypeMap, switchPreviewTab } from './preview.js';
 import { chatDoSend, chatInput, chatSendBtn, doSend, refreshChatSend } from './send.js';
 import { bindAddDropdown } from './plus-menu.js';
 import { getActiveCosmicEntityFieldSets } from '../cosmic-form-catalog.js';
 import { initTaskMention, taskPicker } from './task-mention.js';
+import { initCosmicSkillPicker } from './cosmic-skill-picker.js';
 import { initLocalEnvChat } from './local-env-chat.js';
 import { initAskQuestion } from './ask-question.js';
 import { initCosmicEnvInstallChat } from './cosmic-env-install.js';
@@ -215,6 +216,7 @@ function initComposer() {
   sendBtn.addEventListener('click',doSend);
   initTaskMention(input);
   initTaskMention(chatInput);
+  initCosmicSkillPicker(input, chatInput);
   document.addEventListener('lingee:chat-leave', closePurchaseDevelopmentPreview);
   $('[data-open-purchase-form]').addEventListener('click', () => switchPreviewTab('preview'));
   if(chatPreviewCloseBtn){
@@ -233,7 +235,7 @@ function initComposer() {
       switchPreviewTab(tab.getAttribute('data-tab'));
     });
   });
-  renderMcpList();
+  initCapabilityEmptyState();
   if(listBodyEl){
     listBodyEl.addEventListener('change',function(e){
       if(e.target.tagName!=='INPUT'||e.target.type!=='checkbox')return;

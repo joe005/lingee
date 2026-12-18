@@ -334,8 +334,8 @@ function appendTaskReadingSummary(responseEl, task) {
 function simulateAIResponse(responseEl,instant,task,prompt,onDone,attachments = []){
   var run = activeResponseRun;
   var session = !task && chatSessions.find(row => row.id === activeSessionId);
-  var example = session?.cosmicAppName ? findCosmicCapabilityExample(prompt) : null;
-  var exampleArtifact = example && (example.buildArtifact?.(session.cosmicAppName) || {
+  var example = session ? findCosmicCapabilityExample(prompt) : null;
+  var exampleArtifact = example && (example.buildArtifact?.(session.cosmicAppName || '采购管理') || {
     id:example.id, type:example.label, docTitle:example.title, sections:example.sections, render:example.render,
   });
   var exampleSteps = example && (example.processSteps || [

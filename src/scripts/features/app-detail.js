@@ -202,8 +202,10 @@ function openMenu(button) {
     + '<button type="button" role="menuitem" data-app-act="delete">' + svg('trash', 14) + '删除</button>';
   document.body.appendChild(menu);
   var rect = button.getBoundingClientRect();
-  menu.style.top = (rect.bottom + 4) + 'px';
-  menu.style.left = Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8) + 'px';
+  const top = rect.bottom + 4 + menu.offsetHeight <= window.innerHeight - 8
+    ? rect.bottom + 4 : rect.top - menu.offsetHeight - 4;
+  menu.style.top = Math.max(8, top) + 'px';
+  menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8)) + 'px';
   menu.addEventListener('click', function (event) {
     var item = event.target.closest('[data-app-act]');
     if (!item) return;
@@ -246,7 +248,16 @@ function editCard(card) {
     if (!name) { form.querySelector('.app-edit-error').hidden = false; form.elements.name.focus(); return; }
     card.querySelector('.card-title').textContent = name;
     var desc = card.querySelector('.card-desc');
-    if (desc) desc.textContent = form.elements.desc.value.trim();
+    const description = form.elements.desc.value.trim();
+    if (description) {
+      if (!desc) {
+        desc = document.createElement('div');
+        desc.className = 'card-desc';
+        card.querySelector('.card-body').appendChild(desc);
+      }
+      desc.textContent = description;
+    } else desc?.remove();
+    card.closest('.apps-grid').dispatchEvent(new Event('lingee:apps-changed'));
     close();
     toast('已保存', 'success');
   });
@@ -258,7 +269,9 @@ function deleteCard(card) {
   var name = cardInfo(card).name;
   requestDeleteConfirmation('删除后「' + name + '」将从应用列表移除。').then(function (ok) {
     if (!ok) return;
+    const grid = card.closest('.apps-grid');
     card.remove();
+    grid.dispatchEvent(new Event('lingee:apps-changed'));
     toast('删除成功', 'success');
   });
 }
