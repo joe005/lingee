@@ -550,7 +550,14 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 .ca-card-more:has(+ :popover-open) { background: var(--hover); color: var(--text-title); }
 .ca-object-card .ca-env-opt { justify-content: flex-start; height: 32px; }
 
-.ca-object-card strong {
+.ca-object-card .ca-card-title {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font: inherit;
   font-size: var(--font-size-16);
   font-weight: 600;
   color: var(--text-title);
@@ -572,11 +579,6 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 
 .ca-object-card footer {
   margin-top: auto;
-}
-
-#cosmicAssetsPanel .ca-object-card footer .ca-act-btn {
-  margin-inline: auto -8px;
-  font-weight: 500;
 }
 
 .ca-table-card {

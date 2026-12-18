@@ -1326,7 +1326,7 @@ export function initCosmicAssets() {
       const detail = '<button type="button" class="ca-act-btn" aria-label="查看详情 · ' + esc(o.name) + '" data-obj-detail="' + esc(o.id) + '">查看详情</button>';
       if (cards) {
         return '<article class="ca-object-card">'
-          + `<header><strong>${esc(o.name)}</strong><span class="ca-tag ca-tag-gray">${esc(o.kind)}</span>
+          + `<header><button type="button" class="ca-card-title" data-obj-detail="${esc(o.id)}" aria-label="查看详情 · ${esc(o.name)}">${esc(o.name)}</button><span class="ca-tag ca-tag-gray">${esc(o.kind)}</span>
               <button type="button" class="ca-card-more" popovertarget="caEdit-${esc(o.id)}" aria-label="${esc(o.name)}更多操作" title="更多操作">
                 <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>
               </button>
@@ -1338,7 +1338,7 @@ export function initCosmicAssets() {
           + code
           + '<footer><span>' + (scopedApp
             ? '<span class="ca-card-app">' + esc(o.app) + ' · </span>' + esc(groupOf(o))
-            : esc(o.app)) + '</span>' + detail + '</footer>'
+            : esc(o.app)) + '</span></footer>'
           + '</article>';
       }
       return '<tr>'
