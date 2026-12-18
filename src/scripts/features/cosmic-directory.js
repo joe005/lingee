@@ -69,6 +69,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
         saved = JSON.parse(localStorage.getItem('lingee.cosmic.tree.' + env));
       } catch { /* 使用默认展开状态。 */ }
       expansion.set(env, {
+        cloud: typeof saved?.cloud === 'string' ? saved.cloud : '',
         selected: typeof saved?.selected === 'string' ? saved.selected : '',
         selectedGroup: typeof saved?.selectedGroup === 'string' ? saved.selectedGroup : '',
         folded: saved?.folded === true,
@@ -83,29 +84,22 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
     const state = expansionFor(environment);
     try {
       localStorage.setItem('lingee.cosmic.tree.' + environment, JSON.stringify({
-        selected: state.selected, selectedGroup: state.selectedGroup, folded: state.folded,
+        cloud: state.cloud, selected: state.selected, selectedGroup: state.selectedGroup, folded: state.folded,
         closed: [...state.closed], opened: state.opened ? [...state.opened] : null
       }));
     } catch { /* 本次会话仍使用内存中的状态。 */ }
   }
 
-  root.addEventListener('toggle', event => {
-    const node = event.target;
-    if (!node.matches('details[data-cloud]')) return;
-    const { closed } = expansionFor(environment);
-    const cloud = node.dataset.cloud;
-    if (node.open === !closed.has(cloud)) return;
-    if (node.open) closed.delete(cloud);
-    else closed.add(cloud);
-    saveExpansion();
-  }, true);
+  const cloudOf = name => applications.get(name)?.[1] || '其他云';
 
   function update(rows, env) {
     objects = rows;
     environment = env;
     const names = [...new Set(rows.map(o => o.app).filter(Boolean))];
     const state = expansionFor(env);
-    if (state.selected && !names.includes(state.selected)) {
+    if ((state.cloud && !names.some(name => cloudOf(name) === state.cloud)) ||
+        (state.selected && !names.includes(state.selected))) {
+      state.cloud = '';
       state.selected = '';
       state.selectedGroup = '';
       saveExpansion();
@@ -117,7 +111,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
     }
     const { selected, selectedGroup } = state;
     if (grouping.checked && !state.opened) {
-      state.opened = new Set(selected ? [selected] : []);
+      state.opened = new Set();
       saveExpansion();
     }
     const key = JSON.stringify([env, names]);
@@ -125,7 +119,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
       treeKey = key;
       const clouds = new Map();
       for (const name of names) {
-        const cloud = applications.get(name)?.[1] || '其他云';
+        const cloud = cloudOf(name);
         if (!clouds.has(cloud)) clouds.set(cloud, []);
         clouds.get(cloud).push(name);
       }
@@ -135,7 +129,12 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
           <button type="button" class="cad-all">所有的 <span></span></button>
         </div>
         <div id="cadClouds">` + (Array.from(clouds, ([cloud, apps]) => `
-        <details data-cloud="${esc(cloud)}" ${state.closed.has(cloud) ? '' : 'open'}><summary>${chevron}${esc(cloud)}</summary>
+        <div class="cad-cloud" data-cloud="${esc(cloud)}">
+          <div class="cad-root">
+            <button type="button" class="cad-expand" aria-label="${esc(cloud)}应用目录">${chevron}</button>
+            <button type="button" class="cad-cloud-name">${esc(cloud)}</button>
+          </div>
+          <div class="cad-apps">
           ${apps.map(name => `<div class="cad-node" data-app="${esc(name)}">
             <button type="button" class="cad-expand" aria-label="${esc(name)}功能分组" aria-expanded="false" hidden>
               ${chevron}
@@ -153,12 +152,19 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
               </button>
             </div>
           </div><div class="cad-children" data-app="${esc(name)}" hidden></div>`).join('')}
-        </details>`).join('') || '<div class="ca-empty">暂无应用</div>') + '</div>';
+        </div></div>`).join('') || '<div class="ca-empty">暂无应用</div>') + '</div>';
     }
-    $('.cad-all', root).setAttribute('aria-pressed', String(!selected));
+    $('.cad-all', root).setAttribute('aria-pressed', String(!selected && !state.cloud));
     $('.cad-all span', root).textContent = rows.length;
     $('.cad-root .cad-expand', root).setAttribute('aria-expanded', String(!state.folded));
     $('#cadClouds', root).hidden = state.folded;
+    root.querySelectorAll('.cad-cloud').forEach(node => {
+      const cloud = node.dataset.cloud;
+      const closed = state.closed.has(cloud);
+      $('.cad-cloud-name', node).setAttribute('aria-pressed', String(state.cloud === cloud));
+      $('.cad-expand', node).setAttribute('aria-expanded', String(!closed));
+      $('.cad-apps', node).hidden = closed;
+    });
     root.querySelectorAll('.cad-node').forEach(node => {
       const app = node.dataset.app;
       const active = app === selected;
@@ -183,7 +189,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
     });
     return {
       all: !selected,
-      matches: o => !o.isDraft && (!selected || o.app === selected) && (!selectedGroup || groupOf(o) === selectedGroup)
+      matches: o => !o.isDraft && (!state.cloud || cloudOf(o.app) === state.cloud) && (!selected || o.app === selected) && (!selectedGroup || groupOf(o) === selectedGroup)
     };
   }
 
@@ -193,32 +199,24 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
     const button = event.target.closest('button');
     if (!button || button.matches('.cad-more')) return;
     const state = expansionFor(environment);
-    if (button.closest('.cad-root')) {
-      if (button.matches('.cad-expand')) state.folded = !state.folded;
-      else {
-        state.selected = '';
-        state.selectedGroup = '';
-      }
-      saveExpansion();
-      refresh();
-      return;
-    }
-    const app = button.closest('[data-app]').dataset.app;
+    const parentCloud = button.closest('[data-cloud]')?.dataset.cloud;
+    const app = button.closest('[data-app]')?.dataset.app;
     if (button.matches('.cad-expand')) {
-      const { opened } = expansionFor(environment);
-      if (opened.has(app)) {
-        opened.delete(app);
-        if (state.selected === app) state.selectedGroup = '';
-      } else opened.add(app);
+      if (app || parentCloud) {
+        const set = app ? state.opened : state.closed;
+        const key = app || parentCloud;
+        if (set.has(key)) set.delete(key);
+        else set.add(key);
+      } else state.folded = !state.folded;
       saveExpansion();
-      refresh();
+      update(objects, environment);
       return;
     }
     const action = button.dataset.action;
     if (!action) {
-      state.selected = app;
+      state.cloud = app ? '' : parentCloud || '';
+      state.selected = app || '';
       state.selectedGroup = button.dataset.group || '';
-      if (grouping.checked) state.opened.add(app);
       saveExpansion();
       refresh();
       return;
@@ -226,7 +224,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
     closeActions();
     const rows = objects.filter(o => o.app === app);
     const [suffix, cloud, description] = applications.get(app) || [];
-    $('#cadTitle', dialog).textContent = app + (action === 'info' ? ' · 应用详情' : ' · 应用菜单');
+    $('#cadTitle', dialog).textContent = action === 'info' ? app + ' · 应用详情' : '菜单配置';
     const content = $('.cad-content', dialog);
     if (action === 'info') {
       const fields = [['应用名称', app], ['应用编码', suffix && 'kdtest_' + suffix], ['业务云', cloud],

@@ -632,7 +632,7 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   min-width: 0;
 }
 
-#cosmicAssetsPanel .ca-obj-meta { color: var(--text-secondary); }
+#cosmicAssetsPanel .ca-obj-meta { color: var(--text); }
 #cosmicAssetsPanel .ca-obj-time { white-space: nowrap; }
 #cosmicAssetsPanel #appAssetSearch::placeholder {
   color: var(--text-label);

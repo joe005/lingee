@@ -14,7 +14,7 @@ import helpdeskAppHtml from '../../artifacts/helpdesk-app.html?raw';
 import { initAppCardMenus, openAppDetail } from './app-detail.js';
 import { initCosmicAssets } from './cosmic-assets.js';
 import { initDevAssetTabs } from './dev-asset-tabs.js';
-/* 应用开发：卡片、搜索、新建下拉、新建应用弹窗、右键菜单
+/* 应用开发：卡片、搜索、新建入口、新建应用弹窗、右键菜单
    拆分自 src/scripts/main.js，逻辑逐行保留；副作用集中在下方 init* 函数里，
    由 main.js 按拆分前的原始顺序调用。 */
 
@@ -82,9 +82,8 @@ function openNewAppModal(source){
   requestAnimationFrame(function(){newAppName.focus()});
 }
 function closeNewAppModal(){ newAppModal.classList.remove('show'); }
-/* ---------- 应用开发 新建下拉 ---------- */
+/* ---------- 应用开发 新建入口 ---------- */
 var appsNewBtn=$('.apps-new-btn');
-var appsNewDd=$('#appsNewDropdown');
 
 /* ---------- 右键菜单 ---------- */
 var ctxMenu=$('#ctxMenu');
@@ -422,34 +421,14 @@ export function initNewAppModal() {
 }
 
 export function initAppsNewDropdown() {
-  if(appsNewBtn&&appsNewDd){
-    appsNewBtn.addEventListener('click',function(e){
-      e.stopPropagation();
-      var isOpen=appsNewDd.classList.toggle('open');
-      if(isOpen){
-        appsNewDd.style.top='';
-        appsNewDd.style.right='';
-        appsNewDd.style.left='';
-        appsNewDd.style.minWidth='';
-      }
-    });
-    $$('.apps-new-item',appsNewDd).forEach(function(item){
-      item.addEventListener('click',function(){
-        var action=item.getAttribute('data-action');
-        appsNewDd.classList.remove('open');
-        if(action==='import-cosmic'){
-          document.dispatchEvent(new CustomEvent('lingee:cosmic-import-open'));
-          return;
-        }
-        var mode=item.getAttribute('data-mode');
-        showView('newtask');
-        setNavActive(mode);
-        applyMode(mode,true);
-        renderModeTag();
-      });
-    });
-    document.addEventListener('click',function(){appsNewDd.classList.remove('open')});
-  }
+  appsNewBtn?.addEventListener('click',function(){
+    const general = $('#view-apps [data-apps-seg="general"].active');
+    const mode = general ? '通用应用' : '苍穹应用';
+    showView('newtask');
+    setNavActive(mode);
+    applyMode(mode,true);
+    renderModeTag();
+  });
   // 给 sub-item 和 flat-item 绑定右键
   $$('.sub-item, .flat-item').forEach(function(item){
     item.addEventListener('contextmenu',function(e){showCtxMenu(e,item);});

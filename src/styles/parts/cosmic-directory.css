@@ -81,18 +81,7 @@
   box-shadow: var(--card-shadow);
 }
 .ca-directory { grid-column: 1; }
-.ca-directory details + details { margin-top: 8px; }
-.ca-directory summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  list-style: none;
-  border-radius: 8px;
-  min-height: 40px;
-  box-sizing: border-box;
-}
-.ca-directory summary::-webkit-details-marker { display: none; }
-.ca-directory summary:hover { background: var(--fill-1); }
+.cad-cloud + .cad-cloud { margin-top: 8px; }
 .cad-tree .cad-chevron {
   width: 12px;
   height: 12px;
@@ -105,13 +94,11 @@
   stroke-linejoin: round;
   transform-origin: center;
 }
-.cad-tree details[open] > summary .cad-chevron,
 .cad-tree .cad-expand[aria-expanded="true"] .cad-chevron { transform: rotate(90deg); }
 :is(.ca-directory,.cad-dialog) summary {
   cursor: pointer;
   padding: 8px;
 }
-.ca-directory summary { font-weight: 400; }
 .cad-dialog summary { font-weight: 600; }
 :is(.ca-directory,.cad-dialog) summary::marker { color: var(--text-secondary); }
 .cad-node {
@@ -328,28 +315,14 @@
   @supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
     .cad-tree { interpolate-size: allow-keywords; }
 
-    .cad-tree details::details-content {
-      overflow: clip;
-      height: 0;
-      opacity: 0;
-      transition: height .15s ease-in-out, opacity .1s ease-out,
-                  content-visibility .15s allow-discrete;
-    }
-    .cad-tree details[open]::details-content {
-      height: auto;
-      opacity: 1;
-      transition: height .18s cubic-bezier(.2, 0, .2, 1), opacity .15s ease-out,
-                  content-visibility .18s allow-discrete;
-    }
-
-    .cad-tree :is(.cad-children,#cadClouds) {
+    .cad-tree :is(.cad-children,.cad-apps,#cadClouds) {
       overflow: clip;
       height: auto;
       opacity: 1;
       transition: height .18s cubic-bezier(.2, 0, .2, 1), opacity .15s ease-out,
                   display .18s allow-discrete;
     }
-    .cad-tree :is(.cad-children,#cadClouds)[hidden] {
+    .cad-tree :is(.cad-children,.cad-apps,#cadClouds)[hidden] {
       height: 0;
       opacity: 0;
       pointer-events: none;
@@ -357,7 +330,7 @@
                   display .15s allow-discrete;
     }
     @starting-style {
-      .cad-tree :is(.cad-children,#cadClouds):not([hidden]) {
+      .cad-tree :is(.cad-children,.cad-apps,#cadClouds):not([hidden]) {
         height: 0;
         opacity: 0;
       }
@@ -380,6 +353,7 @@
   color: inherit;
   cursor: pointer;
 }
+.cad-root .cad-cloud-name { flex: 1; height: 40px; text-align: left; font-weight: 400; }
 .cad-root .cad-all {
   display: flex;
   align-items: center;

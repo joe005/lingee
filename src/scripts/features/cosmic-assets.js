@@ -1391,7 +1391,8 @@ export function initCosmicAssets() {
   function applyMainTab(tab) {
     currentMainTab = tab;
     $$('.apps-segment-btn', viewApps).forEach(function (b) {
-      b.classList.toggle('active', b.getAttribute('data-apps-seg') === tab);
+      b.classList.toggle('active', b.dataset.appsSeg === tab);
+      b.setAttribute('aria-selected', String(b.dataset.appsSeg === tab));
     });
     panel.hidden = tab !== 'cosmic';
     grid.hidden = tab !== 'general';
@@ -1685,7 +1686,6 @@ export function initCosmicAssets() {
     searchEl.focus();
   }
 
-  document.addEventListener('lingee:cosmic-import-open', openImportCosmicModal);
 
   document.addEventListener('lingee:cosmic-flow-hide', function () {
     activeWorkItem = null;
