@@ -1,5 +1,5 @@
 import { capabilityTaskError, capabilityTaskSnapshot, capabilityLocalInstallError } from '../collab/capability-config.js';
-import { taskDocumentHandoff, buildTaskRepoSelectionError, buildTaskNeedsRepo, buildTaskRepoSnapshot, buildTaskReposSnapshot, buildTaskRepos } from '../collab/repository-config.js';
+import { taskDocumentHandoff, buildTaskRepoSelectionError, buildTaskNeedsRepo, buildTaskRepoSnapshot, buildTaskReposSnapshot } from '../collab/repository-config.js';
 import { ldPreflight, ldTaskEnvironmentId, ldRememberTaskDirectory, ldTaskReposCheck } from '../collab/local-dev/core.js';
 import { completionMerge, taskCodeDeliveryApprovalError, taskCodeDeliveryContext, taskCodeTestArtifacts } from './code-delivery-context.js';
 import { prepareUpstreamArtifactsForStage, taskFileServiceApprovalError } from './file-service-handoff.js';
@@ -93,7 +93,7 @@ export function startTaskStage(task, options) {
     if (!env.initialized) return {ok:false, message:env.status.reason || '请先准备本机环境'};
     if (!ldRememberTaskDirectory(task, repoSnapshot, currentHandlerId || tkCurrentUserId())) return {ok:false, message:'任务目录记录保存失败，请重试'};
   }
-  const documentHandoff = taskDocumentHandoff(task, tkProjectById(task.project), tkGetTasks());
+  const documentHandoff = taskDocumentHandoff(task);
   var upstreamPrep = documentHandoff === 'git' ? { ok: true } : prepareUpstreamArtifactsForStage(task, stage.id);
   if (!upstreamPrep.ok) return {ok:false, message:upstreamPrep.message, upstreamPullBlocked:true};
   var assigneeId = currentHandlerId || tkCurrentUserId() || task.assignee;
@@ -109,10 +109,6 @@ export function submitTaskStage(task) {
   var stage = taskExecutionStages(task).find(function (row) { return row.id === task.executionStageId; });
   if (!stage && task.executionPlan?.length) stage = taskExecutionStages(task).find(function (row) { return task.executionPlan.find(function (item) { return item.id === row.id; })?.status !== 'done'; });
   if (!stage) return {ok:false};
-  if (task.documentHandoff === 'git' && !buildTaskRepos(task, tkProjectById(task.project)).length) {
-    toast('请先关联仓库并完成初始化，再通过 Git 交接文档', 'warning');
-    return {ok:false};
-  }
   var artifacts = task.executionArtifacts || [];
   if (!tkGetTaskArtifacts(task).some(function (artifact) { return artifact.stageId === stage.id; })) {
     var now = new Date();

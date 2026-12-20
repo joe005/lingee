@@ -439,7 +439,7 @@ export function initFileServiceDemo(onDemoReady) {
           ...(!gitError ? { content: '# 订单查询需求说明\n\n订单列表支持按客户和下单日期筛选。\n\n原仓库 order-center · 提交 8a4f21c · docs/order/需求说明.md' } : {}),
         }));
         return tkAddTask({
-          title: '历史 Git 文档查看', desc: '空间已切换为文件服务，本任务保留原仓库的交付版本。',
+          title: '历史 Git 文档查看', desc: '上线前已启动的存量 Git 任务，继续保留原仓库的交付版本。',
           fileServiceDemoKey: key, handoffMode: 'git', project: projectId, assignee: me, createdBy: me,
           issueType: '需求', priority: 'high', labels: ['历史任务'], status: 'done',
           planStatus: 'confirmed', executionStageId: 'requirements', executionArtifacts: artifacts,
@@ -567,7 +567,7 @@ export function initFileServiceDemo(onDemoReady) {
       ];
       if (kind === 'norepo') {
         return tkAddTask({
-          title: '无仓库交接需求与原型', desc: '产品已在独立任务目录完成需求和原型。开发接手后可补充关联仓库，沿用已通过的文档。',
+          title: '无仓库交接需求与原型', desc: '产品已在本机任务目录完成需求和原型（跳过 Git 检查）。开发接手后可在同一任务目录补充关联仓库，沿用已通过的文档。',
           fileServiceDemoKey: key, project: projectId, assignee: me, createdBy: me,
           issueType: '需求', priority: 'high', labels: ['文件服务'], status: 'backlog',
           handoffMode: 'file-service', demoRepoStep: 'none', planStatus: 'confirmed',
