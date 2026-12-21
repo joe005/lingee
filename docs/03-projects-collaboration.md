@@ -110,7 +110,7 @@
 
 ### 登录与添加账号
 
-- 同一个弹窗，上下排版：「平台」下拉（金蝶 GitLab / GitHub / Gitee / 其他 GitLab）、「Git 账号」（只读显示「主机 · 平台」，选其他 GitLab 时填写平台地址）、「访问令牌」（右上「去平台创建」）、常显的「如何获取访问令牌」按平台步骤。从账号卡片或空间进入时平台已知并锁定，标题「登录 Git 账号」；从「添加」进入标题「添加 Git 账号」。
+- 同一个弹窗，上下排版：「平台」下拉（金蝶 GitLab / GitHub / Gitee / 其他 GitLab）、「平台域名」（金蝶 GitLab 显示完整地址并在 `https://git.kingdee.com`、`http://code.kingdee.com/gitlab`、`https://gitlab.kingdee.com` 三个预置域名间切换，不可自由输入；GitHub / Gitee 只读显示 `https://github.com` / `https://gitee.com`；其他 GitLab 可填写平台地址并保留协议与子路径）、「访问令牌」（右上「去平台创建」）、常显的「如何获取访问令牌」按所选平台与完整地址同步更新。从账号卡片或空间进入时平台与域名已知并锁定，标题「登录 Git 账号」；从「添加」进入标题「添加 Git 账号」。
 - 只有「访问令牌」一项：密码框输入，不提供查看；右侧「去平台创建」在浏览器中打开平台真实的令牌创建页：GitHub、GitLab 通过地址参数预填令牌名称（Lingee）和所需权限（GitLab 较新版本才支持预填），Gitee 只打开页面；下方一行提示「登录后令牌会写入系统 Git 凭据库，终端和智能体里的 Git 操作都能使用」，系统里该主机已有凭据时追加「系统里已有 {主机} 的凭据（{用户名}），登录后会被这个令牌覆盖」。再下方是默认收起的「如何获取访问令牌？」，展开后按所选平台列出步骤：进入令牌页面；勾选所需权限（GitHub：经典令牌 repo，或细粒度令牌 Contents 设为 Read and write；GitLab：read_user、read_repository、write_repository，并选到期时间；Gitee：user_info、projects）；GitHub 组织开启 SSO 时在令牌旁点「Configure SSO › Authorize」；复制令牌（只显示一次）粘贴到上方。GitLab 步骤里带出平台地址。
 - 「验证并登录」：令牌经平台账号接口验证后写入系统 Git 凭据库（相当于 `git credential approve`，由 Git 的凭据助手存入 macOS 钥匙串、Windows 凭据管理器），Lingee 只记用户名、主机和登录方式，不另存令牌，不进入对话。失败就近提示：格式不正确、无效或已过期、权限不足、无法连接；本机未安装 Git 时提示「请先安装 Git 后再登录」，不放行。
 - 一期没有退出登录，需要时到系统凭据库中删除。
@@ -139,7 +139,7 @@
 ### 原型边界与演示规则
 
 - 登录、凭据读取、检测、下载和目录选择均为模拟，不访问平台、不修改本机凭据或代码；账号、绑定和检测结果按登录人保存在浏览器本地存储。
-- 演示本机凭据为 github.com。令牌少于 8 位为格式错误，含 `expired` / `bad` 为无效，含 `readonly` 模拟令牌没有写权限、含 `norole` 模拟仓库角色不够、GitHub 令牌含 `sso` 模拟未授权组织 SSO（初始化后均为「无权访问」，原因各不相同）；不生成模拟到期日，`soon` 不再触发到期提醒。公司 GitLab 主机名为 `git.kingdee.com`，旧缓存里按 `gitlab.kingdee.com` 保存的账号会自动迁移。
+- 演示本机凭据为 github.com。令牌少于 8 位为格式错误，含 `expired` / `bad` 为无效，含 `readonly` 模拟令牌没有写权限、含 `norole` 模拟仓库角色不够、GitHub 令牌含 `sso` 模拟未授权组织 SSO（初始化后均为「无权访问」，原因各不相同）；不生成模拟到期日，`soon` 不再触发到期提醒。金蝶 GitLab 预置 `git.kingdee.com`、`code.kingdee.com/gitlab`、`gitlab.kingdee.com` 三个独立实例，各自按完整地址保存。
 - 本机根目录演示为 `~/lingeebuild/workspaces/<身份>`；默认目录使用仓库名。目录包含 `outside`、`other`、`conflict` 分别模拟越界、错误仓库、文件冲突；已绑定目录带 `missing-dir` 或记录 `directoryMissing` 模拟目录丢失。真实目录与 Git 操作不在浏览器原型中执行。
 - 设置页底部「演示：清空本机配置」「演示：模拟未安装 Git」「演示：模拟网络不通」只用于演示；模拟网络不通后点「检测」或初始化，HTTPS 仓库都显示「无法连接」。已有空间的地址含 `offline` 也视为连不上，含 `private` / `missing`（已登录时）视为仓库不存在。
 - 新建空间和仓库保存时的访问检查为模拟：地址含 `offline` 视为无法连接，含 `private` / `missing` 视为不存在或无权访问；仓库配置单独存在 Build 原型存储，账号和目录仍按当前用户保存在浏览器本机存储。

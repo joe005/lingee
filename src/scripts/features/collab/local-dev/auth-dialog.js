@@ -13,6 +13,17 @@ var authCustom = false;
 var authPlatform = 'KDGitLab';
 var authRun = 0;
 var LD_KD_GITLAB = 'git.kingdee.com';
+var LD_KD_GITLAB_CODE = 'code.kingdee.com/gitlab';
+var LD_KD_GITLAB_LEGACY = 'gitlab.kingdee.com';
+var LD_KD_GITLAB_HOSTS = [LD_KD_GITLAB, LD_KD_GITLAB_CODE, LD_KD_GITLAB_LEGACY];
+var LD_HOST_SCHEMES = {
+  'git.kingdee.com':'https',
+  'code.kingdee.com/gitlab':'http',
+  'gitlab.kingdee.com':'https',
+  'github.com':'https',
+  'gitee.com':'https',
+};
+var authKdHost = LD_KD_GITLAB;
 /* 获取访问令牌的步骤：先点「去平台创建」打开已预填名称和权限的令牌页，按平台显示；常显在令牌输入框下方 */
 var LD_TOKEN_GUIDE = {
   GitHub:['点上方「去平台创建」，在打开的 GitHub 页面登录', '权限已自动勾选好（repo），直接点页面底部的「Generate token」', '如果你的仓库属于公司组织，还要在新令牌旁点「Configure SSO」并授权该组织，否则代码推送不上去', '复制生成的令牌（离开页面后就看不到了），粘贴到上方输入框'],
@@ -20,17 +31,32 @@ var LD_TOKEN_GUIDE = {
   Gitee:['点上方「去平台创建」，在打开的 Gitee 私人令牌页登录', '点「生成新令牌」，勾选 user_info、projects 后提交', '复制生成的令牌（离开页面后就看不到了），粘贴到上方输入框'],
 };
 var LD_PLATFORM_LABELS = { KDGitLab:'金蝶 GitLab', GitHub:'GitHub', Gitee:'Gitee', GitLab:'其他 GitLab' };
-var LD_PLATFORM_HOSTS = { KDGitLab:LD_KD_GITLAB, GitHub:'github.com', Gitee:'gitee.com' };
-var LD_HOST_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?$/;
+var LD_PLATFORM_HOSTS = { GitHub:'github.com', Gitee:'gitee.com' };
+var LD_HOST_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+(:\d+)?(\/[a-z0-9._-]+)*$/i;
+function isKdGitLabHost(host) { return LD_KD_GITLAB_HOSTS.includes(String(host || '').toLowerCase()); }
+function normalizeCustomHost(raw) {
+  return String(raw || '').trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/[?#].*$/, '')
+    .replace(/\.git\/?$/i, '')
+    .replace(/\/+$/, '')
+    .toLowerCase();
+}
+function ldHostScheme(host) {
+  if (authCustom && authPlatform === 'GitLab') return /^http:\/\//i.test(String($('#ldAuthHost')?.value || '').trim()) ? 'http' : 'https';
+  return LD_HOST_SCHEMES[String(host || '').toLowerCase()] || 'https';
+}
+function ldFullHostUrl(host) { return host ? ldHostScheme(host) + '://' + host : ''; }
 function ldAuthHostValue() {
   if (!authCustom) return authHost;
+  if (authPlatform === 'KDGitLab') return authKdHost;
   if (LD_PLATFORM_HOSTS[authPlatform]) return LD_PLATFORM_HOSTS[authPlatform];
-  return $('#ldAuthHost').value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+  return normalizeCustomHost($('#ldAuthHost').value);
 }
 function ldAuthPlatformValue() { return authCustom ? (authPlatform === 'KDGitLab' ? 'GitLab' : authPlatform) : ldHostPlatform(authHost); }
 /* 已知平台（从账号卡片、空间进入）时平台下拉按主机带出并锁定 */
 function ldPlatformOption(host) {
-  if (host === LD_KD_GITLAB) return 'KDGitLab';
+  if (isKdGitLabHost(host)) return 'KDGitLab';
   var platform = ldHostPlatform(host);
   return platform === 'GitHub' || platform === 'Gitee' ? platform : 'GitLab';
 }
@@ -38,6 +64,7 @@ export function ldOpenAuth(host, onSaved) {
   authHost = host || '';
   authCustom = !host;
   authPlatform = authCustom ? 'KDGitLab' : ldPlatformOption(host);
+  authKdHost = isKdGitLabHost(host) ? String(host).toLowerCase() : LD_KD_GITLAB;
   authRun++;
   authOnSaved = onSaved || null;
   $('#ldAuthToken').value = '';
@@ -50,16 +77,34 @@ export function ldOpenAuth(host, onSaved) {
   ldShow('#ldAuthOverlay');
   setTimeout(function () { (authCustom ? $('#ldAuthPlatform') : $('#ldAuthToken')).focus(); }, 0);
 }
-/* 「Git 账号」一栏：已知平台只读显示「主机 · 平台」；其他 GitLab 可填写平台地址 */
+/* 「平台域名」一栏：金蝶 GitLab 在 git.kingdee.com、code.kingdee.com/gitlab、gitlab.kingdee.com 间切换（不可自由输入）；
+   GitHub/Gitee 与锁定态只读显示主机地址；其他 GitLab 可填写平台地址（支持子路径） */
+function renderKdPresets(show) {
+  var wrap = $('#ldAuthKdPresets');
+  if (!wrap) return;
+  wrap.hidden = !show;
+  if (!show) return;
+  wrap.innerHTML = LD_KD_GITLAB_HOSTS.map(function (host) {
+    var on = host === authKdHost;
+    var url = ldFullHostUrl(host);
+    return '<button type="button" class="ld-host-chip' + (on ? ' is-on' : '') + '" role="radio" aria-checked="' + on + '" data-ld-auth-kd-host="' + ldEsc(host) + '">'
+      + '<span class="ld-host-chip-text" title="' + ldEsc(url) + '">' + ldEsc(url) + '</span>'
+      + '<span class="ld-host-chip-dot" aria-hidden="true"></span></button>';
+  }).join('');
+}
 function renderAuthPlatform() {
   var editable = authCustom && authPlatform === 'GitLab';
+  var showPresets = authCustom && authPlatform === 'KDGitLab';
   $('#ldAuthPlatformText').textContent = LD_PLATFORM_LABELS[authPlatform];
   $('#ldAuthPlatformLogo').innerHTML = ldPlatformLogo(authPlatform, 20);
+  renderKdPresets(showPresets);
   var host = $('#ldAuthHost');
+  host.hidden = showPresets;
   host.readOnly = !editable;
-  if (!editable) host.value = ldAuthHostValue() + ' · ' + ldAuthPlatformValue();
-  else if (/ · /.test(host.value)) host.value = '';
-  host.placeholder = editable ? '填写平台地址，如 git.example.com' : '';
+  if (showPresets) host.value = ldFullHostUrl(authKdHost);
+  else if (!editable) host.value = ldFullHostUrl(ldAuthHostValue());
+  else if (LD_HOST_SCHEMES[normalizeCustomHost(host.value)] || / · /.test(host.value)) host.value = '';
+  host.placeholder = editable ? '填写平台地址，如 https://git.example.com' : '';
   renderAuthHint();
   renderAuthGuide();
 }
@@ -88,7 +133,8 @@ function toggleAuthPlatformMenu(open) {
   $('#ldAuthPlatform').setAttribute('aria-expanded', String(!!open));
 }
 function renderAuthGuide() {
-  var guideHost = ldAuthHostValue() || '平台地址';
+  var rawHost = ldAuthHostValue();
+  var guideHost = rawHost ? ldFullHostUrl(rawHost) : '平台地址';
   $('#ldAuthGuideSteps').innerHTML = (LD_TOKEN_GUIDE[ldAuthPlatformValue()] || LD_TOKEN_GUIDE.GitLab).map(function (step) {
     return '<li>' + ldEsc(step.replace('{host}', guideHost)) + '</li>';
   }).join('');
@@ -144,6 +190,14 @@ export function initAuthDialog() {
     if (!(t instanceof Element)) return;
     if (t.closest('[data-ld-auth-close]') || t.id === 'ldAuthOverlay') { closeAuth(); return; }
     if (t.closest('#ldAuthPlatform')) { if (authCustom) toggleAuthPlatformMenu($('#ldAuthPlatformMenu').hidden); return; }
+    var kdPick = t.closest('[data-ld-auth-kd-host]');
+    if (kdPick) {
+      authKdHost = kdPick.getAttribute('data-ld-auth-kd-host');
+      setAuthError('');
+      renderAuthPlatform();
+      $('#ldAuthKdPresets [data-ld-auth-kd-host="' + authKdHost + '"]')?.focus();
+      return;
+    }
     var platformPick = t.closest('[data-ld-auth-platform]');
     if (platformPick) {
       authPlatform = platformPick.getAttribute('data-ld-auth-platform');
@@ -160,7 +214,8 @@ export function initAuthDialog() {
     if (t.closest('#ldAuthCreate')) {
       /* 原型在新标签页打开真实的令牌创建页；桌面客户端里用系统浏览器打开 */
       var tokenPlatform = ldAuthPlatformValue();
-      window.open(ldTokenPage(tokenPlatform, ldAuthHostValue()), '_blank', 'noopener');
+      var tokenHost = ldAuthHostValue();
+      window.open(ldTokenPage(tokenPlatform, tokenHost, ldHostScheme(tokenHost)), '_blank', 'noopener');
       toast(tokenPlatform === 'Gitee' ? '已打开 Gitee 令牌页，请勾选 user_info、projects 后生成' : '已打开令牌创建页，名称和权限已预填');
       return;
     }
