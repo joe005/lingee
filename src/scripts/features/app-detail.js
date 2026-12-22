@@ -13,12 +13,13 @@ var ICON = {
   close: '<path d="M18 6 6 18M6 6l12 12"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m14 6 4 4"/>',
   trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
-  restart: '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>',
+  start: '<path d="M6 4v16l13-8Z"/>',
+  loading: '<path d="M20 12a8 8 0 1 1-8-8"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
   external: '<path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>'
 };
 /* 记录各通用应用服务运行状态（原型本地模拟，刷新页面重置）
-   status: 'running'（运行中） | 'stopped'（已停止，有历史地址） | 'never'（从未启动过） | 'restarting' */
+   status: 'running'（运行中） | 'stopped'（已停止，有历史地址） | 'never'（从未启动过） | 'starting' */
 var serviceStateMap = new Map();
 function allocatePort(name) {
   return 5173 + (hash(name) % 200);
@@ -27,11 +28,11 @@ function getServiceState(name) {
   if (!serviceStateMap.has(name)) {
     var bucket = hash(name) % 3;
     if (bucket === 2) {
-      serviceStateMap.set(name, { status: 'never', port: null, starting: false });
+      serviceStateMap.set(name, { status: 'never', port: null });
     } else if (bucket === 1) {
-      serviceStateMap.set(name, { status: 'stopped', port: allocatePort(name), starting: false });
+      serviceStateMap.set(name, { status: 'stopped', port: allocatePort(name) });
     } else {
-      serviceStateMap.set(name, { status: 'running', port: allocatePort(name), starting: false });
+      serviceStateMap.set(name, { status: 'running', port: allocatePort(name) });
     }
   }
   return serviceStateMap.get(name);
@@ -90,26 +91,42 @@ function closeDetail() {
 }
 function onKeyDown(event) { if (event.key === 'Escape') { event.preventDefault(); closeDetail(); } }
 
+function canStart(svc) {
+  return svc.status === 'never' || svc.status === 'stopped';
+}
+
+function startService(name, svc) {
+  if (!canStart(svc)) return;
+  svc.status = 'starting';
+  overlay?.dispatchEvent(new CustomEvent('service-change', { detail: svc }));
+  toast('正在启动「' + name + '」服务…');
+  setTimeout(function () {
+    if (!svc.port) svc.port = allocatePort(name);
+    svc.status = 'running';
+    overlay?.dispatchEvent(new CustomEvent('service-change', { detail: svc }));
+    toast('「' + name + '」服务已启动（http://localhost:' + svc.port + '）', 'success');
+  }, 900);
+}
+
 export function openAppDetail(card) {
   closeDetail();
   var info = cardInfo(card), files = appFiles(info.name), svc = getServiceState(info.name);
   var serviceBarHtml = function () {
     var isRunning = svc.status === 'running';
-    var isRestarting = svc.status === 'restarting';
+    var isStarting = svc.status === 'starting';
     var isNever = svc.status === 'never';
-    var statusText = isRestarting ? (svc.starting ? '启动中…' : '重启中…') : isRunning ? '运行中' : isNever ? '未启动' : '已停止';
+    var statusText = isStarting ? '启动中…' : isRunning ? '运行中' : isNever ? '未启动' : '已停止';
     var addrHtml = '';
     if (isRunning && svc.port) {
       addrHtml = '<span class="app-detail-service-url">http://localhost:' + svc.port + '</span>';
-    } else if (isRestarting) {
+    } else if (isStarting) {
       addrHtml = svc.port
         ? '<span class="app-detail-service-url">http://localhost:' + svc.port + '</span>'
         : '<span class="app-detail-service-hint">正在探测本地服务端口…</span>';
     } else if (!isNever && svc.port) {
-      addrHtml = '<span class="app-detail-service-hint" title="重启时如端口被占用将自动分配空闲端口">上次地址 <span class="app-detail-service-url">http://localhost:' + svc.port + '</span>（冲突将自动换端口）</span>';
+      addrHtml = '<span class="app-detail-service-hint" title="启动时如端口被占用将自动分配空闲端口">上次地址 <span class="app-detail-service-url">http://localhost:' + svc.port + '</span>（冲突将自动换端口）</span>';
     }
-    var actionLabel = isRestarting ? (svc.starting ? '启动中…' : '重启中…') : isRunning ? '重启服务' : '启动服务';
-    return '<div class="app-detail-service' + (isRestarting ? ' is-restarting' : isRunning ? '' : ' is-stopped') + '" id="appDetailService">'
+    return '<div class="app-detail-service' + (isStarting ? ' is-starting' : isRunning ? '' : ' is-stopped') + '" id="appDetailService">'
       + '<div class="app-detail-service-info">'
       + '<span class="app-detail-service-dot" aria-hidden="true"></span>'
       + '<strong class="app-detail-service-state">' + statusText + '</strong>'
@@ -117,7 +134,7 @@ export function openAppDetail(card) {
       + '</div>'
       + '<div class="app-detail-service-actions">'
       + (isRunning ? '<button type="button" class="app-detail-svc-btn" data-app-svc="open">' + svg('external', 13) + '<span>打开</span></button>' : '')
-      + '<button type="button" class="app-detail-svc-btn is-primary" data-app-svc="restart"' + (isRestarting ? ' disabled' : '') + '>' + svg('restart', 13) + '<span>' + actionLabel + '</span></button>'
+      + (isRunning ? '' : '<button type="button" class="app-detail-svc-btn is-primary" data-app-svc="start"' + (isStarting ? ' disabled' : '') + '>' + svg(isStarting ? 'loading' : 'start', 13) + '<span>' + (isStarting ? '启动中…' : '启动服务') + '</span></button>')
       + (isRunning ? '<button type="button" class="app-detail-svc-btn" data-app-svc="stop">' + svg('stop', 12) + '<span>停止</span></button>' : '')
       + '</div></div>';
   };
@@ -140,23 +157,16 @@ export function openAppDetail(card) {
     var mount = overlay && overlay.querySelector('#appDetailServiceMount');
     if (mount) mount.innerHTML = serviceBarHtml();
   };
+  overlay.addEventListener('service-change', function (event) {
+    if (event.detail === svc) rerenderSvc();
+  });
   overlay.addEventListener('click', function (event) {
     if (event.target === overlay || event.target.closest('[data-app-detail-close]')) { closeDetail(); return; }
     var svcBtn = event.target.closest('[data-app-svc]');
     if (svcBtn) {
       var act = svcBtn.getAttribute('data-app-svc');
-      if (act === 'restart') {
-        var wasInactive = svc.status === 'stopped' || svc.status === 'never';
-        svc.starting = wasInactive;
-        svc.status = 'restarting';
-        rerenderSvc();
-        setTimeout(function () {
-          if (!svc.port) svc.port = allocatePort(info.name);
-          svc.status = 'running';
-          svc.starting = false;
-          rerenderSvc();
-          toast('「' + info.name + '」服务已' + (wasInactive ? '启动' : '重启') + '（http://localhost:' + svc.port + '）', 'success');
-        }, 900);
+      if (act === 'start') {
+        startService(info.name, svc);
       } else if (act === 'stop') {
         svc.status = 'stopped';
         rerenderSvc();
@@ -193,11 +203,10 @@ function openMenu(button) {
   closeMenu();
   var card = button.closest('.app-card');
   var cardSvc = getServiceState(cardInfo(card).name);
-  var svcLabel = cardSvc.status === 'running' ? '重启服务' : '启动服务';
   menu = document.createElement('div');
   menu.className = 'app-card-menu';
   menu.setAttribute('role', 'menu');
-  menu.innerHTML = '<button type="button" role="menuitem" data-app-act="restart">' + svg('restart', 14) + svcLabel + '</button>'
+  menu.innerHTML = (canStart(cardSvc) ? '<button type="button" role="menuitem" data-app-act="start">' + svg('start', 14) + '启动服务</button>' : '')
     + '<button type="button" role="menuitem" data-app-act="edit">' + svg('edit', 14) + '编辑</button>'
     + '<button type="button" role="menuitem" data-app-act="delete">' + svg('trash', 14) + '删除</button>';
   document.body.appendChild(menu);
@@ -210,18 +219,8 @@ function openMenu(button) {
     var item = event.target.closest('[data-app-act]');
     if (!item) return;
     closeMenu();
-    if (item.dataset.appAct === 'restart') {
-      var info = cardInfo(card), svc = getServiceState(info.name);
-      var wasInactive = svc.status === 'stopped' || svc.status === 'never';
-      svc.starting = wasInactive;
-      svc.status = 'restarting';
-      toast('正在' + (wasInactive ? '启动' : '重启') + '「' + info.name + '」服务…');
-      setTimeout(function () {
-        if (!svc.port) svc.port = allocatePort(info.name);
-        svc.status = 'running';
-        svc.starting = false;
-        toast('「' + info.name + '」服务已' + (wasInactive ? '启动' : '重启') + '（http://localhost:' + svc.port + '）', 'success');
-      }, 900);
+    if (item.dataset.appAct === 'start') {
+      startService(cardInfo(card).name, cardSvc);
     } else if (item.dataset.appAct === 'edit') editCard(card);
     else deleteCard(card);
   });
@@ -257,7 +256,13 @@ function editCard(card) {
       }
       desc.textContent = description;
     } else desc?.remove();
-    card.closest('.apps-grid').dispatchEvent(new Event('lingee:apps-changed'));
+    const grid = card.closest('.apps-grid');
+    if (name !== info.name || description !== info.desc) {
+      const now = new Date();
+      card.dataset.updatedAt = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+      grid.querySelector('.apps-list-head').after(card);
+    }
+    grid.dispatchEvent(new Event('lingee:apps-changed'));
     close();
     toast('已保存', 'success');
   });

@@ -1,6 +1,7 @@
 import purchasePreviewTemplate from '../../../artifacts/cosmic-team-purchase-preview.html?raw';
 import tokensCss from '../../../styles/tokens.css?raw';
 import { $, $$, focusAtEnd } from '../../core/dom.js';
+import { renderMcpList } from './mcp-list.js';
 import { syncTogglePreviewBtn } from '../chat.js';
 /* 对话：产物预览页签、MCP 列表、预览视口（拆自 composer.js） */
 
@@ -97,14 +98,14 @@ export function closePurchaseDevelopmentPreview(){
 const capabilityEmptyCopy = new Map([
   ['api', {
     title: '暂无开放 API',
-    description: '创建开放 API，让第三方应用安全调用你的服务',
+    description: '创建开放 API，供外部系统查询、新增或更新表单数据。',
     label: '创建开放 API',
     prompt: '为当前表单创建开放 API，先确认使用场景、请求参数和访问权限。',
   }],
   ['mcp', {
-    title: '为应用创建 MCP',
-    description: '通过 MCP，让智能体访问并操作你的应用',
-    label: '创建 MCP',
+    title: '暂无 MCP 工具',
+    description: '将查询、提交等操作封装为工具，供授权的 MCP 客户端调用。',
+    label: '创建 MCP 工具',
     prompt: '为当前表单创建 MCP 工具，先确认工具用途、输入参数和访问权限。',
   }],
 ]);
@@ -112,11 +113,14 @@ const capabilityEmptyCopy = new Map([
 function updateCapabilityEmptyState(tab) {
   const panel = $('#previewCapabilityEmpty');
   if (!panel) return;
-  const copy = capabilityEmptyCopy.get(tab);
+  const tools = $('#previewBodyMcp');
+  const hasTools = tab === 'mcp' && !!tools?.querySelector('#mcpList');
+  tools?.classList.toggle('hidden', !hasTools);
+  const copy = !hasTools && capabilityEmptyCopy.get(tab);
   panel.classList.toggle('hidden', !copy);
   if (!copy) return;
   $$('[data-capability-illustration]', panel).forEach(illustration => {
-    illustration.hidden = illustration.dataset.capabilityIllustration !== tab;
+    illustration.toggleAttribute('hidden', illustration.dataset.capabilityIllustration !== tab);
   });
   $('[data-capability-learn]', panel).hidden = tab !== 'mcp';
   $('[data-capability-title]', panel).textContent = copy.title;
@@ -127,6 +131,7 @@ function updateCapabilityEmptyState(tab) {
 }
 
 export function initCapabilityEmptyState() {
+  renderMcpList();
   $('[data-capability-create]')?.addEventListener('click', function () {
     const editor = $('#chatInput');
     if (!editor?.isContentEditable) return;

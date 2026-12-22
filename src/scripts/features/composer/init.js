@@ -350,6 +350,13 @@ function initComposer() {
       if(body) body.classList.toggle('vp-mobile',mobile);
     });
   }
+  // 表单和演示使用内联文档，切换到 URL 预览时让新的 src 生效。
+  const previewFrame = $('#chatPreviewFrame');
+  if (previewFrame) {
+    new MutationObserver(() => {
+      if (previewFrame.hasAttribute('src')) previewFrame.removeAttribute('srcdoc');
+    }).observe(previewFrame, { attributes: true, attributeFilter: ['src'] });
+  }
   if(previewUrlInput){
     previewUrlInput.addEventListener('focus',function(){ this.select(); });
     previewUrlInput.addEventListener('keydown',function(e){

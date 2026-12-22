@@ -1,4 +1,5 @@
 @import './cosmic-directory.css';
+@import './cosmic-asset-preview.css';
 /* 苍穹开发资产（按对象列表）、全量文档弹窗与统一 WorkItem 编排卡片
    遵循 DESIGN.md 目标视觉与 tokens.css 令牌 */
 
@@ -418,12 +419,6 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   border-top: 1px solid var(--divider);
 }
 
-.ca-env-head {
-  padding: 6px 10px 4px;
-  font-size: var(--font-size-12);
-  color: var(--text-secondary);
-}
-
 .ca-app-caret {
   width: 12px;
   height: 12px;
@@ -557,7 +552,7 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   }
 }
 
-.ca-object-card .ca-tag-gray { background: var(--fill-1); }
+.ca-object-card .ca-tag-gray { background: var(--fill-1); padding-inline: 4px; }
 
 .ca-card-more:hover,
 .ca-card-more:has(+ :popover-open) { background: var(--hover); color: var(--text-title); }
@@ -566,7 +561,7 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 .ca-object-card header {
   display: grid;
   grid-template-columns: minmax(0, auto) auto minmax(28px, 1fr);
-  gap: 8px;
+  gap: 4px;
 }
 @container ca-cards (width < 240px) {
   .ca-object-card header { grid-template-columns: minmax(0, 1fr) 28px; }
@@ -595,17 +590,13 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   color: var(--text-title);
 }
 
-.ca-object-card .ca-obj-code-btn {
+.ca-object-card .ca-card-code {
+  font-family: Monaco, Menlo, monospace;
   color: var(--text-secondary);
   align-self: flex-start;
   font-size: var(--font-size-12);
   max-width: 100%;
   overflow-wrap: anywhere;
-}
-
-.ca-object-card .ca-obj-code-btn:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 
 #cosmicAssetsPanel:not(.cad-collapsed) .ca-card-app { display: none; }
@@ -886,17 +877,15 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   table-layout: fixed;
 }
 
-.ca-session-table th:nth-child(2),
 .ca-task-table th:nth-child(3) {
   width: 120px;
 }
 
-.ca-session-table th:nth-child(3),
 .ca-task-table th:nth-child(4) {
   width: 96px;
 }
 
-.ca-session-table th:nth-child(4) {
+.ca-session-table th:nth-child(2) {
   width: 132px;
 }
 
@@ -1113,148 +1102,6 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 }
 
 /* 资产文件内容预览 */
-.ca-file-view {
-  padding: 16px 24px 20px;
-}
-
-.ca-file-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--divider);
-}
-
-.ca-file-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  flex: none;
-  height: 28px;
-  padding: 0 6px 0 2px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  font: inherit;
-  font-size: var(--font-size-12);
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color .15s, background .15s;
-}
-
-.ca-file-back:hover {
-  color: var(--text);
-  background: var(--hover);
-}
-
-.ca-file-back:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.ca-file-back-ic {
-  width: 14px;
-  height: 14px;
-}
-
-.ca-file-info {
-  min-width: 0;
-}
-
-.ca-file-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: var(--font-size-16);
-  font-weight: 600;
-  color: var(--text);
-}
-
-.ca-file-title span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ca-file-meta {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 4px;
-  font-size: var(--font-size-12);
-  line-height: 18px;
-  color: var(--text-secondary);
-}
-
-.ca-file-content {
-  padding-top: 16px;
-  font-size: var(--font-size-14);
-  line-height: 22px;
-  color: var(--text);
-}
-
-.ca-file-content p {
-  margin: 0 0 8px;
-}
-
-.ca-file-content p:last-child {
-  margin-bottom: 0;
-}
-
-.ca-file-h {
-  margin: 20px 0 8px;
-  font-size: var(--font-size-16);
-  line-height: 24px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.ca-file-h1 {
-  margin: 0 0 12px;
-  font-size: var(--font-size-18);
-  line-height: 28px;
-}
-
-.ca-file-h:first-child {
-  margin-top: 0;
-}
-
-.ca-file-content ul,
-.ca-file-content ol {
-  margin: 0 0 8px;
-  padding-left: 20px;
-}
-
-.ca-file-content li {
-  margin-bottom: 4px;
-}
-
-.ca-file-content code {
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--fill-1);
-  font-family: Monaco, Menlo, monospace;
-  font-size: var(--font-size-12);
-}
-
-.ca-file-pre {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--fill-1);
-  font-family: Monaco, Menlo, monospace;
-  font-size: var(--font-size-12);
-  line-height: 20px;
-  white-space: pre-wrap;
-  overflow-x: auto;
-}
-
-.ca-file-empty {
-  color: var(--text-secondary);
-}
-
 .ca-doc-icon {
   flex: none;
   width: 24px;

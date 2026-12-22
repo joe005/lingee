@@ -205,7 +205,11 @@
   .cosmic-skill-picker .tk-mention-empty { color: var(--text-secondary); }
   #chatInput .cosmic-form-context {
     box-sizing: border-box;
-    flex-wrap: wrap;
+    max-width: calc(100% - 8px);
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: var(--font-size-12);
     cursor: default;
   }
   #chatInput .cosmic-form-context .ctag-label + .ctag-label {

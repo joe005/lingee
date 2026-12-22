@@ -1,0 +1,33 @@
+<template id="caAssetPreview">
+  <dialog class="ca-reader" aria-labelledby="caReaderTitle">
+    <header class="ca-reader-bar">
+      <button type="button" data-reader-back autofocus aria-label="返回资产列表" title="返回资产列表">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>返回
+      </button>
+      <div class="ca-reader-name"><img alt="" width="24" height="24"><strong id="caReaderTitle"></strong></div>
+      <div class="ca-reader-tools">
+        <button type="button" data-outline aria-controls="caOutline">目录</button>
+        <div class="ca-reader-switch" role="group" aria-label="预览内容">
+          <button type="button" data-page>原型</button>
+          <button type="button" data-notes>说明</button>
+        </div>
+        <div class="ca-reader-scale" role="group" aria-label="原型缩放">
+          <button type="button" data-minus aria-label="缩小" title="缩小"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button type="button" data-reset title="重置为 100%">100%</button>
+          <button type="button" data-plus aria-label="放大" title="放大"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+          <button type="button" data-portal aria-label="在新标签页打开" title="在新标签页打开"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6m0-6L10 14m0-9H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-5"/></svg></button>
+        </div>
+      </div>
+      <div class="ca-reader-pager">
+        <button type="button" data-prev aria-label="上一个文件" title="上一个文件"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+        <span aria-live="polite"></span>
+        <button type="button" data-next aria-label="下一个文件" title="下一个文件"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      </div>
+    </header>
+    <div class="ca-reader-body">
+      <nav id="caOutline" aria-label="章节目录"></nav>
+      <div class="ca-reader-scroll" tabindex="0"><article class="ca-file-content"></article></div>
+      <div class="ca-reader-web"></div>
+    </div>
+  </dialog>
+</template>

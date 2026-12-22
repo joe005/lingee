@@ -275,7 +275,7 @@
 }
 #view-apps .is-list .app-card::after {
   grid-area: 1 / 3;
-  content: attr(data-created-at);
+  content: attr(data-updated-at);
   color: var(--text-secondary);
 }
 #view-apps .is-list .app-card .app-card-more {

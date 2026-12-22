@@ -1,6 +1,7 @@
+import { openAssetPreview } from './cosmic-asset-preview.js';
 import { initCosmicDirectory, initObjectActions, groupOf } from './cosmic-directory.js';
 import { $, $$, focusAtEnd } from '../core/dom.js';
-import { fileExtension, fileTypeIcon } from '../core/file-type-icon.js';
+import { fileTypeIcon } from '../core/file-type-icon.js';
 import { toast } from '../core/toast.js';
 import { setNavActive, showView } from '../core/view.js';
 import { selectChatApp } from './attach-app.js';
@@ -572,14 +573,6 @@ function navigateToTask(task) {
   document.dispatchEvent(new CustomEvent('lingee:collab-nav', { detail: { tab: 'tasks', taskId:task.id } }));
 }
 
-function openCollabTaskForObject(obj) {
-  if (!obj) return;
-  const code = obj.collab?.taskId;
-  const task = objectRelatedTasks(obj).find(t => matchesCollabTaskId(t, code));
-  if (task) navigateToTask(task);
-  else openObjectPreviewInChat(obj);
-}
-
 /* 预览模板：有元数据模板的对象按编码精确匹配，其余对象用名称生成动态表单，避免标题显示编码 */
 function objectPreviewTemplate(obj) {
   if (obj.template) return obj.template;
@@ -703,10 +696,6 @@ function objectCardIcon(kind) {
   return `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
 }
 
-function docIconLabel(title) {
-  return fileExtension(title).toUpperCase() || 'FILE';
-}
-
 function docFileIcon(title) {
   return '<img class="ca-doc-icon" src="' + fileTypeIcon(title) + '" alt="">';
 }
@@ -736,7 +725,7 @@ function openObjectDetailModal(obj) {
   const checkedDocs = new Set();
   let docSortKey = '';
   let docSortDir = 'asc';
-  let previewDocId = '';
+  let reader = null;
 
   const overlay = document.createElement('div');
   overlay.className = 'ca-doc-overlay';
@@ -777,14 +766,11 @@ function openObjectDetailModal(obj) {
     if (!rows.length) { bodyEl.innerHTML = '<div class="ca-empty">暂无相关会话</div>'; return; }
     bodyEl.innerHTML = '<div class="ca-detail-docs">'
       + '<table class="ca-table ca-detail-table ca-session-table">'
-      +   '<thead><tr><th>会话名称</th><th>类型</th><th>对话轮次</th><th>最近更新</th></tr></thead>'
+      +   '<thead><tr><th>会话名称</th><th>最近更新</th></tr></thead>'
       +   '<tbody>' + rows.map(function (session) {
-            const rounds = session.exchanges?.length || 0;
             const when = session.updatedAt || '—';
             return '<tr class="ca-detail-row">'
               + '<td><button type="button" class="ca-row-link" data-detail-session="' + esc(session.id) + '">' + esc(session.title) + '</button></td>'
-              + '<td>' + (session.taskId ? '协作任务会话' : '开发会话') + '</td>'
-              + '<td class="ca-num-col">' + rounds + '</td>'
               + '<td class="ca-num-col">' + esc(when) + '</td>'
               + '</tr>';
           }).join('') + '</tbody>'
@@ -856,84 +842,6 @@ function openObjectDetailModal(obj) {
     return '<th data-doc-sort="' + key + '"' + (on ? ' class="sorted"' : '') + '>' + label + mark + '</th>';
   }
 
-  function docInline(text) {
-    return esc(text)
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/`([^`]+)`/g, '<code>$1</code>');
-  }
-
-  function renderDocMarkup(doc) {
-    const raw = String(doc.content || '');
-    const title = String(doc.title || '');
-    if (/\.(js|ts|java|json|sql|xml|css|ks|kws|kwp|py)$/i.test(title)) {
-      return '<pre class="ca-file-pre">' + esc(raw) + '</pre>';
-    }
-    const out = [];
-    let list = '';
-    const closeList = function () {
-      if (list) { out.push('</' + list + '>'); list = ''; }
-    };
-    raw.split(/\r?\n/).forEach(function (line) {
-      const text = line.trim();
-      if (!text) { closeList(); return; }
-      const head = text.match(/^(#{1,6})\s+(.+)$/);
-      if (head) {
-        closeList();
-        const lvl = head[1].length;
-        const tag = lvl === 1 ? 'h3' : 'h4';
-        out.push('<' + tag + ' class="ca-file-h' + (lvl === 1 ? ' ca-file-h1' : '') + '">' + docInline(head[2]) + '</' + tag + '>');
-        return;
-      }
-      const bullet = text.match(/^[-*]\s+(.+)$/);
-      if (bullet) {
-        if (list !== 'ul') { closeList(); list = 'ul'; out.push('<ul>'); }
-        out.push('<li>' + docInline(bullet[1]) + '</li>');
-        return;
-      }
-      const ordered = text.match(/^\d+[.)]\s+(.+)$/);
-      if (ordered) {
-        if (list !== 'ol') { closeList(); list = 'ol'; out.push('<ol>'); }
-        out.push('<li>' + docInline(ordered[1]) + '</li>');
-        return;
-      }
-      closeList();
-      out.push('<p>' + docInline(text) + '</p>');
-    });
-    closeList();
-    return out.join('') || '<p class="ca-file-empty">该文件暂无内容</p>';
-  }
-
-  function renderDocPreview() {
-    const doc = (obj.docs || []).find(function (d) { return d.id === previewDocId; });
-    if (!doc) { previewDocId = ''; renderAssets(); return; }
-    bodyEl.innerHTML = ''
-      + '<div class="ca-file-view">'
-      +   '<div class="ca-file-head">'
-      +     '<button type="button" class="ca-file-back" data-doc-back>'
-      +       '<svg class="ca-file-back-ic" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.8 3.5 5.3 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-      +       '<span>返回</span>'
-      +     '</button>'
-      +     '<div class="ca-file-info">'
-      +       '<div class="ca-file-title">' + docFileIcon(doc.title) + '<span>' + esc(doc.title) + '</span></div>'
-      +       '<div class="ca-file-meta">'
-      +         '<span>' + esc(doc.type) + '</span>'
-      +         '<span>' + esc(docIconLabel(doc.title)) + '</span>'
-      +         '<span>' + esc(doc.updatedAt || '') + '</span>'
-      +         '<span>' + esc(docSizeText(doc)) + '</span>'
-      +       '</div>'
-      +     '</div>'
-      +   '</div>'
-      +   '<div class="ca-file-content">' + renderDocMarkup(doc) + '</div>'
-      + '</div>';
-    $$('[data-doc-back]', bodyEl).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        previewDocId = '';
-        renderBody();
-      });
-    });
-    updateAssetActions();
-  }
-
   function renderAssets() {
     const rawDocs = obj.docs || [];
     if (!rawDocs.length) { bodyEl.innerHTML = '<div class="ca-empty">暂无会话产出资产</div>'; updateAssetActions(); return; }
@@ -1003,8 +911,12 @@ function openObjectDetailModal(obj) {
     $$('[data-doc-open]', bodyEl).forEach(function (btn) {
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
-        previewDocId = btn.getAttribute('data-doc-open') || '';
-        renderBody();
+        docMenu.hidden = true;
+        reader = openAssetPreview(docs, btn.dataset.docOpen);
+        reader.addEventListener('close', () => {
+          reader = null;
+          btn.focus({ preventScroll: true });
+        }, { once: true });
       });
     });
     updateAssetActions();
@@ -1019,7 +931,7 @@ function openObjectDetailModal(obj) {
   function updateAssetActions() {
     const docs = obj.docs || [];
     const checked = docs.filter(function (d) { return checkedDocs.has(d.id); });
-    const showAdd = activeTab === 'assets' && !previewDocId && checked.length > 0;
+    const showAdd = activeTab === 'assets' && checked.length > 0;
     if (addBtn) addBtn.hidden = !showAdd;
     if (footEl) footEl.hidden = !showAdd;
     bodyEl.classList.toggle('has-float', showAdd);
@@ -1087,7 +999,6 @@ function openObjectDetailModal(obj) {
     updateAssetActions();
     if (activeTab === 'sessions') renderSessions();
     else if (activeTab === 'tasks') renderTasks();
-    else if (previewDocId) renderDocPreview();
     else renderAssets();
   }
 
@@ -1098,7 +1009,7 @@ function openObjectDetailModal(obj) {
   function onEsc(e) {
     if (e.key !== 'Escape') return;
     e.preventDefault();
-    if (previewDocId) { previewDocId = ''; renderBody(); return; }
+    if (reader?.open) { reader.close(); return; }
     close();
   }
 
@@ -1110,7 +1021,6 @@ function openObjectDetailModal(obj) {
     if (tabBtn) {
       activeTab = tabBtn.getAttribute('data-ca-detail-tab');
       checkedDocs.clear();
-      previewDocId = '';
       docMenu.hidden = true;
       $$('[data-ca-detail-tab]', overlay).forEach(function (b) {
         const on = b === tabBtn;
@@ -1164,7 +1074,7 @@ export function initCosmicAssets() {
       envAlert.hidden = !isWarn;
     }
     if (envMenu) {
-      envMenu.innerHTML = '<div class="ca-env-head">开发环境</div>' + envs.map(function (e) {
+      envMenu.innerHTML = envs.map(function (e) {
         const isActive = active && e.name === active.name;
         const meta = e.pending ? '<span class="ca-env-opt-meta">需重新授权</span>' : '';
         return '<button type="button" class="ca-env-opt' + (isActive ? ' active' : '') + '" data-ca-env="' + esc(e.name) + '">'
@@ -1343,12 +1253,6 @@ export function initCosmicAssets() {
     }
 
     function renderObject(o) {
-      const collab = o.collab;
-      const isCollabActive = !!(collab && collab.active);
-      const nameActionAttr = isCollabActive
-        ? 'data-obj-task="' + esc(o.id) + '"'
-        : 'data-obj-dev="' + esc(o.id) + '"';
-      const code = '<button type="button" class="ca-obj-code-btn" ' + nameActionAttr + '>' + esc(o.code) + '</button>';
       if (cards) {
         return '<article class="ca-object-card">'
           + `<header><button type="button" class="ca-card-title" data-obj-detail="${esc(o.id)}" aria-label="查看详情 · ${esc(o.name)}">${objectCardIcon(o.kind)}<span>${esc(o.name)}</span></button><span class="ca-tag ca-tag-gray">${esc(o.kind)}</span>
@@ -1360,13 +1264,14 @@ export function initCosmicAssets() {
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 21 5-1 13-13-4-4L4 16zM14 6l4 4"/></svg>编辑
                 </button>
               </div></header>`
-          + code
+          + '<span class="ca-card-code">' + esc(o.code) + '</span>'
           + '<footer><span>' + (scopedApp
             ? '<span class="ca-card-app">' + esc(o.app) + ' · </span>' + esc(groupOf(o))
             : esc(o.app)) + '</span>'
           + '<span class="ca-obj-time" title="更新时间">' + esc(o.updatedAt) + '</span></footer>'
           + '</article>';
       }
+      const code = '<button type="button" class="ca-obj-code-btn" data-obj-detail="' + esc(o.id) + '">' + esc(o.code) + '</button>';
       return '<tr>'
         + '<td><button type="button" class="ca-obj-name" data-obj-detail="' + esc(o.id) + '" aria-label="查看详情 · ' + esc(o.name) + '">' + esc(o.name) + '</button></td>'
         + '<td>' + code + '</td>'
@@ -1380,24 +1285,10 @@ export function initCosmicAssets() {
     }
     container.innerHTML = rows.map(renderObject).join('');
 
-    $$('[data-obj-task]', container).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const obj = COSMIC_OBJECTS.find(x => x.id === btn.getAttribute('data-obj-task'));
-        openCollabTaskForObject(obj);
-      });
-    });
-
     $$('[data-obj-detail]', container).forEach(function (btn) {
       btn.addEventListener('click', function () {
         const obj = COSMIC_OBJECTS.find(x => x.id === btn.getAttribute('data-obj-detail'));
         if (obj) openObjectDetailModal(obj);
-      });
-    });
-
-    $$('[data-obj-dev]', container).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const obj = COSMIC_OBJECTS.find(x => x.id === btn.getAttribute('data-obj-dev'));
-        if (obj) openObjectPreviewInChat(obj);
       });
     });
 

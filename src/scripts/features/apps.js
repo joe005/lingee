@@ -250,7 +250,7 @@ export function initApps() {
   var generalAppsGrid = $('#view-apps .apps-grid');
   if (generalAppsGrid) {
     $$('.app-card', generalAppsGrid)
-      .sort((a, b) => (Date.parse(b.dataset.createdAt) || 0) - (Date.parse(a.dataset.createdAt) || 0))
+      .sort((a, b) => (Date.parse(b.dataset.updatedAt) || 0) - (Date.parse(a.dataset.updatedAt) || 0))
       .forEach(card => generalAppsGrid.appendChild(card));
   }
   initAppCardMenus();

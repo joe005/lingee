@@ -104,7 +104,7 @@
 .cad-node {
   display: flex;
   align-items: center;
-  padding: 0 4px 0 32px;
+  padding: 0 4px 0 42px;
   border-radius: 8px;
 }
 .cad-node > button, .cad-content button {
@@ -118,7 +118,8 @@
 .cad-node .cad-name {
   flex: 1;
   min-width: 0;
-  padding: 6px 0;
+  padding: 0;
+  height: 36px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -217,9 +218,6 @@
 .cad-content button svg { color: var(--text-secondary); }
 .cad-content button small { margin-left: auto; }
 
-@media (max-width: 900px) {
-  .cad-node { padding-left: 24px; }
-}
 
 .cad-divider { display: none; }
 #cosmicAssetsPanel.is-directory .cad-divider {
@@ -242,7 +240,8 @@
   width: 1px;
   background: var(--divider);
 }
-.cad-resize:is(:hover,:focus-visible,.dragging)::before {
+.cad-resize:hover::before { background: var(--border-focus); }
+.cad-resize:is(:focus-visible,.dragging)::before {
   background: var(--brand);
   width: 2px;
 }
@@ -279,7 +278,7 @@
   stroke-linejoin: round;
   flex: none;
 }
-.cad-node:has(.cad-expand:not([hidden])) { padding-left: 10px; gap: 2px; }
+.cad-node:has(.cad-expand:not([hidden])) { padding-left: 20px; gap: 2px; }
 :is(.cad-node,.cad-root) .cad-expand:not([hidden]) {
   display: grid;
   place-items: center;
@@ -291,7 +290,8 @@
 .cad-children button {
   display: block;
   width: 100%;
-  padding: 6px 8px 6px 48px;
+  padding: 0 8px 0 58px;
+  height: 36px;
   background: transparent;
   border: 0;
   border-radius: 8px;
@@ -353,15 +353,15 @@
   color: inherit;
   cursor: pointer;
 }
-.cad-root .cad-cloud-name { flex: 1; height: 40px; text-align: left; font-weight: 400; }
+.cad-root .cad-cloud-name { flex: 1; height: 36px; text-align: left; font-weight: 400; }
 .cad-root .cad-all {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: 1;
-  height: 40px;
-  font-weight: 600;
+  height: 36px;
+  font-weight: 500;
 }
 .cad-root:hover { background: var(--fill-1); }
 .cad-root:has([aria-pressed="true"]) { color: var(--brand); background: var(--brand-fill); }
-#cadClouds { padding-left: 12px; }
+#cadClouds { padding-left: 16px; }
