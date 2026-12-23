@@ -29,7 +29,19 @@ export function bindDetailEvents() {
     if (e.target.closest('[data-detail-footer-edit]')) { var id = state.drawerTaskId; closeDrawer(); openNewIssueEdit(id); }
   });
   els.tkDrawerClose.addEventListener('click', closeDrawer);
-  els.tkDrawerClickaway.addEventListener('click', closeDrawer);
+  els.tkDrawerClickaway.addEventListener('click', function (event) {
+    // 只允许看板上可见的卡片切换详情，不穿透触发 AI 执行、菜单等操作。
+    if (!pageState.drawerFloating && !event.ctrlKey && !event.metaKey) {
+      const hit = document.elementsFromPoint(event.clientX, event.clientY).find(node => node !== els.tkDrawerClickaway);
+      const card = hit?.closest('.tk-card[data-task-id]');
+      const control = hit?.closest('button, a, input, select, [role="button"]');
+      if (card && els.tkBoardScroll.contains(card) && (!control || control.dataset.listTaskAction === 'free')) {
+        const id = Number(card.dataset.taskId);
+        if (id !== state.drawerTaskId) return openDrawer(id);
+      }
+    }
+    closeDrawer();
+  });
   els.tkDrawerMore.addEventListener('click', function (e) {
     e.stopPropagation();
     var openMenu = document.querySelector('.tk-drawer-more-menu');

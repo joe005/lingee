@@ -1,3 +1,4 @@
+import {wireTemplates,chosenTemplate} from './quality-templates.js';
 import { freeStart } from './page/free-flow.js';
 import { capabilityOptions, capabilityExecutor, capabilityList, capabilityTaskError } from '../collab/capability-config.js';
 import { wsMemberIds, canCreateTaskIn } from '../manager/workspaces.js';
@@ -774,8 +775,8 @@ async function createTask(startNow) {
     status: 'backlog', priority: byId('niuPriority').value, dueDate: copiedTaskFields?.dueDate || '',
     assignee: owner, createdBy: tkCurrentUserId(), project, teamId, expertId, labels: copiedTaskFields?.labels || [], module: copiedTaskFields?.module || '',
     executionPlan: free ? [] : draftStages.map(stage => ({ ...stage })),
-    ...(free ? { freeFlow: freeStart(team.name, agents, [personName(project,owner), ...tkPeopleInProject(project)
-      .filter(p => p.id !== owner && (!workspace || wsMemberIds(scopeProject,workspace).includes(p.id))).map(p => p.name)], description) } : {}),
+    ...(free ? { freeFlow: {template:chosenTemplate(byId('lfTemplates'),team.name),...freeStart(team.name, agents, [personName(project,owner), ...tkPeopleInProject(project)
+      .filter(p => p.id !== owner && (!workspace || wsMemberIds(scopeProject,workspace).includes(p.id))).map(p => p.name)], description) } } : {}),
     planStatus: 'draft',
   });
   if (created) {
@@ -949,6 +950,7 @@ export function initNewIssueUI(renderCallback, detailCallback) {
   byId('niuPersonSearch').addEventListener('input', renderPersonOptions);
   byId('lfMode').addEventListener('change', () => {
     const free = byId('lfFree').checked;
+    if(free) wireTemplates(byId('lfTemplates'),taskTeamOf(currentTask())?.name,true);
     byId('niuCreateStart').hidden = free;
     byId('niuCreateSubmit').classList.toggle('niu-button-primary', free);
     byId('niuCreateSubmit').textContent = free ? '创建并安排' : '保存';
@@ -966,6 +968,7 @@ export function initNewIssueUI(renderCallback, detailCallback) {
   byId('niuSmartSubmit').addEventListener('click', submitSmartCreate);
   byId('niuSmartProject').addEventListener('change', event => selectProject(event.target.value));
   byId('niuTeam').addEventListener('change', () => {
+    if(byId('lfFree').checked) wireTemplates(byId('lfTemplates'),taskTeamOf(currentTask())?.name,true);
     /* 已启动任务的类型锁定；未启动编辑换团队时保留当前所选类型 */
     const editing = editingTask();
     syncFlowOptions(editing ? byId('niuType').value || editing.issueType : '需求');

@@ -2,6 +2,7 @@
 export function initBoardPointerDrag(board, handlers) {
   var session = null;
   var suppressClick = false;
+  const dragThreshold = 10;
   function targetColumn(x, y) {
     var col = document.elementFromPoint(x, y)?.closest('.tk-board-col-body');
     return col && board.contains(col) ? col : null;
@@ -13,7 +14,7 @@ export function initBoardPointerDrag(board, handlers) {
     if (board.hasPointerCapture(drag.pointerId)) board.releasePointerCapture(drag.pointerId);
     drag.card.draggable = drag.wasDraggable;
     if (!drag.ghost) return;
-    suppressClick = true;
+    suppressClick = !cancelled;
     var col = cancelled ? null : targetColumn(drag.x, drag.y);
     var moved = col && col !== drag.source && handlers.drop({
       target:col, clientX:drag.x, clientY:drag.y, preventDefault:function () {},
@@ -32,7 +33,7 @@ export function initBoardPointerDrag(board, handlers) {
   }
   board.addEventListener('pointerdown', function (event) {
     suppressClick = false;
-    if (event.button !== 0 || !event.isPrimary || event.target.closest('button,input,select,a,[role="button"]')) return;
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || !event.isPrimary || event.target.closest('button,input,select,a,[role="button"]')) return;
     var card = event.target.closest('.tk-card--figma');
     if (!card) return;
     var rect = card.getBoundingClientRect();
@@ -42,9 +43,10 @@ export function initBoardPointerDrag(board, handlers) {
   });
   document.addEventListener('pointermove', function (event) {
     if (!session || event.pointerId !== session.pointerId) return;
+    if (!(event.buttons & 1) || !session.card.isConnected) return finish(true);
     var drag = session;
     drag.x = event.clientX; drag.y = event.clientY;
-    if (!drag.ghost && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < 6) return;
+    if (!drag.ghost && Math.hypot(drag.x - drag.startX, drag.y - drag.startY) < dragThreshold) return;
     event.preventDefault();
     if (!drag.ghost) {
       /* 仅拖动超过阈值后捕获；普通点击仍以卡片为目标。 */
@@ -81,6 +83,7 @@ export function initBoardPointerDrag(board, handlers) {
     }
   });
   document.addEventListener('pointerup', function (event) { if (session?.pointerId === event.pointerId) finish(false); });
+  window.addEventListener('blur', function () { finish(true); });
   document.addEventListener('pointercancel', function (event) { if (session?.pointerId === event.pointerId) finish(true); });
   board.addEventListener('dragstart', function (event) {
     if (event.target.closest('.tk-card--figma')) { event.preventDefault(); event.stopImmediatePropagation(); }

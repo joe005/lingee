@@ -72,7 +72,7 @@ function renderTaskListRow(t, opts, context) {
       + '<div class="tk-list-stage-summary' + (t.status === 'done' ? ' is-done' : '') + '"><span>' + e(progress.name) + '</span><b>' + (progress.index + 1) + '/' + progress.total + '</b></div>'
       + '<div class="tk-list-stage-track">' + steps + '<b class="tk-list-stage-count">' + (progress.index + 1) + '/' + progress.total + '</b></div></div>'
     : '<span class="tk-list-stage-empty">—</span>';
-  if (t.freeFlow) stageHtml = '<span class="tk-list-stage-empty">自由协作 · ' + e(t.freeFlow.members[t.freeFlow.current].name) + '</span>';
+  if (t.freeFlow) stageHtml = '<span class="tk-list-stage-empty">自由协作 · ' + e(t.freeFlow.members[t.freeFlow.pending?.by ?? t.freeFlow.current].name) + '</span>';
   var descText = String(t.desc || '').replace(/\s+/g, ' ');
   var hintTitle = info.hint + (descText ? '：' + descText : '');
   var cardAction = taskCardAction(t);

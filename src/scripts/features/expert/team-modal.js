@@ -18,6 +18,7 @@ import { hideAssetEditorPanel, showAssetEditorPanel } from './editor-panel.js';
 
 
 /* ---------- 智能体团队配置弹窗 ---------- */
+import {wireTemplates} from '../tasks-v2/quality-templates.js';
 var teamModal=$('#teamModal'), teamDraft=null, teamEditingId=null, teamModalTab='info', teamStageScenarioId='feature', teamEditMode=false;
 /* 面板头部的保存状态：改过任何字段就切换成「未保存」，保存或还原后回到「已保存」 */
 function setTeamPanelBadge(dirty){
@@ -55,6 +56,7 @@ function populateTeamModal(id,editing){
   teamModal.querySelector('[data-team-tab="info"]').textContent=teamEditMode?'基本信息':'概览';
   teamModal.querySelector('[data-team-tab="commands"]').classList.toggle('hidden',!teamEditMode);
   teamEditingId=id;
+  wireTemplates(teamModal.querySelector('[data-team-pane="quality"]'),t.name);
   teamStageScenarioId='feature';
   teamDraft={name:t.name,desc:t.desc,leadId:t.leadId,members:t.members.slice(),stages:t.stages,preset:layerOf('team',t)!=='personal',
                domains:(t.domains||[]).slice(),
