@@ -1,3 +1,4 @@
+import { initFreeCollab } from './free-collab.js';
 import { ensureFreeFlowExamples } from './free-flow-examples.js';
 import { initTaskCardTimes } from './page/card-time.js';
 
@@ -60,6 +61,7 @@ function syncTaskDataView() {
 }
 
 export function initTasksV2() {
+  if (new URLSearchParams(location.search).get('freeCollabDemo') === '1') initFreeCollab();
   initTaskCardTimes();
   initTaskConfirm();
   restoreTaskLabelCatalog();

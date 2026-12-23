@@ -1,0 +1,330 @@
+.fc-room input {
+  accent-color: var(--brand);
+}
+.fc-room,
+.fc-room dialog {
+  background: var(--bg);
+  color: var(--text);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  box-shadow: var(--menu-shadow);
+  margin: auto;
+  overflow: hidden;
+  font:
+    400 var(--font-size-14)/var(--line-height-14) -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    'Microsoft YaHei',
+    sans-serif;
+}
+.fc-room:not([open]),
+.fc-room dialog:not([open]) {
+  display: none;
+}
+.fc-room {
+  width: min(1160px, 96vw);
+  height: min(860px, 94vh);
+  max-height: 96vh;
+  max-width: 98vw;
+}
+.fc-room::backdrop,
+.fc-room dialog::backdrop {
+  background: var(--overlay);
+}
+.fc-room.fc-solo::backdrop {
+  background: var(--brand-fill);
+}
+.fc-room dialog {
+  width: min(520px, 92vw);
+  max-height: 90vh;
+}
+.fc-room dialog[open],
+.fc-room .fc-shell,
+.fc-room .fc-left {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.fc-room .fc-shell {
+  height: 100%;
+}
+.fc-room * {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.fc-room :is(header, footer, .fc-row, nav, .fc-person) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fc-room header,
+.fc-room footer {
+  padding: 16px 24px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--divider);
+  flex: none;
+}
+.fc-room footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--divider);
+}
+.fc-room .fc-form {
+  padding: 20px 24px;
+  overflow: auto;
+}
+.fc-room h2 {
+  font-size: var(--font-size-20);
+  line-height: 28px;
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.fc-room h3 {
+  font-size: var(--font-size-14);
+  margin: 20px 0 8px;
+  font-weight: 600;
+}
+.fc-room h3:first-child {
+  margin-top: 0;
+}
+.fc-room strong {
+  font-weight: 600;
+}
+.fc-room small,
+.fc-room dt,
+.fc-room .fc-entry {
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+}
+.fc-room .fc-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 304px;
+  min-height: 0;
+}
+.fc-room aside {
+  overflow: auto;
+  padding: 24px;
+  background: var(--fill-1);
+  border-left: 1px solid var(--border);
+}
+.fc-room dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border-hover);
+}
+.fc-room dd {
+  margin: 0;
+}
+.fc-room nav {
+  padding: 0 24px;
+  gap: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.fc-room button {
+  cursor: pointer;
+  font: inherit;
+}
+.fc-room button:focus-visible,
+.fc-room textarea:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.fc-room .niu-button {
+  border: 1px solid var(--border-hover);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.fc-room .niu-button:hover {
+  background: var(--hover);
+}
+.fc-room .niu-button-primary {
+  color: var(--bg);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+.fc-room .niu-button-primary:hover {
+  background: var(--brand-hover);
+}
+.fc-room :is(.fc-tab, .fc-active, .fc-link, .fc-portrait, .fc-person, .fc-file, .fc-quote) {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--text-muted);
+  text-align: left;
+}
+.fc-room nav button {
+  height: 44px;
+  border-bottom: 2px solid transparent;
+}
+.fc-room .fc-active {
+  border-color: var(--brand);
+  font-weight: 500;
+}
+.fc-room :is(.fc-active, .fc-link, b, nav button:hover) {
+  color: var(--brand);
+}
+.fc-room .fc-link:hover {
+  text-decoration: underline;
+}
+.fc-room .fc-tag {
+  display: inline-block;
+  color: var(--brand);
+  background: var(--brand-fill);
+  padding: 0 8px;
+  font-size: var(--font-size-12);
+  border-radius: 6px;
+}
+.fc-room .fc-feed {
+  overflow: auto;
+  flex: 1;
+  padding: 8px 24px 20px;
+}
+.fc-room article {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--divider);
+}
+.fc-room article .fc-link {
+  font-size: var(--font-size-12);
+}
+.fc-room .fc-grow {
+  flex: 1;
+  min-width: 140px;
+}
+.fc-room article .fc-grow {
+  min-width: 0;
+}
+.fc-room .fc-face {
+  border-radius: 50%;
+  display: block;
+  object-fit: cover;
+  background: var(--brand-fill);
+}
+.fc-room .fc-portrait:hover {
+  outline: 2px solid var(--brand);
+  border-radius: 50%;
+}
+.fc-room .fc-text {
+  white-space: pre-wrap;
+  margin-top: 4px;
+}
+.fc-room .fc-person {
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+}
+.fc-room .fc-person:hover,
+.fc-room .fc-quote:hover {
+  background: var(--hover);
+}
+.fc-room .fc-entry {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--divider);
+}
+.fc-room .fc-file {
+  margin: 8px 8px 4px 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border-hover);
+  font-size: var(--font-size-14);
+  max-width: 100%;
+}
+.fc-room .fc-file:before {
+  content: '▤';
+  color: var(--brand);
+  margin-right: 8px;
+}
+.fc-room .fc-file:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.fc-room .fc-quote,
+.fc-room .fc-sheet {
+  display: block;
+  white-space: pre-wrap;
+  width: 100%;
+  border-left: 2px solid var(--border-focus);
+  padding: 8px 12px;
+  margin: 8px 0;
+  background: var(--fill-1);
+}
+.fc-room .fc-compose {
+  margin: 8px 24px 20px;
+  border: 1px solid var(--border-hover);
+  border-radius: 16px;
+  padding: 12px 16px;
+  box-shadow: var(--card-shadow);
+}
+.fc-room .fc-compose:focus-within {
+  border-color: var(--brand);
+}
+.fc-room textarea {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  padding: 12px;
+  font: inherit;
+  color: var(--text);
+  border: 1px solid var(--border-hover);
+  border-radius: 12px;
+  background: var(--bg);
+  resize: vertical;
+  margin: 8px 0;
+}
+.fc-room .fc-compose textarea {
+  min-height: 44px;
+  margin: 0 0 8px;
+  padding: 0;
+  resize: none;
+  outline: 0;
+  border: 0;
+}
+.fc-room label {
+  cursor: pointer;
+  margin: 8px 0;
+}
+.fc-room [role='alert'],
+.fc-room .fc-warning {
+  color: var(--warning);
+  margin-top: 8px;
+}
+.fc-room summary {
+  cursor: pointer;
+  color: var(--brand);
+}
+@media (max-width: 800px) {
+  .fc-room .fc-grid {
+    display: block;
+    overflow: auto;
+  }
+  .fc-room .fc-left {
+    min-height: 520px;
+    height: 72vh;
+  }
+  .fc-room nav {
+    gap: 12px;
+    padding: 0 12px;
+  }
+  .fc-room .fc-feed,
+  .fc-room header {
+    padding: 12px;
+  }
+  .fc-room .fc-compose {
+    margin: 8px;
+  }
+  .fc-room aside {
+    border: 0;
+  }
+}
