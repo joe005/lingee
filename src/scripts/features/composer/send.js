@@ -1,3 +1,4 @@
+import { sendWorkSession } from './work-session.js';
 import { sendDeliveryText } from '../tasks-v2/code-delivery.js';
 import { $ } from '../../core/dom.js';
 import { toast } from '../../core/toast.js';
@@ -202,6 +203,7 @@ function chatDoSend(){
   var session = chatSessions.find(row => row.id === activeSessionId);
   const hasAttachments = Boolean(session?.draftAttachments?.length);
   if(!t&&!hasAttachments){ chatInput.focus(); return; }
+  if (session?.work) { sendWorkSession(session,t,skill); return; }
   if (session?.delivery && !hasAttachments && sendDeliveryText(session,t)) {
     chatInput.textContent = '';
     refreshChatSend();

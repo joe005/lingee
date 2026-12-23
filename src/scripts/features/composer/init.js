@@ -1,3 +1,4 @@
+import { initWorkSessions } from './work-session.js';
 import { $, $$ } from '../../core/dom.js';
 import { toast } from '../../core/toast.js';
 import { input, showView, viewChat } from '../../core/view.js';
@@ -39,6 +40,7 @@ import { initChatNextPrompts } from './next-prompts.js';
 /* 对话：initComposer / initPlusMenu 事件接线（拆自 composer.js），由 main.js 按原顺序调用 */
 
 function initComposer() {
+  initWorkSessions();
   initAskQuestion();
   initLocalEnvChat();
   initGitInstallChat();
