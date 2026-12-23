@@ -1,3 +1,4 @@
+import { ensureFreeFlowExamples } from './free-flow-examples.js';
 import { initTaskCardTimes } from './page/card-time.js';
 
 import { initBranchMergeDemo } from './branch-merge-demo.js';
@@ -65,6 +66,7 @@ export function initTasksV2() {
   tkPruneOrphanTasks();
   tkSyncPeople();
   tkEnsureCompletedDemoTask();
+  ensureFreeFlowExamples();
   initDemoOperationHistory();
   cacheEls();
   initListReviewPreviewEvents();
@@ -91,7 +93,7 @@ export function initTasksV2() {
   document.addEventListener('lingee:collab-menu-open', openCollabTaskList);
   document.addEventListener('lingee:tasks-view-enter', render);
   render();
-  document.addEventListener('lingee:auth-changed', render);
+  document.addEventListener('lingee:auth-changed', () => { ensureFreeFlowExamples(); render(); });
   updateCollabReviewBadge();
   /* 任务增删改和状态流转后统一重绘看板与徽标，避免看板保留旧数量。 */
   document.addEventListener('lingee:tasks-changed', syncTaskDataView);
@@ -105,13 +107,14 @@ export function initTasksV2() {
     tkPruneOrphanTasks();
     tkEnsureWorkspaceDemoTasks();
     tkEnsureCompletedDemoTask();
+    ensureFreeFlowExamples();
     initDemoOperationHistory();
     Object.assign(taskViewState,{activeViewId:'all',scope:'all',filters:[],search:''});
     fillSelects();render();
   });
   // 隐藏骨架在旧初始化结束后接线，不改变现有事件顺序和首屏。
   initExecutionPlan();
-  initNewIssueUI(render, function (taskId) { if (state.drawerTaskId === taskId) openDrawer(taskId); });
+  initNewIssueUI(render, function (taskId, createdFree) { if (createdFree || state.drawerTaskId === taskId) openDrawer(taskId); });
   /* 协作开发的工作台骨架改由 collab/workbench.js 初始化（main.js 紧接本函数调用） */
   initIssueNavigation({ issue: openIssueDetail });
   initBranchMergeDemo(function (task) {

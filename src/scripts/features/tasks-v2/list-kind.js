@@ -1,3 +1,4 @@
+import { freeBadge } from './page/free-flow.js';
 import { tkIsMyStageDone, tkCanStartTask, tkCurrentStageHandlerId, tkCurrentUserId, tkGetPerson, tkGetStatusName } from './data.js';
 import { taskExecutionStages } from './task-execution.js';
 import { taskConversationNeedsReply, taskConversationQuestion } from '../composer.js';
@@ -19,6 +20,12 @@ export function deliveryCard() {
 }
 
 export function taskListKind(task) {
+  if (task.freeFlow) {
+    const flow = task.freeFlow;
+    const done = flow.phase === 'done';
+    const mine = !done && task.assignee === tkCurrentUserId();
+    return {kind:done?'done':flow.phase==='running'?'running':'waiting', badge:freeBadge(flow), hint:flow.summary, action:'free', label:'查看任务', primary:mine, needsMe:mine && flow.phase !== 'running'};
+  }
   if (deliveryCard(task)) return deliveryCard(task);
   var me = tkCurrentUserId();
   var handlerId = tkCurrentStageHandlerId(task);

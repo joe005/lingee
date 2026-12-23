@@ -122,7 +122,8 @@ export function renderCard(t, opts) {
   if (!pageState.projectListMode && document.querySelector('#cv-tasks-current #tkBoardScroll') === els.tkBoardScroll) {
     var plan = taskExecutionStages(t);
     var currentStage = plan.find(function (stage) { return stage.id === (cardState.action === 'merge' ? t.pendingMerge.stageId : t.executionStageId); }) || (t.status === 'done' ? plan.at(-1) : plan[0]);
-    var agentName = taskStageAgentName(t, currentStage?.id);
+    if (t.freeFlow) currentStage = { name:'自由协作 · ' + t.freeFlow.members[t.freeFlow.pending?.by ?? t.freeFlow.current].name };
+    var agentName = t.freeFlow ? t.freeFlow.members[t.freeFlow.pending?.by ?? t.freeFlow.current].name : taskStageAgentName(t, currentStage?.id);
     var currentAgent = Object.values(EX).find(function(agent){ return agent.name === agentName; });
     var boardAvatarHtml = '<img class="tk-card-team-avatar" src="' + xav(currentAgent?.k || AV_KEYS[Math.abs(t.id) % AV_KEYS.length]) + '" alt="' + escapeHtml(agentName) + '" data-tooltip="' + escapeHtml(agentName) + '">';
     var sharedAction = taskCardAction(t);

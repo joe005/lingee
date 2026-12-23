@@ -19,6 +19,7 @@
       <div class="modal-tabs team-modal-tabs" role="tablist" aria-label="智能体团队配置">
         <button type="button" class="modal-tab team-modal-tab active" role="tab" aria-selected="true" data-team-tab="info">基本信息</button>
         <button type="button" class="modal-tab team-modal-tab" role="tab" aria-selected="false" data-team-tab="stages">开发流程</button>
+        <button type="button" class="modal-tab team-modal-tab" role="tab" aria-selected="false" data-team-tab="quality">协作模板</button>
         <button type="button" class="modal-tab team-modal-tab" role="tab" aria-selected="false" data-team-tab="commands">触发词</button>
       </div>
       <button type="button" class="team-panel-reset" id="teamResetBtn" hidden aria-label="还原为已保存内容" title="还原为已保存内容"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></svg></button>
@@ -52,6 +53,7 @@
         <div class="team-stage-scenarios" id="teamStageScenarios" role="tablist" aria-label="开发流程类型"></div>
         <div class="team-stages" id="teamStages" aria-label="开发流程"></div>
       </div>
+      <div class="team-pane hidden" data-team-pane="quality" role="tabpanel"></div>
       <div class="team-pane hidden" data-team-pane="commands" role="tabpanel">
         <section class="env-form-section">
           <div class="env-form-section-title">常见触发词</div>
