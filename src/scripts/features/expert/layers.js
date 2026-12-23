@@ -27,9 +27,23 @@ export function layerOf(kind,item){
   if(kind==='team'?item.preset:!item.mine)return 'builtin';
   return records()[kind+':'+item.id]?.workspace?'shared':'personal';
 }
+const LAYER_LABELS={builtin:'金蝶官方',shared:'企业自建',personal:'个人开发'};
+const LAYER_SHORT_LABELS={builtin:'官',shared:'企',personal:'自'};
+export function assetSourceLabel(kind,item){
+  if(!item)return '';
+  return LAYER_LABELS[layerOf(kind,item)]||'';
+}
 export function assetSourceBadge(kind,item){
+  if(!item)return '';
   const layer=layerOf(kind,item);
-  return `<span class="x-badge asset-source-badge asset-source-${layer}">${{builtin:'金蝶官方',shared:'企业自建',personal:'个人开发'}[layer]}</span>`;
+  return `<span class="x-badge asset-source-badge asset-source-${layer}">${LAYER_LABELS[layer]}</span>`;
+}
+export function assetSourceShortBadge(kind,item){
+  if(!item)return '';
+  const layer=layerOf(kind,item);
+  const full=LAYER_LABELS[layer]||'';
+  const short=LAYER_SHORT_LABELS[layer]||'';
+  return `<span class="asset-source-icon asset-source-${layer}" title="${xesc(full)}" aria-label="${xesc(full)}">${short}</span>`;
 }
 export function layerVisible(kind,item){
   if(kind==='expert'&&(item.listed===false||UNLISTED_EXPERT_IDS.has(item.id)))return false; /* 与 Lingee Build 一致：团队负责人和非团队成员不单独展示，但仍可按 id 解析 */

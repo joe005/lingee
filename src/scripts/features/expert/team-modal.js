@@ -1,5 +1,5 @@
 import { submitAssetForReview } from './asset-review.js';
-import { layerOf, layerVisible } from './layers.js';
+import { assetSourceLabel, assetSourceShortBadge, layerOf, layerVisible } from './layers.js';
 import { $, $$ } from '../../core/dom.js';
 import { requestDeleteConfirmation } from '../../core/delete-confirm.js';
 import { toast } from '../../core/toast.js';
@@ -93,8 +93,10 @@ function renderTeamModal(){
   $('#teamCount').textContent=d.members.length;
   $('#teamMembers').innerHTML = d.members.length ? d.members.map(function(id){
     var e=EX[id];
+    if(!e) return '';
     return '<div class="x-member"><img src="'+xav(e.k)+'" alt="" data-view-expert="'+id+'">'
-      +'<div class="x-member-b" data-view-expert="'+id+'"><div class="x-member-n">'+xesc(e.name)
+      +'<div class="x-member-b" data-view-expert="'+id+'"><div class="x-member-n"><span class="x-member-name" title="'+xesc(e.name)+'">'+xesc(e.name)+'</span>'
+      +assetSourceShortBadge('expert',e)
       +(d.leadId===id?'<span class="x-badge x-badge-lead">组长</span>':'')
       +(e.ro?'<span class="x-badge x-badge-ro">只读</span>':'')
       +'</div><div class="asset-member-description">'+xesc([e.role,(e.modes||[]).join(' / ')].filter(Boolean).join(' · '))+'</div></div>'
@@ -142,11 +144,15 @@ function renderTeamStages(){
     var covered=bound.length>0;
     var binding=bound.length?bound.map(function(id){
       var expert=EX[id];
-      return '<span class="team-stage-member" title="'+xesc(expert.name)+'"><img src="'+xav(expert.k)+'" alt=""><span>'+xesc(expert.name)+'</span></span>';
+      if(!expert) return '<span class="team-stage-member team-stage-member-missing" title="'+xesc(id)+'"><span class="team-stage-member-name">'+xesc(id)+'</span></span>';
+      var sourceLabel=assetSourceLabel('expert',expert);
+      var tip=sourceLabel?expert.name+'（'+sourceLabel+'）':expert.name;
+      return '<button type="button" class="team-stage-member" data-view-expert="'+xesc(id)+'" title="'+xesc(tip)+'"><img src="'+xav(expert.k)+'" alt=""><span class="team-stage-member-name">'+xesc(expert.name)+'</span>'+assetSourceShortBadge('expert',expert)+'</button>';
     }).join(''):'<span class="team-stage-member-empty">未绑定智能体</span>';
     var picker=!teamDraft.preset&&teamEditMode?'<details class="team-stage-member-picker"><summary>绑定智能体 <em>'+bound.length+'</em></summary><div class="team-stage-member-options" role="group" aria-label="'+xesc(stage.name)+'绑定智能体">'+teamDraft.members.map(function(id){
       var expert=EX[id],selected=bound.includes(id);
-      return '<button type="button" class="team-stage-member-option'+(selected?' is-selected':'')+'" data-stage-member="'+xesc(stage.id)+'" data-stage-expert="'+xesc(id)+'" aria-pressed="'+selected+'"><img src="'+xav(expert.k)+'" alt=""><span>'+xesc(expert.name)+'</span></button>';
+      if(!expert) return '';
+      return '<button type="button" class="team-stage-member-option'+(selected?' is-selected':'')+'" data-stage-member="'+xesc(stage.id)+'" data-stage-expert="'+xesc(id)+'" aria-pressed="'+selected+'"><img src="'+xav(expert.k)+'" alt=""><span class="team-stage-member-name">'+xesc(expert.name)+'</span>'+assetSourceShortBadge('expert',expert)+'</button>';
     }).join('')+'</div></details>':'';
     /* 纵向时间线：圆点 + 竖线串起各阶段，阶段名和说明下面直接展示绑定的智能体 */
     return '<div class="team-stage" role="listitem" aria-label="第'+(index+1)+'阶段：'+xesc(stage.name)+'"><span class="team-stage-dot" aria-hidden="true"></span>'
@@ -176,7 +182,8 @@ function renderMemberList(){
     var on=teamDraft.members.indexOf(e.id)>=0;
     return '<button type="button" class="x-mrow'+(on?' on':'')+'" data-toggle-member="'+e.id+'">'
       +'<img src="'+xav(e.k)+'" alt="">'
-      +'<span class="x-mrow-b"><span class="x-mrow-n">'+xesc(e.name)
+      +'<span class="x-mrow-b"><span class="x-mrow-n"><span class="x-member-name">'+xesc(e.name)+'</span>'
+      +assetSourceShortBadge('expert',e)
       +(on?'<span class="x-badge x-badge-lead">已加入</span>':'')
       +(e.ro?'<span class="x-badge x-badge-ro">只读</span>':'')+'</span>'
       +'<span class="x-mrow-d">'+xesc(e.desc)+'</span>'

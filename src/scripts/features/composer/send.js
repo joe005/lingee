@@ -14,7 +14,8 @@ import { pickValid, set_activePick } from '../expert/store.js';
 import { tkGetTasks } from '../tasks-v2/data.js';
 import { appendAssistantMessage, appendUserMessage, messagesList, refreshSend, resolveChatTeam } from './messages.js';
 import { closeTaskExceptionHistory } from './task-history.js';
-import { activeResponseRun, activeSessionId, activeSessionTaskId, addSessionExchange, chatSessions, createChatSession, finishSessionExchange, renderChatSessions, saveChatSessions, set_activeResponseRun, set_activeSessionTaskId } from './sessions.js';
+import { activeResponseRun, activeSessionId, activeSessionTaskId, addSessionExchange, chatSessions, createChatSession, finishSessionExchange, isMyChatSession, renderChatSessions, saveChatSessions, set_activeResponseRun, set_activeSessionTaskId } from './sessions.js';
+import { openChatSession } from './session-open.js';
 import { answerTaskCreateMessage, hideTaskQuestionPanel } from './task-create-chat.js';
 import { builderInputText, handleAssetCreateMessage, renderAssetEditChat } from './asset-chat.js';
 import { answerTaskQuestion, getConversationTask, renderChatTaskSide, renderConversationTaskReference } from './task-conversation.js';
@@ -88,26 +89,45 @@ function doSend(automatic){
   }
   var cosmicAppName = !linkedTask && currentMode==='苍穹应用' && !appChip.classList.contains('muted')
     ? $('.chip-label',appChip).textContent.trim() : '';
-  showView('chat',{cosmicApp:!!cosmicAppName});
-  document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-hide'));
-  /* 发起新会话时先收起上一个会话残留的右侧预览面板与属性抽屉，待本次生成完成后再展开新预览 */
-  var chatViewEl = $('#view-chat');
-  var previewSideEl = $('#chatPreviewSide');
-  if (chatViewEl) chatViewEl.classList.remove('preview-open');
-  if (previewSideEl) { previewSideEl.style.width = ''; previewSideEl.style.maxWidth = ''; }
-  closePropEditor();
-  syncTogglePreviewBtn();
-  try { localStorage.setItem('chatPreviewOpen', '0'); } catch (e) {}
-  messagesList.innerHTML = '';
-  hideTaskQuestionPanel();
-  set_activeSessionTaskId(linkedTask ? linkedTask.id : null);
-  set_activeResponseRun(activeResponseRun + 1);
-  closeChatDocViewer();
-  set_chatViewerTabs([]);
-  set_chatViewerActiveKey(null);
-  $('#chatTitle').textContent = linkedTask?.title || cosmicExample?.title || t.slice(0, 60);
-  var session = createChatSession($('#chatTitle').textContent, activeSessionTaskId, cosmicAppName);
-  if (cosmicExample) session.projectId = 'cosmic-app-dev';
+  var stageIdToReuse = linkedTask?.executionStageId || '';
+  var reusedSession = stageIdToReuse ? chatSessions.find(function (row) {
+    if (Number(row.taskId) !== Number(linkedTask.id) || !isMyChatSession(row) || row.taskCreate || row.mergeRound != null) return false;
+    var rowStageId = row.stageId || row.stageEndMarkers?.[0]?.stageId || '';
+    if (rowStageId) return rowStageId === stageIdToReuse;
+    var promptMatch = /^执行「([^」]+)」/.exec(row.exchanges?.[0]?.prompt || '');
+    var stageName = linkedTask.executionPlan?.find(function (st) { return st.id === stageIdToReuse; })?.name || '';
+    return !!stageName && promptMatch?.[1] === stageName;
+  }) : null;
+  var session;
+  if (reusedSession) {
+    reusedSession.stageId = stageIdToReuse;
+    delete reusedSession.stageEndMarkers;
+    reusedSession.exchanges.forEach(function (exchange) { exchange.done = true; });
+    saveChatSessions();
+    openChatSession(reusedSession.id);
+    session = reusedSession;
+  } else {
+    showView('chat',{cosmicApp:!!cosmicAppName});
+    document.dispatchEvent(new CustomEvent('lingee:cosmic-flow-hide'));
+    /* 发起新会话时先收起上一个会话残留的右侧预览面板与属性抽屉，待本次生成完成后再展开新预览 */
+    var chatViewEl = $('#view-chat');
+    var previewSideEl = $('#chatPreviewSide');
+    if (chatViewEl) chatViewEl.classList.remove('preview-open');
+    if (previewSideEl) { previewSideEl.style.width = ''; previewSideEl.style.maxWidth = ''; }
+    closePropEditor();
+    syncTogglePreviewBtn();
+    try { localStorage.setItem('chatPreviewOpen', '0'); } catch (e) {}
+    messagesList.innerHTML = '';
+    hideTaskQuestionPanel();
+    set_activeSessionTaskId(linkedTask ? linkedTask.id : null);
+    set_activeResponseRun(activeResponseRun + 1);
+    closeChatDocViewer();
+    set_chatViewerTabs([]);
+    set_chatViewerActiveKey(null);
+    $('#chatTitle').textContent = linkedTask?.title || cosmicExample?.title || t.slice(0, 60);
+    session = createChatSession($('#chatTitle').textContent, activeSessionTaskId, cosmicAppName);
+    if (cosmicExample) session.projectId = 'cosmic-app-dev';
+  }
   var exchangeIndex = addSessionExchange(t);
   renderChatTaskSide();
   renderConversationTaskReference();

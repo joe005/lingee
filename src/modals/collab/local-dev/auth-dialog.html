@@ -1,5 +1,5 @@
 <!-- 登录 / 添加 Git 账号（features/collab/local-dev/auth-dialog.js）。设置页、空间表单与任务对话共用。
-     按 UE：平台下拉（金蝶 GitLab / GitHub / Gitee / 其他 GitLab）→ Git 账号（主机 · 平台，只读；其他 GitLab 可填平台地址）→ 访问令牌 →
+     按 UE：平台下拉（金蝶 GitLab / GitHub / Gitee / 其他 GitLab）→ 平台域名（金蝶 GitLab 预置 git.kingdee.com、code.kingdee.com/gitlab、gitlab.kingdee.com；GitHub/Gitee 只读；其他 GitLab 可填平台地址）→ 访问令牌 →
      常显的获取步骤。从账号卡片或空间进入时平台已知并锁定。一期只用访问令牌。 -->
 <div class="sync-overlay ld-overlay ld-overlay--top" id="ldAuthOverlay" style="display:none" aria-hidden="true">
   <div class="sync-modal ld-modal ld-modal--auth" role="dialog" aria-modal="true" aria-labelledby="ldAuthTitle">
@@ -18,7 +18,8 @@
         </div>
       </div>
       <div class="ld-form-field">
-        <label class="ld-form-label" for="ldAuthHost">Git 账号</label>
+        <label class="ld-form-label" id="ldAuthHostLabel" for="ldAuthHost">平台域名</label>
+        <div class="ld-host-presets" id="ldAuthKdPresets" role="radiogroup" aria-labelledby="ldAuthHostLabel" hidden></div>
         <input type="text" id="ldAuthHost" class="ld-input ld-auth-host" autocomplete="off" spellcheck="false" readonly aria-describedby="ldAuthError">
       </div>
       <div class="ld-form-field">

@@ -30,9 +30,7 @@ export function ldStateOf(userId) {
     mine.repoBindingsMigrated = true;
     if (!userId || userId === tkCurrentUserId()) ldSaveMine(mine);
   }
-  /* 公司 GitLab 的主机名是 git.kingdee.com：旧缓存里按 gitlab.kingdee.com 保存的账号迁过来（凭据按主机名匹配，名字不同就用不上） */
-  if (mine.auths['gitlab.kingdee.com'] && !mine.auths['git.kingdee.com']) mine.auths['git.kingdee.com'] = mine.auths['gitlab.kingdee.com'];
-  delete mine.auths['gitlab.kingdee.com'];
+  /* 金蝶 GitLab 包含 git.kingdee.com、code.kingdee.com/gitlab、gitlab.kingdee.com 三套独立实例，各自按完整地址保存凭据，不再合并迁移 */
   ldEnsureDemoReady(mine, userId || tkCurrentUserId());
   return mine;
 }
@@ -349,10 +347,11 @@ export var LD_LOCAL_CREDS = [
 export var LD_QUIET_ENV = 'GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never ';
 
 /* 平台的令牌创建页：GitHub、GitLab 用地址参数预填令牌名称和权限（GitLab 较新版本才支持预填），Gitee 只打开页面 */
-export function ldTokenPage(platform, host) {
-  if (platform === 'GitHub') return 'https://' + host + '/settings/tokens/new?scopes=repo&description=Lingee';
-  if (platform === 'Gitee') return 'https://' + host + '/profile/personal_access_tokens';
-  return 'https://' + host + '/-/user_settings/personal_access_tokens?name=Lingee&scopes=read_user,read_repository,write_repository';
+export function ldTokenPage(platform, host, scheme) {
+  var proto = scheme === 'http' ? 'http://' : 'https://';
+  if (platform === 'GitHub') return proto + host + '/settings/tokens/new?scopes=repo&description=Lingee';
+  if (platform === 'Gitee') return proto + host + '/profile/personal_access_tokens';
+  return proto + host + '/-/user_settings/personal_access_tokens?name=Lingee&scopes=read_user,read_repository,write_repository';
 }
 /* 演示：真实账号名由平台 /user 接口返回 */
 export function ldGitUsername() {

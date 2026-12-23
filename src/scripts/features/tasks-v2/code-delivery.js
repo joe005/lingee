@@ -1,7 +1,8 @@
 import '../../../styles/parts/tasks/code-delivery.css';
+import { initSelectDropdowns } from '../../core/select-dropdown.js';
 import { toast } from '../../core/toast.js';
-import { tkCanViewTask, tkCurrentUserId, tkGetPerson, tkGetTasks, tkUpdateTask } from './data.js';
-import { taskCodeDeliveryContext } from './code-delivery-context.js';
+import { tkCurrentUserId, tkGetPerson, tkGetTasks, tkUpdateTask } from './data.js';
+import { canHandleTaskMerge, canReassignMergeHandler, mergeReassignTargets, taskCodeDeliveryContext, taskMergeFallbackRequired } from './code-delivery-context.js';
 import { showTaskConfirm, showTaskStageConfirm } from './confirm.js';
 import { hideAskQuestion, showAskQuestion } from '../composer/ask-question.js';
 import { activeSessionId, revealTaskGroup, chatSessions, createChatSession, saveChatSessions } from '../composer/sessions.js';
@@ -116,7 +117,7 @@ function buildAiStreamReply(flow) {
   if (flow.step === 'conflict') return '**有 ' + conflicts.length + ' 个文件发生冲突，尚未写入目标分支。**\n\n' + scope + '\n\n' + flow.note;
   if (!flow.direct) return (flow.scenario === 'protected' ? '**目标分支受保护，需要平台审批。**' : '**已准备好合并请求。**') + '\n\n' + scope + '\n\n请在平台完成合并后回来核实结果。';
   return '**未发现冲突，可以直接合并。**\n\n' + scope + '\n\n' +
-    (flow.rows.every(row => row.diff.every(file => file.path.startsWith('docs/'))) ? '本次仅包含过程文档。' : '确认前可以查看差异，也可以先发起代码评审。');
+    (flow.rows.every(row => row.diff.every(file => file.path.startsWith('docs/'))) ? '本次仅包含过程文档。' : '也可以先发起代码评审。');
 }
 
 function mergeSteps(flow) {
@@ -202,12 +203,11 @@ function recordMergeCompleted(task, flow, sessionId, manualConfirmed = false) {
 
 function previewDiff(session) {
   const flow = session.delivery;
-  if (!flow?.rows?.length) return;
+  if (!flow?.rows?.length || flow.scenario === 'offline' || flow.step === 'done' || !taskFor(session)) return;
   const sections = flow.rows.flatMap(row => row.diff.map(file => ({
     heading: `${row.name} · ${file.path}`,
     blocks: [
-      { p: `目标分支 · ${row.target}` },
-      { code: file.before },
+      ...(file.before ? [{ p: `目标分支 · ${row.target}` }, { code: file.before }] : [{ p: `新增文件 · ${row.branch}` }]),
       ...(file.source ? [{ p: '任务分支' }, { code: file.source }] : []),
       { p: '拟合并结果' },
       { code: file.after },
@@ -266,28 +266,37 @@ function askMerge(session,exchange) {
     onAnswer:index => {
       if (!index) return completeInChat(session);
       flow.direct = false;
-      addTurn(session,'通过代码平台评审',buildAiStreamReply(flow),{showMrLinks:true,showDiffLink:true});
+      addTurn(session,'通过代码平台评审',buildAiStreamReply(flow),{showMrLinks:true});
       saveChatSessions();
       showMergeSession(session);
     },
   });
 }
 
+function buildMergeSummary(task, flow) {
+  const title = (task?.code ? task.code + ' ' : '') + (task?.title || '任务分支合并');
+  const branches = flow.rows.map(row => `- ${row.name}：${row.branch} → ${row.target}（${row.diff.length} 个文件）`).join('\n');
+  const files = flow.rows.flatMap(row => row.diff.map(file => `- ${row.name}/${file.path}`)).slice(0, 8).join('\n');
+  const report = (task?.executionArtifacts || []).slice().reverse().find(item => /测试|验证/.test(String(item.type || item.docTitle || '')));
+  const verifyText = report?.summary || (flow.rows.every(row => row.diff.every(file => file.path.startsWith('docs/')))
+    ? '仅包含本任务过程文档，阶段验收已通过。'
+    : '已完成全部阶段验收，请按平台规则完成评审后合入目标分支。');
+  return [
+    `## ${title}`,
+    '',
+    '### 合并范围',
+    branches,
+    '',
+    '### 主要变更',
+    files || '- 见分支提交记录',
+    '',
+    '### 验证结论',
+    verifyText,
+  ].join('\n');
+}
+
 function appendTurnLinks(message, session, exchange) {
   const flow = session.delivery;
-  if (exchange.showDiffLink && flow?.rows?.length) {
-    const diffWrap = document.createElement('div');
-    diffWrap.className = 'tk-merge-links';
-    const diffBtn = document.createElement('a');
-    diffBtn.href = '#merge-diff';
-    diffBtn.textContent = '查看代码差异';
-    diffBtn.addEventListener('click', event => {
-      event.preventDefault();
-      previewDiff(session);
-    });
-    diffWrap.appendChild(diffBtn);
-    message.appendChild(diffWrap);
-  }
   if (exchange.showMrLinks && flow?.rows?.length) {
     const linksWrap = document.createElement('div');
     linksWrap.className = 'tk-merge-links';
@@ -304,6 +313,34 @@ function appendTurnLinks(message, session, exchange) {
       linksWrap.appendChild(link);
     });
     message.appendChild(linksWrap);
+
+    const summaryText = buildMergeSummary(taskFor(session), flow);
+    const summaryBox = document.createElement('div');
+    summaryBox.className = 'tk-merge-summary';
+    const head = document.createElement('div');
+    head.className = 'tk-merge-summary-head';
+    const label = document.createElement('span');
+    label.textContent = '合并说明摘要';
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'tk-merge-copy-btn';
+    copyBtn.textContent = '复制说明';
+    copyBtn.addEventListener('click', () => {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(summaryText).then(
+          () => toast('已复制合并说明摘要', 'success'),
+          () => toast('已准备合并说明摘要，可手动选中复制', 'info')
+        );
+      } else {
+        toast('已准备合并说明摘要，可手动选中复制', 'info');
+      }
+    });
+    head.append(label, copyBtn);
+    const pre = document.createElement('pre');
+    pre.className = 'tk-merge-summary-body';
+    pre.textContent = summaryText;
+    summaryBox.append(head, pre);
+    message.appendChild(summaryBox);
   }
 }
 
@@ -336,7 +373,11 @@ export function renderDeliveryTurn(response, session, exchange) {
           });
         }
         if (live) scrollChatBottom();
-        queueMicrotask(() => askMerge(session,exchange));
+        queueMicrotask(() => {
+          if (!response.isConnected || activeSessionId !== session.id || session.exchanges.at(-1) !== exchange) return;
+          previewDiff(session);
+          askMerge(session,exchange);
+        });
       };
       if (live) streamText(body,text,finish,TASK_STREAM_PACE);
       else {
@@ -371,7 +412,7 @@ export function sendDeliveryText(session, text) {
     flow.rows = all.filter(row => row.key === matches[0].key);
     flow.note = flow.rows.map(row => row.conflictNote).filter(Boolean).join('\n');
     flow.step = flow.note ? (flow.scenario === 'unresolvable' ? 'unresolved' : 'conflict') : 'ready';
-    addTurn(session,text,buildAiStreamReply(flow),{showDiffLink:true,showMrLinks:!flow.direct});
+    addTurn(session,text,buildAiStreamReply(flow),{showMrLinks:!flow.direct});
     saveChatSessions();
     showMergeSession(session);
     return true;
@@ -392,10 +433,9 @@ export function sendDeliveryText(session, text) {
     flow.note = target ? '已按你的要求采用目标分支版本。' : source ? '已按你的要求采用任务分支版本。' : `已按你的意见调整冲突方案：${text}`;
     addTurn(session, text, buildAiStreamReply(flow), {
       streaming: true,
-      showDiffLink: true,
     });
   } else {
-    addTurn(session,text,buildAiStreamReply(flow),{showMrLinks:!flow.direct,showDiffLink:true});
+    addTurn(session,text,buildAiStreamReply(flow),{showMrLinks:!flow.direct});
   }
   saveChatSessions();
   showMergeSession(session);
@@ -451,7 +491,7 @@ function openAiMergeInConversation(task) {
   session.stageId = 'branch-merge';
   session.delivery = flow;
   addTurn(session,buildMergePrompt(rows),buildAiStreamReply(flow),{
-    streaming:true,showMrLinks:!direct && step === 'ready',showDiffLink:true,
+    streaming:true,showMrLinks:!direct && step === 'ready',
   });
   saveChatSessions();
   showMergeSession(session);
@@ -462,7 +502,117 @@ export function checkAndConfirmStageApproval(task, onApprove) {
 }
 
 function canMerge(task) {
-  return task?.status === 'done' && task.pendingMerge?.handlerId === tkCurrentUserId() && tkCanViewTask(task);
+  return canHandleTaskMerge(task);
+}
+
+function initMergeReassignDialog() {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tk-stage-return tk-merge-reassign';
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-labelledby', 'tkMergeReassignTitle');
+  dialog.innerHTML =
+    '<form>' +
+      '<div class="tk-stage-return-head">' +
+        '<h2 id="tkMergeReassignTitle">改派合并责任人</h2>' +
+        '<button type="button" class="tk-stage-return-close" data-reassign-cancel aria-label="关闭">' +
+          '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>' +
+        '</button>' +
+      '</div>' +
+      '<p class="tk-stage-return-notice"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M12 11v6m0-10v1" stroke="var(--bg)" stroke-width="2" stroke-linecap="round"/></svg><span id="tkMergeReassignNotice"></span></p>' +
+      '<div class="tk-stage-return-field">' +
+        '<label for="tkMergeReassignTarget">改派给<span class="tk-stage-return-required" aria-hidden="true">*</span></label>' +
+        '<div class="tk-stage-return-select shared-select-host">' +
+          '<select id="tkMergeReassignTarget" required><option value="" disabled selected>请选择成员</option></select>' +
+        '</div>' +
+      '</div>' +
+      '<p class="tk-stage-return-error" role="alert" hidden></p>' +
+      '<div class="tk-stage-return-actions"><button type="button" data-reassign-cancel>取消</button><button type="submit">确定改派</button></div>' +
+    '</form>';
+  document.body.appendChild(dialog);
+  let taskId = null, trigger = null;
+  const select = dialog.querySelector('select');
+  const notice = dialog.querySelector('#tkMergeReassignNotice');
+  const error = dialog.querySelector('[role="alert"]');
+  initSelectDropdowns([select]);
+  select.style.display = 'none';
+  const selectTrigger = select.nextElementSibling;
+  selectTrigger.classList.add('shared-select-trigger');
+  select.addEventListener('invalid', event => {
+    event.preventDefault();
+    error.textContent = '请选择新的合并责任人';
+    error.hidden = false;
+    selectTrigger.focus();
+  });
+  dialog.querySelectorAll('[data-reassign-cancel]').forEach(button => button.addEventListener('click', () => dialog.close()));
+  dialog.addEventListener('close', () => {
+    const popup = dialog.querySelector('.niu-select-popup');
+    if (popup) popup.hidden = true;
+    selectTrigger.setAttribute('aria-expanded', 'false');
+    if (trigger?.isConnected) trigger.focus();
+  });
+  dialog.querySelector('form').addEventListener('submit', event => {
+    event.preventDefault();
+    const task = tkGetTasks().find(row => row.id === taskId);
+    if (!canReassignMergeHandler(task)) {
+      dialog.close();
+      toast('当前任务状态或权限已变更', 'warning');
+      return;
+    }
+    const nextHandlerId = select.value;
+    if (!nextHandlerId) {
+      error.textContent = '请选择新的合并责任人';
+      error.hidden = false;
+      selectTrigger.focus();
+      return;
+    }
+    const nextPerson = tkGetPerson(nextHandlerId);
+    const time = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Kuala_Lumpur' });
+    notifyTask(task, {
+      pendingMerge: {
+        ...task.pendingMerge,
+        handlerId: nextHandlerId,
+        missingHistory: false,
+        noWritePermission: false,
+      },
+      statusHistory: [...(task.statusHistory || []), {
+        from: task.status,
+        to: task.status,
+        authorId: tkCurrentUserId(),
+        actorKind: 'person',
+        stageId: task.pendingMerge.stageId,
+        time,
+        message: `将分支合并责任人改派给「${nextPerson.name}」`,
+      }],
+    });
+    dialog.close();
+    toast('已将合并责任人改派给「' + nextPerson.name + '」', 'success');
+  });
+  return function open(task, opener) {
+    if (!canReassignMergeHandler(task)) return;
+    const targets = mergeReassignTargets(task);
+    if (!targets.length) {
+      toast('当前空间没有可改派的其他成员，你可以直接兜底处理合并', 'warning');
+      return;
+    }
+    taskId = task.id;
+    trigger = opener || null;
+    const reason = task.pendingMerge.missingHistory
+      ? '历史交接记录缺失，无法自动确定归属。'
+      : task.pendingMerge.noWritePermission
+        ? '原合并责任人无仓库写入权限。'
+        : taskMergeFallbackRequired(task)
+          ? '原合并责任人已离开空间。'
+          : '';
+    notice.textContent = reason + '改派后由所选成员接收合并待办并处理剩余分支。';
+    select.replaceChildren(new Option('请选择成员', ''));
+    select.options[0].disabled = true;
+    targets.forEach(person => select.add(new Option(person.name, person.id)));
+    select.selectedIndex = 0;
+    select.dispatchEvent(new Event('change'));
+    error.hidden = true;
+    dialog.showModal();
+    selectTrigger.focus();
+  };
 }
 
 function verifyMerge(task) {
@@ -483,11 +633,19 @@ function verifyMerge(task) {
 }
 
 export function initTaskCodeDelivery() {
+  const openMergeReassign = initMergeReassignDialog();
   document.addEventListener('lingee:code-delivery-supplement', event => {
     const task = tkGetTasks().find(row => row.id === Number(event.detail.taskId));
     if (task) openAiMergeInConversation(task);
   });
   document.addEventListener('click', event => {
+    const reassign = event.target.closest('[data-reassign-merge-task]');
+    if (reassign) {
+      event.stopPropagation();
+      const task = tkGetTasks().find(row => row.id === Number(reassign.dataset.reassignMergeTask));
+      if (task) openMergeReassign(task, reassign);
+      return;
+    }
     const verify = event.target.closest('[data-verify-task]');
     if (verify) {
       event.stopPropagation();

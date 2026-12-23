@@ -1,5 +1,5 @@
 import { buildTaskRepoConfig, buildTaskRepos, buildSpaceMergePolicy } from '../collab/repository-config.js';
-import { tkGetTaskArtifacts, tkProjectById } from './data.js';
+import { tkCanViewTask, tkCurrentUserId, tkGetTaskArtifacts, tkIsProjectOwner, tkPeopleInProject, tkProjectById } from './data.js';
 
 /* 现有任务的代码交付上下文：读取已存在的项目、多仓快照与阶段人员，不另设负责人配置。 */
 export function taskCodeDeliveryContext(task) {
@@ -50,6 +50,37 @@ export function taskHasPendingMerge(task) {
   return !!(task?.pendingMerge?.repos?.length);
 }
 
+export function taskIsMergeAdmin(task) {
+  if (!task) return false;
+  return tkIsProjectOwner(task.project, '') || (!!task.workspaceId && tkIsProjectOwner(task.project, task.workspaceId));
+}
+
+export function taskMergeFallbackRequired(task) {
+  const pending = task?.pendingMerge;
+  if (!pending?.repos?.length) return false;
+  if (pending.missingHistory || pending.noWritePermission || !pending.handlerId) return true;
+  if (task.branchMergeDemoKey && ['no-permission', 'owner-left'].includes(task.mergeScenario)) return true;
+  const members = tkPeopleInProject(task.project);
+  return members.length > 0 && !members.some(person => person.id === pending.handlerId);
+}
+
+export function canHandleTaskMerge(task) {
+  if (task?.status !== 'done' || !task.pendingMerge?.repos?.length || !tkCanViewTask(task)) return false;
+  if (task.pendingMerge.handlerId === tkCurrentUserId()) return true;
+  return taskMergeFallbackRequired(task) && taskIsMergeAdmin(task);
+}
+
+export function canReassignMergeHandler(task) {
+  return task?.status === 'done' && !!task.pendingMerge?.repos?.length && tkCanViewTask(task)
+    && taskMergeFallbackRequired(task) && taskIsMergeAdmin(task);
+}
+
+export function mergeReassignTargets(task) {
+  if (!canReassignMergeHandler(task)) return [];
+  const currentHandler = task.pendingMerge?.handlerId || '';
+  return tkPeopleInProject(task.project).filter(person => person.id && person.id !== currentHandler);
+}
+
 // 模拟交接记录。按提交顺序保留当时的处理人，后续文档交接不覆盖代码归属。
 export function mergeHandoff(task, stage) {
   const paths = task.stageChangedPaths?.[stage.id];
@@ -72,9 +103,11 @@ export function completionMerge(task, stage, next, info, time) {
     repos.push({...repos[0],key:'demo-cloud',name:'lingee-cloud',repo:'https://example.invalid/lingee-cloud.git'});
   }
   if (repos.length) patch.pendingMerge = {
-    repos, handlerId:last ? last.handlerId : task.createdBy,
+    repos, handlerId:task.mergeScenario === 'owner-left' ? '' : (last ? last.handlerId : task.createdBy),
     stageId:last?.stageId || stage.id, deferredAt:time, notifiedFinal:true,
     docsOnly:!last || task.mergeScenario === 'report',
+    missingHistory:task.mergeScenario === 'owner-left',
+    noWritePermission:task.mergeScenario === 'no-permission',
   };
   return patch;
 }

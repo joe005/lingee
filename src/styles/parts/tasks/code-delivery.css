@@ -19,3 +19,9 @@
 #view-chat .tk-merge-links{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 #view-chat .tk-merge-links a{color:var(--brand);text-decoration:none;font-weight:500}
 #view-chat .tk-merge-links a:hover{text-decoration:underline}
+#view-chat .tk-merge-summary{margin-top:12px;border:1px solid var(--border);border-radius:8px;background:var(--fill-1);overflow:hidden}
+#view-chat .tk-merge-summary-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--divider);color:var(--text-secondary);font-size:var(--font-size-12);font-weight:500}
+#view-chat .tk-merge-copy-btn{padding:4px 10px;border:1px solid var(--border-hover);border-radius:6px;background:var(--bg);color:var(--text);font-size:var(--font-size-12);line-height:1.4;cursor:pointer}
+#view-chat .tk-merge-copy-btn:hover{border-color:var(--brand);background:var(--brand-fill);color:var(--brand)}
+#view-chat .tk-merge-copy-btn:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+#view-chat .tk-merge-summary-body{margin:0;padding:12px;color:var(--text);font-size:var(--font-size-12);line-height:18px;white-space:pre-wrap;word-break:break-word;font-family:inherit}

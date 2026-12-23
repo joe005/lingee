@@ -8,7 +8,7 @@ import { initSelectDropdowns, niuSelectCaret } from '../../core/select-dropdown.
 /* 新版任务界面原型。复用当前任务数据；执行计划只在当前页面会话中保存。 */
 import { escapeHtml } from './ui-utils.js';
 import { TK_STATUSES, tkAddTask, tkCurrentUserId, tkGetTasks, tkPeopleInProject, tkProjectsForCurrentUser, tkScopeProjects, tkUpdateTask, tkProjectById, tkVisibleWorkspaces } from './data.js';
-import { CV_MEMBERS, CV_PROJECTS, isWsHost } from '../collab/data.js';
+import { CV_MEMBERS, CV_PROJECTS, isWsHost, wsHost } from '../collab/data.js';
 import { defaultStageAssigneeId } from './stage-owner.js';
 import { tbTeamStages } from '../collab/tb-core.js';
 import { TEAMS } from '../expert/store.js';
@@ -78,9 +78,33 @@ function scopePeople(projectId) {
 function stageOwner(project, people, stageName) {
   return defaultStageAssigneeId(project,people,CV_MEMBERS,stageName) || people.find(p => p.id === tkCurrentUserId())?.id || people[0]?.id || '';
 }
-/* 所属空间下拉只列开发项目（Manage 的会议、预算等普通空间不列）；校验和已有任务仍按全部可见项目 */
+/* 所属空间下拉只列开发空间（Manage 的会议、预算等普通空间不列），并平铺包含 Build 新建的独立空间（WS_HOST_ID 下） */
 const devProjects = () => tkProjectsForCurrentUser().filter(ldIsDevProject);
+const devSpaceOptions = () => {
+  const list = [];
+  devProjects().forEach(project => {
+    list.push({ projectId: project.id, wsId: '', name: project.name });
+    tkVisibleWorkspaces(project).forEach(row => {
+      list.push({ projectId: project.id, wsId: row.ws.id, name: row.ws.name });
+    });
+  });
+  const host = wsHost();
+  if (host) {
+    tkVisibleWorkspaces(host).forEach(row => {
+      list.push({ projectId: host.id, wsId: row.ws.id, name: row.ws.name });
+    });
+  }
+  return list;
+};
 const projectName = id => tkScopeProjects().find(project => project.id === id)?.name || '项目';
+const spaceDisplayName = (projectId, wsId = '') => {
+  const p = tkProjectById(projectId);
+  if (p && wsId) {
+    const ws = wsById(p, wsId);
+    if (ws?.name) return ws.name;
+  }
+  return projectId ? projectName(projectId) : '';
+};
 const personName = (projectId, id, fallback = '待分配') => tkPeopleInProject(projectId).find(person => person.id === id)?.name || fallback;
 const hasTaskStarted = task => !['planned', 'backlog'].includes(task.status)
   || !['planned', 'backlog'].includes(task.initialStatus || task.status)
@@ -116,8 +140,12 @@ function closeProjectPopup() {
 
 function renderProjectOptions() {
   const query = byId('niuProjectSearch').value.trim().toLocaleLowerCase();
-  const projects = devProjects().filter(project => project.name.toLocaleLowerCase().includes(query));
-  byId('niuProjectOptions').innerHTML = projects.length ? projects.map(project => '<button type="button" role="option" aria-selected="' + (project.id === selectedProjectId) + '" data-niu-project="' + escapeHtml(project.id) + '"><span>' + escapeHtml(project.name) + '</span><b>' + (project.id === selectedProjectId ? '✓' : '') + '</b></button>').join('') : '<p>没有匹配的空间</p>';
+  const currentWs = byId('niuWorkspace').value || '';
+  const spaces = devSpaceOptions().filter(item => item.name.toLocaleLowerCase().includes(query));
+  byId('niuProjectOptions').innerHTML = spaces.length ? spaces.map(item => {
+    const active = item.projectId === selectedProjectId && item.wsId === currentWs;
+    return '<button type="button" role="option" aria-selected="' + active + '" data-niu-project="' + escapeHtml(item.projectId) + '" data-niu-ws="' + escapeHtml(item.wsId) + '"><span>' + escapeHtml(item.name) + '</span><b>' + (active ? '✓' : '') + '</b></button>';
+  }).join('') : '<p>没有匹配的空间</p>';
 }
 
 /* 编辑已有任务按字段锁定时机置灰：归属类（空间、工作区、仓库、类型）启动后只读；
@@ -169,11 +197,9 @@ function renderWorkspaceOptions(selected = '') {
   byId('niuWorkspace').innerHTML = (host || !p ? '' : '<option value="">' + escapeHtml(p.name) + '</option>') + rows.map(row => '<option value="' + escapeHtml(row.ws.id) + '">' + escapeHtml(wsPathNames(p, row.ws.id).join(' / ')) + '</option>').join('');
   byId('niuWorkspace').value = rows.some(row => row.ws.id === selected) ? selected : host && rows.length ? rows[0].ws.id : '';
   byId('niuWorkspace').disabled = !p;
-  /* 空间下有其他工作区时，新建任务直接选工作区（默认工作区与其他工作区平级）；编辑和没有工作区的空间仍显示所属空间 */
-  /* 独立工作区的任务没有所属空间，编辑时也显示所属工作区 */
-  const showWorkspace = !!p && (host || !ownershipLocked() && rows.length > 0);
-  byId('niuWorkspace').closest('.niu-field').hidden = !showWorkspace;
-  byId('niuProjectTrigger').closest('.niu-field').hidden = showWorkspace;
+  /* 统一使用平铺的「所属空间」下拉（含 Build 新建空间与子工作区），保留 #niuWorkspace 隐藏同步供仓库与提交逻辑读取 */
+  byId('niuWorkspace').closest('.niu-field').hidden = true;
+  byId('niuProjectTrigger').closest('.niu-field').hidden = false;
   renderWorkspaceRepoHint();
 }
 function renderWorkspaceRepoHint(preferred, preserveInvalid = false) {
@@ -312,24 +338,26 @@ function closeRepoPopup(restoreFocus) {
   if (restoreFocus) byId('niuReposTrigger').focus();
 }
 
-function selectProject(projectId) {
-  if (projectId === selectedProjectId) {
+function selectProject(projectId, wsId = '') {
+  const currentWs = byId('niuWorkspace').value || '';
+  if (projectId === selectedProjectId && wsId === currentWs) {
     byId('niuSmartProject').value = projectId;
     closeProjectPopup();
     return;
   }
   if (planLocked() && draftStages.some(stage => !tkPeopleInProject(projectId).some(person => person.id === stage.assigneeId))) {
     const task = tkGetTasks().find(item => item.id === editingTaskId);
-    if (task) projectId = task.project;
+    if (task) { projectId = task.project; wsId = task.workspaceId || ''; }
     toast('执行计划已锁定，阶段执行人不属于新项目', 'warning');
   }
   selectedProjectId = projectId;
   byId('niuProject').value = projectId;
-  renderWorkspaceOptions();
+  renderWorkspaceOptions(wsId);
   fillTeamOptions('',byId('niuType').value);
   refreshTaskInfoErrors();
+  const activeWs = byId('niuWorkspace').value || '';
   byId('niuProjectTrigger').classList.toggle('is-placeholder', !projectId);
-  byId('niuProjectName').textContent = projectId ? projectName(projectId) : '';
+  byId('niuProjectName').textContent = spaceDisplayName(projectId, activeWs);
   byId('niuSmartProject').value = projectId;
   setDefaultStageOwner(projectId);
   if (!planLocked()) {
@@ -540,7 +568,7 @@ export function openNewIssueCreate(projectId) {
   const activeScope = getSpaceScope();
   renderWorkspaceOptions(activeScope.project === selectedProjectId ? activeScope.ws : '');
   byId('niuProjectTrigger').classList.toggle('is-placeholder', !selectedProjectId);
-  byId('niuProjectName').textContent = selectedProjectId ? projectName(selectedProjectId) : '';
+  byId('niuProjectName').textContent = spaceDisplayName(selectedProjectId, byId('niuWorkspace').value || '');
   byId('niuTitle').value = '';
   byId('niuDescription').value = '';
   byId('niuPriority').value = 'medium';
@@ -607,7 +635,7 @@ export function openNewIssueEdit(taskId) {
   renderWorkspaceOptions(task.workspaceId || '');
   renderWorkspaceRepoHint(task.repositoryKey || buildRepoIdentity(buildTaskRepoConfig(task, tkProjectById(task.project)).repo), true);
   byId('niuProjectTrigger').classList.remove('is-placeholder');
-  byId('niuProjectName').textContent = projectName(task.project);
+  byId('niuProjectName').textContent = spaceDisplayName(task.project, byId('niuWorkspace').value || '');
   byId('niuTitle').value = task.title || '';
   byId('niuDescription').value = task.desc || '';
   byId('niuPriority').value = task.priority || 'medium';
@@ -1023,7 +1051,7 @@ export function initNewIssueUI(renderCallback, detailCallback) {
     if (owner) { openPersonPopup('stage', owner.dataset.niuOwnerStage); return; }
     if (event.target.closest('[data-niu-close]')) requestCloseOverlays();
     const projectOption = event.target.closest('[data-niu-project]');
-    if (projectOption) { selectProject(projectOption.dataset.niuProject); return; }
+    if (projectOption) { selectProject(projectOption.dataset.niuProject, projectOption.dataset.niuWs || ''); return; }
     const plan = event.target.closest('[data-niu-plan]');
     if (plan) openNewIssuePlan(plan.dataset.niuPlan);
     if (personPopupTarget && !event.target.closest('#niuPersonPopup')) closePersonPopup();

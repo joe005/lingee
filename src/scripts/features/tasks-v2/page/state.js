@@ -1,5 +1,6 @@
 import { returnableStages } from '../stage-return.js';
 import { transferTargets } from '../stage-transfer.js';
+import { canHandleTaskMerge, canReassignMergeHandler } from '../code-delivery-context.js';
 import { TK_PEOPLE, tkCanViewTask, tkCurrentStageHandlerId, tkCurrentUserId, tkGetTasks, tkGetViews, tkIsMyStageDone, tkProjectsForCurrentUser } from '../data.js';
 import { taskListKind, taskNeedsMyAction, deliveryCard } from '../list-kind.js';
 import { taskViewState } from '../ui-state.js';
@@ -74,7 +75,7 @@ function drawerIsMine(task) { return !!task && tkCurrentStageHandlerId(task) ===
 /* 详情主操作与列表卡片同一口径：只有轮到当前登录人时才出现，操作按任务状态变化。 */
 export function taskHeaderAction(task) {
   if (!task) return null;
-  if (task.status === 'done' && task.pendingMerge?.repos?.length && task.pendingMerge.handlerId === tkCurrentUserId() && tkCanViewTask(task)) {
+  if (canHandleTaskMerge(task)) {
     return {label:'AI 合并',action:'merge'};
   }
   if (task.status === 'planned') return drawerIsMine(task) ? {label:'加入待开始',action:'queue'} : null;
@@ -105,6 +106,16 @@ export function renderTaskStartAction() {
     if (viewOnly) action = action && drawerIsMine(task) ? {label:'在开发页签处理', action:'jump-dev'} : null;
     placeTaskActionButton(button, !!task);
     els.tkDrawerFoot.querySelector('[data-verify-task]')?.remove();
+    els.tkDrawerFoot.querySelector('[data-reassign-merge-task]')?.remove();
+    var canReassignMerge = !viewOnly && canReassignMergeHandler(task);
+    if (canReassignMerge) {
+      const reassign = document.createElement('button');
+      reassign.type = 'button';
+      reassign.className = 'tk-stage-return-trigger';
+      reassign.dataset.reassignMergeTask = task.id;
+      reassign.textContent = '改派责任人';
+      els.tkDrawerFoot.insertBefore(reassign, button);
+    }
     if (action?.action === 'merge') {
       const verify = document.createElement('button');
       verify.type = 'button';
@@ -135,7 +146,7 @@ export function renderTaskStartAction() {
       transferButton.textContent = '转交';
       els.tkDrawerFoot.insertBefore(transferButton, button);
     }
-    els.tkDrawerFoot.hidden = !action && !canReturn && !canTransfer;
+    els.tkDrawerFoot.hidden = !action && !canReturn && !canTransfer && !canReassignMerge;
     els.tkDrawer.classList.toggle('tk-drawer--viewonly', viewOnly);
     button.hidden = !action;
     if (!action) return;

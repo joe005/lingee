@@ -15,7 +15,7 @@ export var LD_ICONS = {
 
 /* 平台标识：金蝶 GitLab / GitHub / Gitee / 其他 GitLab 各一个，账号卡片与平台下拉共用。
    金蝶取自 kingdee.com 官网 logo 的四色圆点标识（颜色按官网图取色，官方矢量素材到位后替换）；均为自带底色的圆形图标，不随文字色变化。 */
-var LD_KD_GITLAB_HOST = 'git.kingdee.com';
+var LD_KD_GITLAB_HOSTS = ['git.kingdee.com', 'code.kingdee.com/gitlab', 'code.kingdee.com', 'gitlab.kingdee.com'];
 var LD_PLATFORM_LOGOS = {
   KDGitLab:'<circle cx="12" cy="12" r="12" fill="#f0f6ff"/><circle cx="12.29" cy="5.48" r="2.88" fill="#3d87f5"/><circle cx="7.43" cy="10.38" r="1.91" fill="#47ccff"/><circle cx="12.32" cy="15.24" r="2.16" fill="#44c8c8"/><circle cx="17.22" cy="20.14" r="1.26" fill="#a070ff"/>',
   GitHub:'<circle cx="12" cy="12" r="12" fill="#1f2328"/><path fill="#fff" transform="translate(3.6 3.6) scale(.7)" d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.7 5.39-5.27 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/>',
@@ -24,7 +24,7 @@ var LD_PLATFORM_LOGOS = {
 };
 /* 主机 → 平台下拉用的键：KDGitLab / GitHub / Gitee / GitLab（其他） */
 export function ldPlatformKey(host) {
-  if (host === LD_KD_GITLAB_HOST) return 'KDGitLab';
+  if (LD_KD_GITLAB_HOSTS.includes(String(host || '').toLowerCase())) return 'KDGitLab';
   var platform = ldHostPlatform(host);
   return platform === 'GitHub' || platform === 'Gitee' ? platform : 'GitLab';
 }

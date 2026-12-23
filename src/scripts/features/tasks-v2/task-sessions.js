@@ -176,11 +176,22 @@ export function tkGetMySessions(task) {
 export function tkAddTaskSession(task, origin, stageId) {
   var ownerId = tkCurrentUserId();
   if (!task || !ownerId) return null;
+  var existing = stageId ? _sessions.find(function (session) {
+    return session.taskId === task.id && session.ownerId === ownerId && session.stageId === stageId;
+  }) : null;
   _sessions.forEach(function (session) {
-    if (session.taskId === task.id && session.ownerId === ownerId && session.status === 'active') session.status = 'ended';
+    if (session.taskId === task.id && session.ownerId === ownerId && session.status === 'active' && session !== existing) session.status = 'ended';
   });
-  persistSessions();
   var now = minutesAgo(0);
+  if (existing) {
+    existing.origin = origin;
+    existing.status = 'active';
+    existing.lastAt = now;
+    existing.messages.push({ role: 'user', text: tkTaskSessionOpeningMessage(task, origin, stageId) });
+    persistSessions();
+    return existing;
+  }
+  persistSessions();
   return createSession(task, ownerId, {
     origin: origin, title: sessionTitle(task, origin, stageId), stageId: stageId || null, status: 'active', startedAt: now, lastAt: now,
     messages: [{ role: 'user', text: tkTaskSessionOpeningMessage(task, origin, stageId) }],

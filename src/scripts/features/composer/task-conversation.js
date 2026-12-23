@@ -256,12 +256,25 @@ function renderChatTaskSide() {
      本会话的阶段已完成时，输入框换成「「阶段」已完成」页脚（与客户端一致，下一阶段在新会话执行）。 */
   var stageSession = task && !session?.taskCreate && session?.mergeRound == null;
   var doneStageName = stageSession ? chatSessionDoneStageName(task, stages, session) : '';
+  var pendingUpstreamText = stageSession && !doneStageName ? chatSessionPendingUpstreamText(task, stages, session) : '';
+  var footerText = doneStageName ? '「' + doneStageName + '」已完成' : pendingUpstreamText;
   var doneFooter = document.getElementById('chatStageDone');
   if (doneFooter) {
-    doneFooter.hidden = !doneStageName;
-    document.getElementById('chatStageDoneText').textContent = doneStageName ? '「' + doneStageName + '」已完成' : '';
+    doneFooter.hidden = !footerText;
+    doneFooter.classList.toggle('is-pending', !doneStageName && !!pendingUpstreamText);
+    document.getElementById('chatStageDoneText').textContent = footerText;
   }
-  document.getElementById('chatComposerWrap')?.classList.toggle('hidden', !!doneStageName || (stageSession && !['in_progress', 'in_review', 'blocked'].includes(task.status)));
+  document.getElementById('chatComposerWrap')?.classList.toggle('hidden', !!footerText || (stageSession && !['in_progress', 'in_review', 'blocked'].includes(task.status)));
+}
+/* 本会话绑定的阶段尚未轮到（例如任务退回上游后打开下游原有会话）时返回中性提示。 */
+function chatSessionPendingUpstreamText(task, stages, session) {
+  if (!session?.stageId || !task.executionStageId || task.status === 'done' || task.status === 'cancelled') return '';
+  var sessionIndex = stages.findIndex(function (stage) { return stage.id === session.stageId; });
+  var activeStageIndex = stages.findIndex(function (stage) { return stage.id === task.executionStageId; });
+  if (sessionIndex < 0 || activeStageIndex < 0 || sessionIndex <= activeStageIndex) return '';
+  var planStatus = task.executionPlan?.find(function (row) { return row.id === session.stageId; })?.status;
+  if (planStatus && planStatus !== 'pending') return '';
+  return '当前任务位于「' + (stages[activeStageIndex]?.name || '上游') + '」阶段，待上游完成后继续本阶段';
 }
 /* 本会话绑定的阶段已完成时返回阶段名：会话里确认过的阶段，或执行计划中已完成的会话阶段。 */
 function chatSessionDoneStageName(task, stages, session) {

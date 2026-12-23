@@ -19,6 +19,15 @@
 .asset-source-builtin { color: var(--asset-source-official-text); background: var(--asset-source-official-bg); }
 .asset-source-shared { color: var(--asset-source-tenant-text); background: var(--asset-source-tenant-bg); }
 .asset-source-personal { color: var(--asset-source-personal-text); background: var(--asset-source-personal-bg); }
+.asset-source-icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  box-sizing: border-box; width: 18px; height: 18px;
+  border: 0; border-radius: 4px;
+  font-size: var(--font-size-12); font-weight: 500; line-height: 1;
+}
+.asset-source-icon.asset-source-builtin { color: var(--asset-source-official-text); background: var(--asset-source-official-bg); }
+.asset-source-icon.asset-source-shared { color: var(--asset-source-tenant-text); background: var(--asset-source-tenant-bg); }
+.asset-source-icon.asset-source-personal { color: var(--asset-personal-outline); background: var(--purple-bg); }
 .x-badge-lead { background: var(--brand-fill); color: var(--brand); }
 .x-empty { grid-column: 1 / -1; text-align: center; color: var(--text-soft); padding: 48px 0; font-size: var(--font-size-14); }
 .x-empty-sm { color: var(--text-soft); font-size: var(--font-size-14); text-align: center; padding: 18px; }
@@ -71,7 +80,9 @@
 }
 .x-member img { width: 32px; height: 32px; border-radius: 9px; flex: none; cursor: pointer; }
 .x-member-b { flex: 1; min-width: 0; cursor: pointer; }
-.x-member-n { font-size: var(--font-size-14); font-weight: 500; display: flex; align-items: center; flex-wrap: wrap; }
+.x-member-n { font-size: var(--font-size-14); font-weight: 500; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.x-member-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.x-member-n .x-badge { flex: none; margin-left: 0; }
 .x-member-a { display: flex; gap: 2px; flex: none; opacity: 0; transition: opacity 0.12s; }
 .x-member:hover .x-member-a { opacity: 1; }
 .x-ic {
@@ -106,7 +117,8 @@
 .x-mrow.on { border-color: var(--brand); background: var(--brand-fill); }
 .x-mrow img { width: 30px; height: 30px; border-radius: 8px; flex: none; }
 .x-mrow-b { flex: 1; min-width: 0; }
-.x-mrow-n { display: flex; align-items: center; flex-wrap: wrap; font-size: var(--font-size-14); font-weight: 500; color: var(--text); }
+.x-mrow-n { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; font-size: var(--font-size-14); font-weight: 500; color: var(--text); }
+.x-mrow-n .x-badge { flex: none; margin-left: 0; }
 .x-mrow-d { display: block; font-size: var(--font-size-12); color: var(--text-secondary); margin-top: 2px; line-height: 1.55; }
 .x-mrow-m { display: block; font-size: var(--font-size-12); color: var(--text-soft); margin-top: 4px; }
 
@@ -506,9 +518,13 @@
 #teamModal .team-stage-members{display:flex;flex-wrap:wrap;align-items:center;gap:8px;box-sizing:border-box;width:fit-content;max-width:100%;min-width:0;margin-top:10px;padding:8px 10px;border:1px solid var(--border);border-radius:10px;background:var(--fill-1)}
 /* 标明该阶段是 AI 智能体在执行（不是真人），沿用「等级标签」的品牌色配对 */
 #teamModal .team-stage-ai-tag{display:inline-flex;align-items:center;gap:4px;padding:0 8px;border-radius:4px;background:var(--brand-fill);color:var(--brand);font-size:var(--font-size-12);font-weight:500;line-height:20px}
-#teamModal .team-stage-member{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 12px 4px 5px;border:1px solid var(--border);border-radius:999px;background:var(--bg);color:var(--text);font-size:var(--tb-small-size);line-height:20px}
+#teamModal .team-stage-member{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px 4px 6px;border:1px solid var(--border);border-radius:var(--asset-pill-radius);background:var(--bg);color:var(--text);font:inherit;font-size:var(--tb-small-size);line-height:20px;cursor:pointer;transition:border-color .15s,background-color .15s}
+#teamModal .team-stage-member:hover{border-color:var(--border-hover);background:var(--fill-1)}
+#teamModal .team-stage-member:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
+#teamModal .team-stage-member-missing{cursor:default}
+#teamModal .team-stage-member-missing:hover{border-color:var(--border);background:var(--bg)}
 #teamModal .team-stage-member img,#teamModal .team-stage-member-option img{width:22px;height:22px;flex:none;border-radius:50%}
-#teamModal .team-stage-member span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#teamModal .team-stage-member-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #teamModal .team-stage-member-empty{padding:4px 0;color:var(--warning);font-size:var(--tb-small-size)}
 #teamModal .team-stage-member-picker{width:100%}
 #teamModal .team-stage-member-picker summary{display:inline-flex;align-items:center;gap:5px;padding:3px 0;color:var(--brand);font-size:var(--tb-small-size);cursor:pointer;list-style:none}

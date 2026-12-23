@@ -15,13 +15,13 @@ import { setComposerTaskReference, sendComposerText } from '../composer.js';
 import { tkAddTaskSession, tkTaskSessionOpeningMessage } from './task-sessions.js';
 import { taskStageHandoffPatch } from './task-execution.js';
 import { tkTaskBranch } from './git-branch.js';
+import { canHandleTaskMerge } from './code-delivery-context.js';
 
 /* 代码分支：项目配置了 Git 仓库与基准分支时显示任务分支及其拉取 / 合并状态 */
 function renderTaskBranchRow(t) {
   var info = tkTaskBranch(t);
   if (!info) return '';
-  var pendingMerge = t.status === 'done' && !!(t.pendingMerge?.repos?.length);
-  var mergeBtn = pendingMerge && t.pendingMerge.handlerId === tkCurrentUserId() ? '<button type="button" class="tk-branch-merge-btn" data-tk-supplement-merge="' + t.id + '">AI 合并</button><button type="button" class="tk-branch-merge-btn" data-verify-task="' + t.id + '">标记合并</button>' : '';
+  var mergeBtn = canHandleTaskMerge(t) ? '<button type="button" class="tk-branch-merge-btn" data-tk-supplement-merge="' + t.id + '">AI 合并</button><button type="button" class="tk-branch-merge-btn" data-verify-task="' + t.id + '">标记合并</button>' : '';
   return '<div class="tk-prop-row"><span>代码仓库</span><span class="tk-prop-val" title="' + escapeHtml(info.repo) + '">' + escapeHtml(info.repo) + '</span></div><div class="tk-prop-row"><span>代码分支</span><span class="tk-prop-val" title="' + escapeHtml(info.repo + ' · ' + info.state.hint) + '">'
     + escapeHtml(info.branch) + ' → ' + escapeHtml(info.base) + ' · ' + escapeHtml(info.state.label) + mergeBtn + '</span></div>';
 }

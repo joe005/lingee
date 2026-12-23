@@ -97,6 +97,58 @@ chatSessions.forEach(function (session) {
 });
 if (legacyCosmicDemoChanged) saveChatSessions();
 seedCosmicDemoSessions();
+/* 存量缓存里若已有同一任务、同一阶段的重复会话（旧版退回重做新建），无损合并为 1 条：
+   保留最新一条的 ID 与状态，将旧会话对话按旧→新顺序并入其前，避免侧栏继续出现「· 历史轮」。 */
+var mergedStageSessionIds = new Map();
+function resolveSessionStageKey(session) {
+  if (!session || session.taskId == null || session.taskCreate || session.mergeRound != null) return '';
+  if (session.stageId) return 'id:' + session.stageId;
+  var marker = session.stageEndMarkers?.[0];
+  if (marker?.stageId) return 'id:' + marker.stageId;
+  var task = tkGetTasks().find(function (row) { return row.id === Number(session.taskId); });
+  var promptMatch = /^执行「([^」]+)」/.exec(session.exchanges?.[0]?.prompt || '');
+  var name = marker?.stageName || promptMatch?.[1] || '';
+  if (!name) return '';
+  var planStage = task?.executionPlan?.find(function (st) { return st.name === name; });
+  return planStage?.id ? 'id:' + planStage.id : 'name:' + name;
+}
+function dedupeTaskStageSessions() {
+  var groups = new Map();
+  chatSessions.forEach(function (session) {
+    var stageKey = resolveSessionStageKey(session);
+    if (!stageKey) return;
+    var key = String(session.taskId) + '|' + String(session.ownerId || tkCurrentUserId() || '') + '|' + stageKey;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(session);
+  });
+  var removed = new Set();
+  var changed = false;
+  groups.forEach(function (list) {
+    if (list.length <= 1) return;
+    /* chatSessions 越新越靠前，list[0] 为最新会话 */
+    var keep = list[0];
+    var older = list.slice(1).reverse();
+    var prefixExchanges = [];
+    older.forEach(function (old) {
+      removed.add(old.id);
+      mergedStageSessionIds.set(old.id, keep.id);
+      (old.exchanges || []).forEach(function (ex) {
+        prefixExchanges.push(Object.assign({}, ex, { done: true }));
+      });
+    });
+    if (prefixExchanges.length) keep.exchanges = prefixExchanges.concat(keep.exchanges || []);
+    if (!keep.stageId) {
+      var k = resolveSessionStageKey(keep);
+      if (k.startsWith('id:')) keep.stageId = k.slice(3);
+    }
+    changed = true;
+  });
+  if (!changed) return;
+  chatSessions = chatSessions.filter(function (session) { return !removed.has(session.id); });
+  if (activeSessionId && mergedStageSessionIds.has(activeSessionId)) activeSessionId = mergedStageSessionIds.get(activeSessionId);
+  saveChatSessions();
+}
+dedupeTaskStageSessions();
 function saveChatSessions() {
   try { localStorage.setItem(CHAT_SESSIONS_KEY, JSON.stringify(chatSessions.slice(0, 200))); } catch (e) {}
 }
@@ -115,8 +167,13 @@ function rememberActiveChatSession(sessionId) {
   } catch (e) { /* 本地存储不可用时仅保留当前页面状态 */ }
 }
 function restoreChatSession() {
+  dedupeTaskStageSessions();
   var sessionId = '';
   try { sessionId = localStorage.getItem(activeChatSessionKey()) || ''; } catch (e) {}
+  if (sessionId && mergedStageSessionIds.has(sessionId)) {
+    sessionId = mergedStageSessionIds.get(sessionId);
+    rememberActiveChatSession(sessionId);
+  }
   var session = chatSessions.find(function (row) { return row.id === sessionId; });
   if (!session || !isMyChatSession(session)) {
     if (sessionId) rememberActiveChatSession(null);
@@ -201,13 +258,16 @@ function renderChatSessions() {
       var name = row.label || row.session.title;
       totals.set(name, (totals.get(name) || 0) + 1);
     });
-    var counters = new Map();
-    return indexed.map(function (row) {
+    /* 退回重做统一复用同阶段原会话；若存量缓存仍有同名多条，最新保留原名、旧轮标「历史轮」不再并列编 1/2。 */
+    var latest = new Map();
+    indexed.forEach(function (row, idx) {
       var name = row.label || row.session.title;
-      if (totals.get(name) === 1) return { session: row.session, displayTitle: name };
-      var next = (counters.get(name) || 0) + 1;
-      counters.set(name, next);
-      return { session: row.session, displayTitle: name + ' ' + next };
+      latest.set(name, idx);
+    });
+    return indexed.map(function (row, idx) {
+      var name = row.label || row.session.title;
+      if (totals.get(name) === 1 || latest.get(name) === idx) return { session: row.session, displayTitle: name };
+      return { session: row.session, displayTitle: name + ' · 历史轮' };
     });
   }
   function buildProjectRows(sessions) {

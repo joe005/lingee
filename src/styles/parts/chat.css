@@ -285,9 +285,11 @@
   .preview-loading::after{content:'';width:24px;height:24px;border:2.5px solid var(--border-hover);border-top-color:#495dff;border-radius:50%;animation:env-spin .6s linear infinite}
   .chat-messages{flex:1;min-width:0;overflow-y:auto;padding:40px 20px;display:flex;flex-direction:column;position:relative}
   .messages-list{display:flex;flex-direction:column;gap:20px;max-width:900px;min-width:0;margin:0 auto;width:100%}
-  /* 阶段确认后替换输入框的完成页脚 */
+  /* 阶段确认后替换输入框的完成页脚（.is-pending 复用同高布局展示未轮到/待上游提示） */
   .chat-stage-done{display:flex;align-items:center;justify-content:center;gap:8px;width:min(900px,calc(100% - 40px));min-height:92px;margin:0 auto;padding:16px 12px;box-sizing:border-box;flex:none;border-top:1px solid var(--divider);color:var(--text);font-size:var(--font-size-14);line-height:22px}
   .chat-stage-done[hidden]{display:none}
+  .chat-stage-done.is-pending .chat-stage-done-icon{display:none}
+  .chat-stage-done.is-pending{color:var(--text-muted)}
   .chat-stage-done-icon{display:grid;place-items:center;width:18px;height:18px;flex:none;border-radius:50%;background:var(--brand);color:var(--bg)}
   .chat-stage-done-icon svg{width:12px;height:12px}
   #view-chat.task-exception-open .chat-stage-done{display:none}  #view-chat.task-exception-open .messages-list,#view-chat.task-exception-open .chat-composer-wrap,#view-chat.task-exception-open #historyBtn,#view-chat.task-exception-open #togglePreviewBtn,#view-chat.task-exception-open .chat-preview-side,#view-chat.task-exception-open .chat-preview-resizer{display:none!important}
