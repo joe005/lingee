@@ -879,8 +879,8 @@ export function applyCosmicPreviewTemplate(tpl, envName) {
 
   switchPreviewTab('preview');
   if (frame) {
-    const html = renderCosmicFormHtml(t);
-    frame.src = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    frame.srcdoc = renderCosmicFormHtml(t);
+    frame.removeAttribute('src');
   }
   if (urlInput) {
     const formUrl = 'https://' + env + '.kingdee.com/ierp/?formId=' + t.code;

@@ -180,6 +180,54 @@
   .tk-mention-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text)}
   .tk-mention-status{font-size:var(--font-size-12);color:var(--text-soft);flex:none}
   .tk-mention-empty{padding:18px 12px;text-align:center;color:var(--text-soft);font-size:var(--font-size-14)}
+  .tk-mention-picker.cosmic-skill-picker {
+    box-sizing: border-box;
+    min-width: 0;
+    background: var(--bg);
+    border-radius: 12px;
+    box-shadow: var(--menu-shadow);
+    overscroll-behavior: contain;
+  }
+  .cosmic-skill-picker .tk-mention-item {
+    justify-content: space-between;
+    min-height: var(--control-h-sm);
+    padding: 4px 10px;
+    color: var(--text);
+  }
+  .cosmic-skill-picker .cosmic-skill-description {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    font-size: var(--font-size-12);
+  }
+  .cosmic-skill-picker .tk-mention-empty { color: var(--text-secondary); }
+  #chatInput .cosmic-form-context {
+    box-sizing: border-box;
+    max-width: calc(100% - 8px);
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding-inline: 6px;
+    font-size: var(--font-size-12);
+    cursor: default;
+  }
+  #chatInput .cosmic-form-context .ctag-label + .ctag-label {
+    padding-left: 6px;
+    border-left: 1px solid var(--border);
+    color: var(--text);
+  }
+  .composer-input [data-cosmic-skill] {
+    margin-inline-end: 8px;
+    padding: 2px 8px;
+    border-radius: var(--asset-pill-radius);
+    line-height: var(--line-height-14);
+    vertical-align: baseline;
+  }
+  :is(#view-newtask, #view-chat) .composer:has(.composer-input [data-cosmic-skill]) > .composer-tag-row:not(:has([data-task-ref-id])),
+  :is(#view-newtask, #view-chat) .composer:has(.composer-input [data-cosmic-skill]) > .composer-tag-row > :is(.composer-tag-env, .composer-tag-app) {
+    display: none;
+  }
   .mention-chip{display:inline-flex;align-items:center;padding:1px 7px;border-radius:4px;background:var(--brand-fill);color:var(--brand);font-size:var(--font-size-12);font-weight:500;cursor:pointer}
   .mention-chip:hover{background:var(--brand);color:#fff}
 

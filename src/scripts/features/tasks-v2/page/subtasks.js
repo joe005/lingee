@@ -168,7 +168,7 @@ function renderTaskDeliveryOverview(task, activity, artifacts, stageHistoryHtml,
     + '<div class="tk-exec-card-head tk-agent-report-head">' + (pageState.taskDetailVersion === 'latest' ? renderTaskTeamAvatarGroup(team) : '<span class="tk-exec-card-mark tk-agent-report-mark" aria-hidden="true">✦</span>') + '<div class="tk-exec-card-identity tk-agent-report-heading"><strong>' + escapeHtml(team?.name || '任务智能体团队') + '</strong>'
      + (pageState.taskDetailVersion === 'v1' ? '<span>当前阶段 · ' + escapeHtml(currentDetail) + '</span>' : '') + '</div></div>'
      + (pageState.taskDetailVersion === 'latest' ? '' : '<div class="tk-feed-stage-overview-head"><strong>执行计划</strong></div>')
-    + (latestLayout && lockedMode ? '<div class="tk-stage-artifact-bar">文档交接 · ' + (lockedMode === 'git' ? 'Git 仓库' : '文件服务') + '</div>' : '')
+    + (latestLayout && lockedMode === 'git' ? '<div class="tk-stage-artifact-bar">文档交接 · Git 仓库（存量任务）</div>' : '')
     + (latestLayout ? '<div class="tk-feed-stage-table-wrap"><table class="tk-feed-stage-table"><caption class="sr-only">执行计划</caption><colgroup><col class="tk-stage-col-mark"><col class="tk-stage-col-name"><col class="tk-stage-col-expert"><col class="tk-stage-col-assignee"><col class="tk-stage-col-state"><col class="tk-stage-col-actions"></colgroup><thead class="sr-only"><tr><th>标记</th><th>阶段</th><th>执行智能体</th><th>处理人</th><th>状态</th><th>操作</th></tr></thead>' : '<ol class="tk-feed-stage-list">') + plannedStages.map(function (stage, index) {
       var entry = byId.get(stage.id);
       var state = entry?.state || 'pending';
@@ -188,9 +188,9 @@ function renderTaskDeliveryOverview(task, activity, artifacts, stageHistoryHtml,
       var handoff = '';
       if (task.demoRepoStep && stage.id === 'requirements') {
         var step = task.demoRepoStep;
-        var summary = step === 'none' ? '未关联仓库 · 独立任务目录'
+        var summary = step === 'none' ? '未关联仓库 · 本机任务目录'
           : step === 'partial' ? '前端仓已就绪 · 后端仓无访问权限'
-          : '前后端仓已就绪 · 已还原需求 V2（' + task.demoPrepared.count + ' 个文件）';
+          : '前后端仓已就绪 · 同一任务目录已还原需求 V2（' + task.demoPrepared.count + ' 个文件）';
         handoff = '<div class="tk-stage-artifact-bar"><span>' + escapeHtml(summary) + '</span>'
           + (step === 'ready' ? '' : '<button type="button" class="tk-stage-bar-btn" data-prepare-repos>' + (step === 'none' ? '关联前后端仓库' : '重试后端仓') + '</button>') + '</div>';
       }

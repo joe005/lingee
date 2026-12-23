@@ -1,0 +1,367 @@
+.ca-directory:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.cad-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 8px 12px 12px;
+}
+.ca-groups {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 0 12px;
+  padding: 12px 8px;
+  border-top: 1px solid var(--divider);
+  color: var(--text);
+  cursor: pointer;
+}
+.ca-groups input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+  accent-color: var(--brand);
+}
+.ca-groups input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+#cosmicAssetsPanel.is-directory:not([hidden]) {
+  display: grid;
+  grid-template-columns: var(--cad-width, 23%) 20px minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0;
+}
+#cosmicAssetsPanel.is-directory .ca-bar,
+#cosmicAssetsPanel.is-directory .ca-env-alert {
+  grid-column: 1 / -1;
+  margin-bottom: 12px;
+}
+#cosmicAssetsPanel.is-directory > :is(.ca-directory,.ca-table-card,.ca-object-grid) {
+  grid-row: 3;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+#cosmicAssetsPanel.is-directory > :is(.ca-table-card,.ca-object-grid) {
+  grid-column: 3;
+  align-content: start;
+}
+/* 列表共享一层底板，卡片视图保留独立卡片。 */
+#cosmicAssetsPanel.is-directory:has(> .ca-table-card:not([hidden]))::before {
+  content: "";
+  grid-area: 3 / 1 / 4 / -1;
+  background: var(--bg);
+  border-radius: var(--r-card);
+  box-shadow: var(--card-shadow);
+  z-index: -1;
+  pointer-events: none;
+}
+#cosmicAssetsPanel.is-directory:has(> .ca-table-card:not([hidden])) > .ca-directory,
+#cosmicAssetsPanel.is-directory > .ca-table-card {
+  box-shadow: none;
+  background: transparent;
+}
+#cosmicAssetsPanel.is-directory > .ca-table-card {
+  border-radius: 0 var(--r-card) var(--r-card) 0;
+}
+#cosmicAssetsPanel.is-directory .ca-table { min-width: 600px; }
+#cosmicAssetsPanel.is-directory .ca-table td { padding-block: 8px; }
+#cosmicAssetsPanel.is-directory .ca-table th { font-weight: 500; }
+#cosmicAssetsPanel.is-directory .ca-obj-code-btn { font-size: var(--font-size-12); }
+.ca-directory, .cad-dialog {
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--bg);
+  color: var(--text);
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+  box-shadow: var(--card-shadow);
+}
+.ca-directory { grid-column: 1; }
+.cad-cloud + .cad-cloud { margin-top: 8px; }
+.cad-tree .cad-chevron {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  fill: none;
+  color: var(--text-muted);
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform-origin: center;
+}
+.cad-tree .cad-expand[aria-expanded="true"] .cad-chevron { transform: rotate(90deg); }
+:is(.ca-directory,.cad-dialog) summary {
+  cursor: pointer;
+  padding: 8px;
+}
+.cad-dialog summary { font-weight: 600; }
+:is(.ca-directory,.cad-dialog) summary::marker { color: var(--text-secondary); }
+.cad-node {
+  display: flex;
+  align-items: center;
+  padding: 0 4px 0 42px;
+  border-radius: 8px;
+}
+.cad-node > button, .cad-content button {
+  cursor: pointer;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  border: 0;
+  text-align: left;
+}
+.cad-node .cad-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  height: 36px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cad-node .cad-more {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--text-secondary);
+}
+.cad-node svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.ca-object-card .cad-actions,
+.cad-node .cad-actions {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 0;
+  width: 144px;
+  box-sizing: border-box;
+}
+.cad-node:has(:popover-open) .cad-more { background: var(--bg); color: var(--brand); }
+@media (hover: hover) {
+  .cad-node:not(:hover):not(:focus-within):not(:has(:popover-open)) .cad-more {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+.cad-node:hover, .cad-content button:hover { background: var(--fill-1); }
+.cad-node:has([aria-pressed="true"]) { color: var(--brand); background: var(--brand-fill); }
+.cad-node .cad-more:hover { color: var(--brand); background: var(--bg); }
+:is(.ca-directory,.cad-dialog) :is(summary,button):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.cad-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(520px, calc(100% - 32px));
+  max-height: 80vh;
+  box-sizing: border-box;
+  padding: 24px;
+  box-shadow: var(--menu-shadow);
+}
+.cad-dialog::backdrop { background: var(--overlay); }
+.cad-dialog header { display: flex; align-items: center; justify-content: space-between; }
+.cad-dialog h3 { font-size: var(--font-size-18); margin: 0; }
+.cad-content { margin-top: 16px; overflow-wrap: anywhere; }
+.cad-content dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.cad-content dd { margin: 4px 0 0; }
+.cad-content :is(dt,small) { display: block; color: var(--text-secondary); font-size: var(--font-size-12); }
+.cad-content details + details { margin-top: 4px; }
+.cad-content :is(summary,button) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 8px;
+}
+.cad-content summary { list-style: none; }
+.cad-content summary::-webkit-details-marker { display: none; }
+.cad-content summary:hover { background: var(--fill-1); }
+.cad-content summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--text-secondary);
+  border-bottom: 1.5px solid var(--text-secondary);
+  transform: rotate(-45deg);
+}
+.cad-content details[open] summary::before { transform: rotate(45deg); }
+.cad-content svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.cad-content summary svg, .cad-content button:hover { color: var(--brand); }
+.cad-content button {
+  width: calc(100% - 24px);
+  margin-left: 24px;
+  padding: 8px 12px;
+  flex-wrap: wrap;
+}
+.cad-content button svg { color: var(--text-secondary); }
+.cad-content button small { margin-left: auto; }
+
+
+.cad-divider { display: none; }
+#cosmicAssetsPanel.is-directory .cad-divider {
+  grid-area: 3 / 2;
+  display: grid;
+  place-items: center;
+  position: relative;
+  user-select: none;
+}
+.cad-resize {
+  position: absolute;
+  inset: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+.cad-resize::before {
+  content: "";
+  position: absolute;
+  inset: 12px auto 12px 50%;
+  width: 1px;
+  background: var(--divider);
+}
+.cad-resize:hover::before { background: var(--border-focus); }
+.cad-resize:is(:focus-visible,.dragging)::before {
+  background: var(--brand);
+  width: 2px;
+}
+.cad-collapse {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--segment-track);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.cad-divider:hover .cad-collapse, .cad-collapse:hover { color: var(--brand); background: var(--brand-fill); }
+.cad-collapse:focus-visible { outline: 2px solid var(--focus-ring); }
+#cosmicAssetsPanel.is-directory.cad-collapsed:not([hidden]) {
+  grid-template-columns: 0 20px minmax(0, 1fr);
+}
+#cosmicAssetsPanel.is-directory.cad-collapsed :is(.ca-directory,.cad-resize) { display: none; }
+.cad-collapse[aria-expanded="false"] svg { transform: rotate(180deg); }
+
+.cad-node .cad-actions .ca-env-opt {
+  justify-content: flex-start;
+  gap: 8px;
+}
+.cad-node .cad-actions svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.cad-node:has(.cad-expand:not([hidden])) { padding-left: 20px; gap: 2px; }
+:is(.cad-node,.cad-root) .cad-expand:not([hidden]) {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 20px;
+  height: 32px;
+  color: var(--text-secondary);
+}
+.cad-children button {
+  display: block;
+  width: 100%;
+  padding: 0 8px 0 58px;
+  height: 36px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.cad-children button:hover { background: var(--fill-1); }
+.cad-children button[aria-pressed="true"] { background: var(--brand-fill); color: var(--brand); }
+
+/* 目录局部过渡自然高度，让后续节点随展开位置移动。 */
+@media (prefers-reduced-motion: no-preference) {
+  .cad-tree .cad-chevron {
+    transition: transform .15s;
+  }
+
+  @supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete) {
+    .cad-tree { interpolate-size: allow-keywords; }
+
+    .cad-tree :is(.cad-children,.cad-apps,#cadClouds) {
+      overflow: clip;
+      height: auto;
+      opacity: 1;
+      transition: height .18s cubic-bezier(.2, 0, .2, 1), opacity .15s ease-out,
+                  display .18s allow-discrete;
+    }
+    .cad-tree :is(.cad-children,.cad-apps,#cadClouds)[hidden] {
+      height: 0;
+      opacity: 0;
+      pointer-events: none;
+      transition: height .15s ease-in-out, opacity .1s ease-out,
+                  display .15s allow-discrete;
+    }
+    @starting-style {
+      .cad-tree :is(.cad-children,.cad-apps,#cadClouds):not([hidden]) {
+        height: 0;
+        opacity: 0;
+      }
+    }
+  }
+}
+
+.cad-root {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 4px;
+  border-radius: 8px;
+}
+.cad-root button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.cad-root .cad-cloud-name { flex: 1; height: 36px; text-align: left; font-weight: 400; }
+.cad-root .cad-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  height: 36px;
+  font-weight: 500;
+}
+.cad-root:hover { background: var(--fill-1); }
+.cad-root:has([aria-pressed="true"]) { color: var(--brand); background: var(--brand-fill); }
+#cadClouds { padding-left: 16px; }

@@ -186,6 +186,13 @@ const apiMcpExample = {
 const [requirementsExample, architectureExample] = designExamples;
 const [, numberingExample, approvalExample, printExample] = implementationExamples;
 
+export const cosmicImplementationTemplates = [
+  { ...numberingExample, label:'编码规则' },
+  { ...approvalExample, label:'工作流' },
+  { ...printExample, title:'配置采购申请打印模板' },
+  integrationConnectionExample,
+];
+
 // 与维护表的「标题」「描述」「提示词」对应，沿用已有会话产物。
 export const cosmicTemplateBatches = [
   [
@@ -242,12 +249,7 @@ export const cosmicTemplateBatches = [
       prompt:'为采购申请单生成只读查询 API 和 MCP 工具，支持按单号和申请日期分页查询。',
     },
   ],
-  [
-    { ...numberingExample, label:'编码规则' },
-    { ...approvalExample, label:'工作流' },
-    { ...printExample, title:'配置采购申请打印模板' },
-    integrationConnectionExample,
-  ],
+  cosmicImplementationTemplates,
   deliveryExamples,
 ];
 

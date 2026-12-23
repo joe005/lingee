@@ -33,8 +33,8 @@
 @media(max-width:760px){#view-newtask .main-center{padding:96px 16px 32px}#view-newtask .greeting{font-size:var(--font-size-32)}#view-newtask .mode-bar{justify-content:center}}
 @media(max-width:600px){#view-newtask .main-center{padding-top:48px}#view-newtask .composer{padding:12px}#view-newtask .composer-bar{gap:4px}#view-newtask .greeting{font-size:var(--font-size-32)}}
 /* 苍穹应用模式与客户端一致：技能、环境、应用标签和输入文字在同一行，文字换行后从标签下方左侧接着排 */
-#view-newtask .composer-tag-row:has(> .composer-tag-app:not(.hidden)){float:left;height:32px;margin:0 8px 0 0;padding:0}
-#view-newtask .composer:has(> .composer-tag-row > .composer-tag-app:not(.hidden)) .composer-input{min-height:80px;max-height:none;overflow:visible;line-height:32px;white-space:pre-wrap;overflow-wrap:anywhere}
+#view-newtask .composer:not(:has(.composer-input [data-cosmic-skill])) > .composer-tag-row:has(> .composer-tag-app:not(.hidden)){float:left;height:32px;margin:0 8px 0 0;padding:0}
+#view-newtask .composer:not(:has(.composer-input [data-cosmic-skill])):has(> .composer-tag-row > .composer-tag-app:not(.hidden)) .composer-input{min-height:80px;max-height:none;overflow:visible;line-height:32px;white-space:pre-wrap;overflow-wrap:anywhere}
 /* 空编辑器也从浮动标签右侧起笔，开始输入后沿用现有的绕排。 */
 #view-newtask .composer:has(> .composer-tag-row > .composer-tag-app:not(.hidden)) .composer-input:empty{
   display:flow-root;

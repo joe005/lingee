@@ -365,11 +365,12 @@ function createChatSession(title, taskId, cosmicAppName = '') {
   renderChatSessions();
   return session;
 }
-function addSessionExchange(prompt) {
+function addSessionExchange(prompt, skill) {
   var session = chatSessions.find(function (row) { return row.id === activeSessionId; });
   if (!session) return null;
   session.exchanges.forEach(function (exchange) { exchange.done = true; });
   var exchange = { prompt: prompt, done: false };
+  if (skill) exchange.skill = skill;
   if (session.draftAttachments?.length) {
     exchange.attachments = session.draftAttachments;
     delete session.draftAttachments;

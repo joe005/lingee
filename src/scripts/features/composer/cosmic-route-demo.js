@@ -91,7 +91,7 @@ function appendReplyText(text) {
 }
 
 function appendFollowUp(turn) {
-  appendUserMessage(turn.prompt);
+  appendUserMessage(turn.prompt, turn.skill ? { skill:turn.skill } : null);
   appendReplyText(turn.response);
 }
 
@@ -223,8 +223,8 @@ function showRouteQuestion(session) {
   });
 }
 
-function addRouteNote(session, text) {
-  session.exchanges.push({ prompt:text, response:'已记录补充要求。请选择开发路线继续。', done:true });
+function addRouteNote(session, text, skill) {
+  session.exchanges.push({ prompt:text, response:'已记录补充要求。请选择开发路线继续。', done:true, skill });
   saveChatSessions();
   renderRouteDemo(session);
 }
@@ -322,10 +322,10 @@ export function openCosmicRouteDemo(session) {
   scrollChatBottom();
 }
 
-export function addCosmicRouteFollowUp(session, prompt) {
+export function addCosmicRouteFollowUp(session, prompt, skill) {
   const state = session.cosmicRouteDemo;
   if (state.decision === 'ask') {
-    addRouteNote(session, prompt);
+    addRouteNote(session, prompt, skill);
     return;
   }
   if (state.decision === 'team' && state.confirmed < cosmicTeamStages.length) {
@@ -336,7 +336,7 @@ export function addCosmicRouteFollowUp(session, prompt) {
     addFeedback(session, state.confirmed, prompt);
     return;
   }
-  const turn = { prompt, response:routeFollowUpReply(prompt), done:true };
+  const turn = { prompt, response:routeFollowUpReply(prompt), done:true, skill };
   session.exchanges.push(turn);
   saveChatSessions();
   appendFollowUp(turn);

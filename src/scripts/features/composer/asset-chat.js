@@ -9,7 +9,7 @@ import { hideAssetEditorPanel } from '../expert/editor-panel.js';
 import { renderExpertGrid, set_teamLayer } from '../expert/library.js';
 import { cvRenderExperts, set_cvExpertLayer } from '../collab/experts.js';
 import { set_activePick } from '../expert/store.js';
-import { appendAssistantMessage, appendUserMessage, messagesList, scrollChatBottom, setComposerTaskReference } from './messages.js';
+import { appendAssistantMessage, appendUserMessage, composerText, messagesList, scrollChatBottom, setComposerTaskReference } from './messages.js';
 import { closeTaskExceptionHistory } from './task-history.js';
 import { activeResponseRun, activeSessionTaskId, createChatSession, renderChatSessions, saveChatSessions, set_activeResponseRun, set_activeSessionTaskId } from './sessions.js';
 import { hideTaskQuestionPanel } from './task-create-chat.js';
@@ -37,9 +37,7 @@ function assetCreateQuestionHtml(question,interactive){
 function builderSkillChip(){
   return '<span class="builder-skill-mention" data-skill-mention="expert-builder" contenteditable="false" title="expert-builder · 创建智能体和智能体团队"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 3v4M8 12v2M16 12v2M9 17h6"/><circle cx="12" cy="2" r="1"/></svg><span>expert-builder</span></span>';
 }
-function builderInputText(){
-  var copy=chatInput.cloneNode(true);copy.querySelectorAll('[data-skill-mention]').forEach(function(chip){chip.remove();});return copy.textContent.trim();
-}
+function builderInputText(){ return composerText(chatInput); }
 function ensureBuilderMention(){
   if(!chatInput.querySelector('[data-skill-mention="expert-builder"]'))chatInput.insertAdjacentHTML('afterbegin',builderSkillChip()+' ');
 }

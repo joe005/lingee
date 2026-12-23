@@ -1,5 +1,7 @@
-import { $, $$ } from '../core/dom.js';
-import { fileExtension, fileTypeIcon } from '../core/file-type-icon.js';
+import { openAssetPreview } from './cosmic-asset-preview.js';
+import { initCosmicDirectory, initObjectActions, groupOf } from './cosmic-directory.js';
+import { $, $$, focusAtEnd } from '../core/dom.js';
+import { fileTypeIcon } from '../core/file-type-icon.js';
 import { toast } from '../core/toast.js';
 import { setNavActive, showView } from '../core/view.js';
 import { selectChatApp } from './attach-app.js';
@@ -292,7 +294,6 @@ const TIER_META = {
 
 let currentMainTab = 'cosmic';
 let currentFilter = 'all';
-let currentAppFilter = '';
 let selectedEnvName = '';
 let activeWorkItem = null;
 let modeMenuDismissBound = false;
@@ -572,36 +573,38 @@ function navigateToTask(task) {
   document.dispatchEvent(new CustomEvent('lingee:collab-nav', { detail: { tab: 'tasks', taskId:task.id } }));
 }
 
-function openCollabTaskForObject(obj) {
-  if (!obj) return;
-  const code = obj.collab?.taskId;
-  const task = objectRelatedTasks(obj).find(t => matchesCollabTaskId(t, code));
-  if (task) navigateToTask(task);
-  else openObjectPreviewInChat(obj);
-}
-
 /* 预览模板：有元数据模板的对象按编码精确匹配，其余对象用名称生成动态表单，避免标题显示编码 */
 function objectPreviewTemplate(obj) {
-  const lookupKey = (obj.code && obj.code.indexOf('待生成') === -1) ? obj.code : obj.name;
-  let tpl = obj.template || resolveCosmicFormTemplate(lookupKey, obj.app);
-  if (!obj.template && tpl && tpl.id === 'custom-bill' && tpl.title === lookupKey) {
-    tpl = buildDynamicTemplate(obj.name, obj.app);
-  }
-  return tpl;
+  if (obj.template) return obj.template;
+  const code = obj.code && !obj.code.includes('待生成') ? obj.code : '';
+  const tpl = resolveCosmicFormTemplate(code || obj.name, obj.app);
+  if (tpl && (code ? tpl.code === code : tpl.title === obj.name)) return tpl;
+  const dynamic = buildDynamicTemplate(obj.name, obj.app);
+  if (code) dynamic.code = code;
+  return dynamic;
 }
 
 function findExistingSessionForObject(obj) {
   return objectRelatedSessions(obj).find(s => !s.taskId && !s.assetCreate && !s.assetEdit && !s.taskCreate) || null;
 }
 
-function openObjectPreviewInChat(obj) {
-  const existing = findExistingSessionForObject(obj);
+function openObjectPreviewInChat(obj, { newSession = false } = {}) {
   const env = getActiveEnv();
   const envName = env ? env.name : (obj.env || 'scm-dev');
+  let session;
+  if (newSession) {
+    session = createChatSession(obj.name, null, obj.app);
+    session.executionPick = { kind: 'team', id: 'cosmic-app-dev', auto: false };
+    session.teamId = 'cosmic-app-dev';
+    session.cosmicFormEdit = { code: obj.code, env: envName };
+    rememberObjectSession(obj, session.id);
+  } else {
+    session = findExistingSessionForObject(obj);
+  }
   const tpl = objectPreviewTemplate(obj);
 
-  if (existing) {
-    openChatSession(existing.id);
+  if (session) {
+    openChatSession(session.id);
     const tier = obj.tier || 'large';
     const tierInfo = TIER_META[tier] || TIER_META.large;
     const isAccepted = !!(obj.evidence && (obj.evidence.uat || obj.evidence.released));
@@ -619,11 +622,15 @@ function openObjectPreviewInChat(obj) {
     renderWorkItemBar();
     const view = $('#view-chat');
     const side = $('#chatPreviewSide');
-    if (side) side.classList.remove('is-browser');
+    if (side) {
+      side.classList.remove('is-browser');
+      if (newSession) side.style.removeProperty('width');
+    }
     applyCosmicPreviewTemplate(tpl, envName);
     if (view) view.classList.add('preview-open');
     syncTogglePreviewBtn();
-    toast('已进入「' + obj.name + '」关联会话并打开预览');
+    if (newSession) focusAtEnd($('#chatInput'));
+    else toast('已进入「' + obj.name + '」关联会话并打开预览');
     return;
   }
 
@@ -677,8 +684,16 @@ function objectRelatedTasks(obj) {
       : codes.includes(t.code) || matchesCollabTaskId(t, obj.collab?.taskId) || titleMatchesObject(t.title, obj)));
 }
 
-function docIconLabel(title) {
-  return fileExtension(title).toUpperCase() || 'FILE';
+const objectCardIcons = new Map([
+  ['单据', '<path d="M4 2h8l4 4v12H4zM12 2v5h4M7 10h6m-6 4h4"/>'],
+  ['动态表单', '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M5 7h10M5 11h4m3 0 1.5 1.5L15 11"/>'],
+  ['基础资料', '<ellipse cx="10" cy="5" rx="7" ry="3"/><path d="M3 5v10a7 3 0 0 0 14 0V5M3 10a7 3 0 0 0 14 0"/>'],
+  ['报表', '<path d="M3 2v15h15M7 13V9m4 4V4m4 9V7"/>']
+]);
+
+function objectCardIcon(kind) {
+  const shape = objectCardIcons.get(kind) || objectCardIcons.get('单据');
+  return `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
 }
 
 function docFileIcon(title) {
@@ -710,7 +725,7 @@ function openObjectDetailModal(obj) {
   const checkedDocs = new Set();
   let docSortKey = '';
   let docSortDir = 'asc';
-  let previewDocId = '';
+  let reader = null;
 
   const overlay = document.createElement('div');
   overlay.className = 'ca-doc-overlay';
@@ -751,14 +766,11 @@ function openObjectDetailModal(obj) {
     if (!rows.length) { bodyEl.innerHTML = '<div class="ca-empty">暂无相关会话</div>'; return; }
     bodyEl.innerHTML = '<div class="ca-detail-docs">'
       + '<table class="ca-table ca-detail-table ca-session-table">'
-      +   '<thead><tr><th>会话名称</th><th>类型</th><th>对话轮次</th><th>最近更新</th></tr></thead>'
+      +   '<thead><tr><th>会话名称</th><th>最近更新</th></tr></thead>'
       +   '<tbody>' + rows.map(function (session) {
-            const rounds = session.exchanges?.length || 0;
             const when = session.updatedAt || '—';
             return '<tr class="ca-detail-row">'
               + '<td><button type="button" class="ca-row-link" data-detail-session="' + esc(session.id) + '">' + esc(session.title) + '</button></td>'
-              + '<td>' + (session.taskId ? '协作任务会话' : '开发会话') + '</td>'
-              + '<td class="ca-num-col">' + rounds + '</td>'
               + '<td class="ca-num-col">' + esc(when) + '</td>'
               + '</tr>';
           }).join('') + '</tbody>'
@@ -830,84 +842,6 @@ function openObjectDetailModal(obj) {
     return '<th data-doc-sort="' + key + '"' + (on ? ' class="sorted"' : '') + '>' + label + mark + '</th>';
   }
 
-  function docInline(text) {
-    return esc(text)
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/`([^`]+)`/g, '<code>$1</code>');
-  }
-
-  function renderDocMarkup(doc) {
-    const raw = String(doc.content || '');
-    const title = String(doc.title || '');
-    if (/\.(js|ts|java|json|sql|xml|css|ks|kws|kwp|py)$/i.test(title)) {
-      return '<pre class="ca-file-pre">' + esc(raw) + '</pre>';
-    }
-    const out = [];
-    let list = '';
-    const closeList = function () {
-      if (list) { out.push('</' + list + '>'); list = ''; }
-    };
-    raw.split(/\r?\n/).forEach(function (line) {
-      const text = line.trim();
-      if (!text) { closeList(); return; }
-      const head = text.match(/^(#{1,6})\s+(.+)$/);
-      if (head) {
-        closeList();
-        const lvl = head[1].length;
-        const tag = lvl === 1 ? 'h3' : 'h4';
-        out.push('<' + tag + ' class="ca-file-h' + (lvl === 1 ? ' ca-file-h1' : '') + '">' + docInline(head[2]) + '</' + tag + '>');
-        return;
-      }
-      const bullet = text.match(/^[-*]\s+(.+)$/);
-      if (bullet) {
-        if (list !== 'ul') { closeList(); list = 'ul'; out.push('<ul>'); }
-        out.push('<li>' + docInline(bullet[1]) + '</li>');
-        return;
-      }
-      const ordered = text.match(/^\d+[.)]\s+(.+)$/);
-      if (ordered) {
-        if (list !== 'ol') { closeList(); list = 'ol'; out.push('<ol>'); }
-        out.push('<li>' + docInline(ordered[1]) + '</li>');
-        return;
-      }
-      closeList();
-      out.push('<p>' + docInline(text) + '</p>');
-    });
-    closeList();
-    return out.join('') || '<p class="ca-file-empty">该文件暂无内容</p>';
-  }
-
-  function renderDocPreview() {
-    const doc = (obj.docs || []).find(function (d) { return d.id === previewDocId; });
-    if (!doc) { previewDocId = ''; renderAssets(); return; }
-    bodyEl.innerHTML = ''
-      + '<div class="ca-file-view">'
-      +   '<div class="ca-file-head">'
-      +     '<button type="button" class="ca-file-back" data-doc-back>'
-      +       '<svg class="ca-file-back-ic" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.8 3.5 5.3 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-      +       '<span>返回</span>'
-      +     '</button>'
-      +     '<div class="ca-file-info">'
-      +       '<div class="ca-file-title">' + docFileIcon(doc.title) + '<span>' + esc(doc.title) + '</span></div>'
-      +       '<div class="ca-file-meta">'
-      +         '<span>' + esc(doc.type) + '</span>'
-      +         '<span>' + esc(docIconLabel(doc.title)) + '</span>'
-      +         '<span>' + esc(doc.updatedAt || '') + '</span>'
-      +         '<span>' + esc(docSizeText(doc)) + '</span>'
-      +       '</div>'
-      +     '</div>'
-      +   '</div>'
-      +   '<div class="ca-file-content">' + renderDocMarkup(doc) + '</div>'
-      + '</div>';
-    $$('[data-doc-back]', bodyEl).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        previewDocId = '';
-        renderBody();
-      });
-    });
-    updateAssetActions();
-  }
-
   function renderAssets() {
     const rawDocs = obj.docs || [];
     if (!rawDocs.length) { bodyEl.innerHTML = '<div class="ca-empty">暂无会话产出资产</div>'; updateAssetActions(); return; }
@@ -977,8 +911,12 @@ function openObjectDetailModal(obj) {
     $$('[data-doc-open]', bodyEl).forEach(function (btn) {
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
-        previewDocId = btn.getAttribute('data-doc-open') || '';
-        renderBody();
+        docMenu.hidden = true;
+        reader = openAssetPreview(docs, btn.dataset.docOpen);
+        reader.addEventListener('close', () => {
+          reader = null;
+          btn.focus({ preventScroll: true });
+        }, { once: true });
       });
     });
     updateAssetActions();
@@ -993,7 +931,7 @@ function openObjectDetailModal(obj) {
   function updateAssetActions() {
     const docs = obj.docs || [];
     const checked = docs.filter(function (d) { return checkedDocs.has(d.id); });
-    const showAdd = activeTab === 'assets' && !previewDocId && checked.length > 0;
+    const showAdd = activeTab === 'assets' && checked.length > 0;
     if (addBtn) addBtn.hidden = !showAdd;
     if (footEl) footEl.hidden = !showAdd;
     bodyEl.classList.toggle('has-float', showAdd);
@@ -1061,7 +999,6 @@ function openObjectDetailModal(obj) {
     updateAssetActions();
     if (activeTab === 'sessions') renderSessions();
     else if (activeTab === 'tasks') renderTasks();
-    else if (previewDocId) renderDocPreview();
     else renderAssets();
   }
 
@@ -1072,7 +1009,7 @@ function openObjectDetailModal(obj) {
   function onEsc(e) {
     if (e.key !== 'Escape') return;
     e.preventDefault();
-    if (previewDocId) { previewDocId = ''; renderBody(); return; }
+    if (reader?.open) { reader.close(); return; }
     close();
   }
 
@@ -1084,7 +1021,6 @@ function openObjectDetailModal(obj) {
     if (tabBtn) {
       activeTab = tabBtn.getAttribute('data-ca-detail-tab');
       checkedDocs.clear();
-      previewDocId = '';
       docMenu.hidden = true;
       $$('[data-ca-detail-tab]', overlay).forEach(function (b) {
         const on = b === tabBtn;
@@ -1112,8 +1048,6 @@ export function initCosmicAssets() {
   const envBtn = $('#caEnvBtn');
   const envMenu = $('#caEnvMenu');
   const envAlert = $('#caEnvAlert');
-  const appBtn = $('#caAppBtn');
-  const appMenu = $('#caAppMenu');
   const tbody = $('#caObjectTbody');
   const searchInput = $('#view-apps .apps-search input');
 
@@ -1125,37 +1059,6 @@ export function initCosmicAssets() {
     if (o.env === 'scm-dev' && envName === primaryName) return true;
     if (/hr/i.test(envName) && o.app === '假勤管理') return true;
     return false;
-  }
-
-  function renderAppFilter() {
-    if (!appBtn || !appMenu) return;
-    const activeEnv = getActiveEnv();
-    const envName = activeEnv ? activeEnv.name : '';
-    const envObjects = COSMIC_OBJECTS.filter(o => !o.isDraft && isInActiveEnv(o, envName));
-    const apps = [];
-    envObjects.forEach(function (o) {
-      if (apps.indexOf(o.app) === -1) apps.push(o.app);
-    });
-    if (currentAppFilter && apps.indexOf(currentAppFilter) === -1) currentAppFilter = '';
-    $('#caAppLabel').textContent = currentAppFilter || '全部应用';
-    appBtn.classList.toggle('is-active', !!currentAppFilter);
-    const countOf = function (app) {
-      return envObjects.filter(o => !app || o.app === app).length;
-    };
-    appMenu.innerHTML = [''].concat(apps).map(function (app) {
-      const isActive = app === currentAppFilter;
-      return '<button type="button" class="ca-env-opt' + (isActive ? ' active' : '') + '" data-ca-app="' + esc(app) + '">'
-        + '<span>' + esc(app || '全部应用') + '</span><span class="ca-app-opt-count">' + countOf(app) + '</span></button>';
-    }).join('');
-    $$('[data-ca-app]', appMenu).forEach(function (opt) {
-      opt.addEventListener('click', function () {
-        currentAppFilter = opt.getAttribute('data-ca-app') || '';
-        appMenu.hidden = true;
-        appBtn.setAttribute('aria-expanded', 'false');
-        renderAppFilter();
-        renderTable();
-      });
-    });
   }
 
   function renderEnvSelector() {
@@ -1171,7 +1074,7 @@ export function initCosmicAssets() {
       envAlert.hidden = !isWarn;
     }
     if (envMenu) {
-      envMenu.innerHTML = '<div class="ca-env-head">开发环境</div>' + envs.map(function (e) {
+      envMenu.innerHTML = envs.map(function (e) {
         const isActive = active && e.name === active.name;
         const meta = e.pending ? '<span class="ca-env-opt-meta">需重新授权</span>' : '';
         return '<button type="button" class="ca-env-opt' + (isActive ? ' active' : '') + '" data-ca-env="' + esc(e.name) + '">'
@@ -1186,9 +1089,8 @@ export function initCosmicAssets() {
           if (hit && hit.id && !hit.pending && !hit.enabled) {
             document.dispatchEvent(new CustomEvent('lingee:env-enable', { detail: { id: hit.id } }));
           }
-          envMenu.hidden = true;
+          setEnvMenuOpen(false);
           renderEnvSelector();
-          renderAppFilter();
           renderTable();
           toast('已切换开发环境：' + selectedEnvName);
         });
@@ -1196,7 +1098,7 @@ export function initCosmicAssets() {
       const manageBtn = $('[data-ca-env-manage]', envMenu);
       if (manageBtn) {
         manageBtn.addEventListener('click', function () {
-          envMenu.hidden = true;
+          setEnvMenuOpen(false);
           showView('settings');
           toast('已打开环境配置');
         });
@@ -1230,47 +1132,101 @@ export function initCosmicAssets() {
   }
 
   function updateObjSortArrows() {
-    const sort = getObjectSort();
     $$('#view-apps .ca-table th[data-sort]').forEach(function (th) {
-      const key = th.getAttribute('data-sort');
-      const on = key === sort.key;
-      th.classList.toggle('sorted', on);
-      let arrow = th.querySelector('.ca-sort-arrow');
-      let hint = th.querySelector('.ca-sort-hint');
-      if (!hint) {
-        hint = document.createElement('span');
-        hint.className = 'ca-sort-hint';
-        hint.setAttribute('aria-hidden', 'true');
-        hint.innerHTML = SORT_HINT_SVG;
-        th.appendChild(hint);
-      }
-      if (on) {
-        if (!arrow) {
-          arrow = document.createElement('span');
-          arrow.className = 'ca-sort-arrow';
-          arrow.setAttribute('aria-hidden', 'true');
-          th.appendChild(arrow);
-        }
-        arrow.textContent = sort.direction === 'asc' ? '↑' : '↓';
-        hint.style.display = 'none';
+      if (th.dataset.sort === objSortKey) {
+        th.setAttribute('aria-sort', objSortDir === 'asc' ? 'ascending' : 'descending');
       } else {
-        if (arrow) arrow.remove();
-        hint.style.display = '';
+        th.removeAttribute('aria-sort');
       }
     });
   }
+
+  const objectGrid = $('.ca-object-grid', panel);
+  const closeCardActions = initObjectActions(objectGrid);
+  panel.addEventListener('click', function (event) {
+    const edit = event.target.closest('[data-obj-edit]');
+    if (edit) {
+      closeCardActions();
+      const obj = COSMIC_OBJECTS.find(item => item.id === edit.dataset.objEdit);
+      if (obj) openObjectPreviewInChat(obj, { newSession: true });
+    }
+  });
+  objectGrid.addEventListener('click', function (event) {
+    if (event.target.closest('.cad-actions')) return;
+    const card = event.target.closest('.ca-object-card');
+    if (!card || event.target.closest('button') || window.getSelection()?.toString()) return;
+    $('[data-obj-detail]', card).click();
+  });
+  const tableCard = $('.ca-table-card', panel);
+  const viewButtons = $$('[data-ca-view]', panel);
+  viewButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      const cards = button.dataset.caView === 'cards';
+      if (cards === tableCard.hidden) return;
+      tableCard.hidden = cards;
+      objectGrid.hidden = !cards;
+      viewButtons.forEach(function (item) {
+        item.classList.toggle('active', item === button);
+        item.setAttribute('aria-pressed', String(item === button));
+      });
+      renderTable();
+    });
+  });
+
+  // 通用应用复用视图控件，独立保留当前布局和搜索结果。
+  const generalSwitch = $('[data-ca-view]', panel).parentElement.cloneNode(true);
+  generalSwitch.setAttribute('aria-label', '通用应用视图');
+  const searchTools = $('.ca-search-tools', viewApps);
+  const resultsTools = $('.ca-results-tools', panel);
+  const headerTools = $('.apps-head-right', viewApps);
+  headerTools.prepend(generalSwitch);
+  const generalButtons = $$('[data-ca-view]', generalSwitch);
+  function setGeneralView(mode) {
+    grid.classList.toggle('is-list', mode === 'list');
+    generalButtons.forEach(function (item) {
+      const selected = item.dataset.caView === mode;
+      item.classList.toggle('active', selected);
+      item.setAttribute('aria-pressed', String(selected));
+    });
+  }
+  generalButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      setGeneralView(button.dataset.caView);
+    });
+  });
+  setGeneralView('cards');
+
+  const directory = $('.ca-directory', panel);
+  const renderDirectory = initCosmicDirectory(directory, esc, openObjectDetailModal, renderTable);
+  const grouping = $('#caGroups', directory);
+  const preferencesKey = 'lingee.cosmic.apps.preferences';
+  try {
+    const saved = JSON.parse(localStorage.getItem(preferencesKey));
+    grouping.checked = saved?.grouping === true;
+  } catch { /* 存储不可用时保留页面默认值。 */ }
+
+  function savePreferences() {
+    try {
+      localStorage.setItem(preferencesKey, JSON.stringify({ grouping: grouping.checked }));
+    } catch { /* 仍允许当前页面切换分组。 */ }
+  }
+
+  grouping.addEventListener('change', savePreferences);
 
   function renderTable() {
     if (!tbody) return;
     const q = (searchInput ? searchInput.value.trim().toLowerCase() : '');
     const activeEnv = getActiveEnv();
     const envName = activeEnv ? activeEnv.name : '';
+    const scope = renderDirectory(COSMIC_OBJECTS.filter(o => !o.isDraft && isInActiveEnv(o, envName)), envName);
+    const scopedApp = !scope.all;
+    $('.ca-table th[data-sort="app"]', panel).hidden = !!scopedApp;
     const sort = getObjectSort();
 
     const rows = COSMIC_OBJECTS.filter(function (o) {
       if (currentFilter === 'recent' && !o.recent) return false;
       if (currentFilter === 'mine' && !o.createdByMe) return false;
-      if (currentAppFilter && o.app !== currentAppFilter) return false;
+      if (!scope.matches(o)) return false;
       if (!isInActiveEnv(o, envName)) return false;
       if (q) {
         const hay = (o.name + ' ' + o.code + ' ' + o.app + ' ' + o.kind).toLowerCase();
@@ -1285,48 +1241,54 @@ export function initCosmicAssets() {
       return sort.direction === 'asc' ? cmp : -cmp;
     });
 
+    const cards = !objectGrid.hidden;
+    const container = cards ? objectGrid : tbody;
     if (!rows.length) {
-      tbody.innerHTML = '<tr><td colspan="6" class="ca-empty">当前筛选条件下暂无匹配的苍穹业务对象</td></tr>';
+      const message = '当前筛选条件下暂无匹配的苍穹业务对象';
+      container.innerHTML = cards
+        ? '<div class="ca-empty">' + message + '</div>'
+        : '<tr><td colspan="6" class="ca-empty">' + message + '</td></tr>';
       updateObjSortArrows();
       return;
     }
 
-    tbody.innerHTML = rows.map(function (o) {
-      const collab = o.collab;
-      const isCollabActive = !!(collab && collab.active);
-      const nameActionAttr = isCollabActive
-        ? 'data-obj-task="' + esc(o.id) + '"'
-        : 'data-obj-dev="' + esc(o.id) + '"';
+    function renderObject(o) {
+      if (cards) {
+        return '<article class="ca-object-card">'
+          + `<header><button type="button" class="ca-card-title" data-obj-detail="${esc(o.id)}" aria-label="查看详情 · ${esc(o.name)}">${objectCardIcon(o.kind)}<span>${esc(o.name)}</span></button><span class="ca-tag ca-tag-gray">${esc(o.kind)}</span>
+              <button type="button" class="ca-card-more" popovertarget="caEdit-${esc(o.id)}" aria-label="${esc(o.name)}更多操作" title="更多操作">
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>
+              </button>
+              <div class="cad-actions ca-env-menu" popover="auto" id="caEdit-${esc(o.id)}">
+                <button type="button" class="ca-env-opt" data-obj-edit="${esc(o.id)}">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 21 5-1 13-13-4-4L4 16zM14 6l4 4"/></svg>编辑
+                </button>
+              </div></header>`
+          + '<span class="ca-card-code">' + esc(o.code) + '</span>'
+          + '<footer><span>' + (scopedApp
+            ? '<span class="ca-card-app">' + esc(o.app) + ' · </span>' + esc(groupOf(o))
+            : esc(o.app)) + '</span>'
+          + '<span class="ca-obj-time" title="更新时间">' + esc(o.updatedAt) + '</span></footer>'
+          + '</article>';
+      }
+      const code = '<button type="button" class="ca-obj-code-btn" data-obj-detail="' + esc(o.id) + '">' + esc(o.code) + '</button>';
       return '<tr>'
-        + '<td><button type="button" class="ca-obj-code-btn" ' + nameActionAttr + '>' + esc(o.code) + '</button></td>'
-        + '<td><span class="ca-obj-name">' + esc(o.name) + '</span></td>'
-        + '<td>' + esc(o.kind) + '</td>'
-        + '<td>' + esc(o.app) + '</td>'
-        + '<td style="color:var(--text);white-space:nowrap">' + esc(o.updatedAt) + '</td>'
+        + '<td><button type="button" class="ca-obj-name" data-obj-detail="' + esc(o.id) + '" aria-label="查看详情 · ' + esc(o.name) + '">' + esc(o.name) + '</button></td>'
+        + '<td>' + code + '</td>'
+        + '<td class="ca-obj-meta">' + esc(o.kind) + '</td>'
+        + (scopedApp ? '' : '<td>' + esc(o.app) + '</td>')
+        + '<td class="ca-obj-meta ca-obj-time">' + esc(o.updatedAt) + '</td>'
         + '<td><div class="ca-actions">'
-        +   '<button type="button" class="ca-act-btn" data-obj-detail="' + esc(o.id) + '">查看详情</button>'
+        + '<button type="button" class="ca-act-btn" data-obj-edit="' + esc(o.id) + '" aria-label="编辑 · ' + esc(o.name) + '">编辑</button>'
         + '</div></td>'
         + '</tr>';
-    }).join('');
+    }
+    container.innerHTML = rows.map(renderObject).join('');
 
-    $$('[data-obj-task]', tbody).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const obj = COSMIC_OBJECTS.find(x => x.id === btn.getAttribute('data-obj-task'));
-        openCollabTaskForObject(obj);
-      });
-    });
-
-    $$('[data-obj-detail]', tbody).forEach(function (btn) {
+    $$('[data-obj-detail]', container).forEach(function (btn) {
       btn.addEventListener('click', function () {
         const obj = COSMIC_OBJECTS.find(x => x.id === btn.getAttribute('data-obj-detail'));
         if (obj) openObjectDetailModal(obj);
-      });
-    });
-
-    $$('[data-obj-dev]', tbody).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const obj = COSMIC_OBJECTS.find(x => x.id === btn.getAttribute('data-obj-dev'));
-        if (obj) openObjectPreviewInChat(obj);
       });
     });
 
@@ -1334,11 +1296,16 @@ export function initCosmicAssets() {
   }
 
   $$('#view-apps .ca-table th[data-sort]').forEach(function (th) {
-    th.addEventListener('click', function () {
+    $('.ca-sort-label', th).addEventListener('click', function () {
       const key = th.getAttribute('data-sort');
-      const sort = getObjectSort();
-      objSortKey = key;
-      objSortDir = sort.key === key && sort.direction === 'asc' ? 'desc' : 'asc';
+      if (objSortKey !== key) {
+        objSortKey = key;
+        objSortDir = 'asc';
+      } else if (objSortDir === 'asc') {
+        objSortDir = 'desc';
+      } else {
+        objSortKey = '';
+      }
       renderTable();
     });
   });
@@ -1346,10 +1313,18 @@ export function initCosmicAssets() {
   function applyMainTab(tab) {
     currentMainTab = tab;
     $$('.apps-segment-btn', viewApps).forEach(function (b) {
-      b.classList.toggle('active', b.getAttribute('data-apps-seg') === tab);
+      b.classList.toggle('active', b.dataset.appsSeg === tab);
+      b.setAttribute('aria-selected', String(b.dataset.appsSeg === tab));
     });
     panel.hidden = tab !== 'cosmic';
     grid.hidden = tab !== 'general';
+    generalSwitch.hidden = grid.hidden;
+    envBtn.parentElement.hidden = tab !== 'cosmic';
+    if (tab !== 'cosmic') setEnvMenuOpen(false);
+    if (grid.hidden) resultsTools.prepend(searchTools);
+    else generalSwitch.after(searchTools);
+    searchInput.placeholder = grid.hidden ? '搜索表单名称或编码' : '搜索';
+    if (grid.hidden) renderTable();
   }
 
   $$('.apps-segment-btn', viewApps).forEach(function (btn) {
@@ -1372,30 +1347,22 @@ export function initCosmicAssets() {
     });
   });
 
+  function setEnvMenuOpen(open) {
+    const expanded = open && currentMainTab === 'cosmic';
+    envMenu.hidden = !expanded;
+    envBtn.setAttribute('aria-expanded', String(expanded));
+  }
+
   if (envBtn && envMenu) {
     envBtn.addEventListener('click', function (e) {
       e.stopPropagation();
-      envMenu.hidden = !envMenu.hidden;
+      setEnvMenuOpen(envMenu.hidden);
     });
     document.addEventListener('click', function (e) {
-      if (!envMenu.hidden && !e.target.closest('.ca-env-wrap')) envMenu.hidden = true;
+      if (!envMenu.hidden && !e.target.closest('.ca-env-wrap')) setEnvMenuOpen(false);
     });
   }
 
-  if (appBtn && appMenu) {
-    appBtn.addEventListener('click', function (e) {
-      e.stopPropagation();
-      const willOpen = appMenu.hidden;
-      appMenu.hidden = !willOpen;
-      appBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-    });
-    document.addEventListener('click', function (e) {
-      if (!appMenu.hidden && !e.target.closest('.ca-app-wrap')) {
-        appMenu.hidden = true;
-        appBtn.setAttribute('aria-expanded', 'false');
-      }
-    });
-  }
 
   const alertFix = $('#caEnvAlertFix');
   if (alertFix) {
@@ -1406,6 +1373,18 @@ export function initCosmicAssets() {
   }
 
   if (searchInput) {
+    // 独立搜索表单，避免密码管理器把未聚焦的搜索框识别为账号。
+    searchInput.form.addEventListener('submit', event => event.preventDefault());
+    searchInput.addEventListener('focus', () => { searchInput.readOnly = false; });
+    searchInput.addEventListener('blur', () => { searchInput.readOnly = true; });
+    let query = '';
+    searchInput.addEventListener('input', function () {
+      if (searchInput.matches(':is(:autofill, :-webkit-autofill)')) {
+        searchInput.value = query;
+      } else {
+        query = searchInput.value;
+      }
+    }, true);
     searchInput.addEventListener('input', function () {
       if (currentMainTab === 'cosmic') renderTable();
     });
@@ -1471,7 +1450,6 @@ export function initCosmicAssets() {
       COSMIC_OBJECTS.unshift(newObj);
       rememberObjectSession(newObj, activeSessionId);
     }
-    renderAppFilter();
     renderTable();
     if (activeWorkItem) {
       const stages = (TIER_META[activeWorkItem.tier] || TIER_META.large).stages;
@@ -1617,7 +1595,6 @@ export function initCosmicAssets() {
       });
       close();
       applyMainTab('cosmic');
-      renderAppFilter();
       renderTable();
       toast('已引入 ' + added + ' 个苍穹对象，可点击「开发」进行二次开发', 'success');
     });
@@ -1631,7 +1608,6 @@ export function initCosmicAssets() {
     searchEl.focus();
   }
 
-  document.addEventListener('lingee:cosmic-import-open', openImportCosmicModal);
 
   document.addEventListener('lingee:cosmic-flow-hide', function () {
     activeWorkItem = null;
@@ -1663,7 +1639,6 @@ export function initCosmicAssets() {
     const enabled = envs.find(e => e.enabled);
     if (enabled) selectedEnvName = enabled.name;
     renderEnvSelector();
-    renderAppFilter();
     renderTable();
     if (activeWorkItem && enabled) {
       activeWorkItem.env = enabled.name;
@@ -1672,13 +1647,10 @@ export function initCosmicAssets() {
   });
 
   renderEnvSelector();
-  renderAppFilter();
-  renderTable();
   applyMainTab('cosmic');
   /* 等 env.js 初始化完成后对齐全局启用环境 */
   Promise.resolve().then(function () {
     renderEnvSelector();
-    renderAppFilter();
     renderTable();
   });
 }

@@ -96,7 +96,7 @@ export function initCosmicRequirementsDemo() {
 }
 
 function appendDevFollowUp(turn) {
-  appendUserMessage(turn.prompt);
+  appendUserMessage(turn.prompt, turn.skill ? { skill:turn.skill } : null);
   appendRequirementsReply(turn.response);
 }
 
@@ -127,7 +127,7 @@ export function openCosmicDevDemo(session) {
   scrollChatBottom();
 }
 
-export function addCosmicDevFollowUp(session, prompt) {
+export function addCosmicDevFollowUp(session, prompt, skill) {
   let reply = '这条演示可继续补充插件校验、调整表单布局或整理部署清单。';
   if (/部署|发布/.test(prompt)) {
     reply = '已生成 **部署清单**：表单、列表、状态流与校验插件随应用包发布，插件部署状态可在开发预览中查看。';
@@ -136,7 +136,7 @@ export function addCosmicDevFollowUp(session, prompt) {
   } else if (/用例|测试|验收/.test(prompt)) {
     reply = '## 采购申请单开发自测\n\n1. **单号重复**：同组织重复单号保存应被拦截。\n2. **零数量提交**：提交应失败并定位到明细行。\n3. **驳回重提**：驳回后修改重提，历次审批意见保留。\n4. **权限**：跨组织账号查不到单据，未分派审批人无法审核。';
   }
-  const turn = { prompt, response:reply, done:true };
+  const turn = { prompt, response:reply, done:true, skill };
   session.exchanges.push(turn);
   saveChatSessions();
   appendDevFollowUp(turn);
@@ -171,7 +171,7 @@ function openDevelopmentPreview() {
 }
 
 function appendFollowUp(turn) {
-  appendUserMessage(turn.prompt);
+  appendUserMessage(turn.prompt, turn.skill ? { skill:turn.skill } : null);
   const response = appendRequirementsReply(turn.response);
   if (turn.developmentPreview) {
     appendPreviewCard(response, {
@@ -182,7 +182,7 @@ function appendFollowUp(turn) {
   }
 }
 
-export function addCosmicRequirementsFollowUp(session, prompt) {
+export function addCosmicRequirementsFollowUp(session, prompt, skill) {
   const developmentPreview = prompt === requirementsDevelopmentPrompt
     || /^(?:请|帮我)?(?:按[^。！？]*?)?(?:开始|继续)?(?:开发|实现)/u.test(prompt);
   let reply = '这条演示可根据需求文档继续开发采购申请单，也可整理评审清单或验收用例。';
@@ -193,7 +193,7 @@ export function addCosmicRequirementsFollowUp(session, prompt) {
   } else if (/评审|确认/.test(prompt)) {
     reply = '## 采购申请单评审清单\n\n1. **申请部门默认值**：确认是否从申请人档案带入，以及用户能否切换授权范围内的部门。\n2. **审批人分派**：确认按部门负责人还是固定角色分派，以及未配置审批人时的处理方式。\n\n以上两项仍待业务确认，待评审的需求文档保留原记录。';
   }
-  const turn = { prompt, response:reply, done:true, developmentPreview };
+  const turn = { prompt, response:reply, done:true, developmentPreview, skill };
   session.exchanges.push(turn);
   saveChatSessions();
   appendFollowUp(turn);

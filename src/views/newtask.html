@@ -158,7 +158,7 @@
             <button type="button" class="chip muted" data-chip aria-haspopup="true" aria-expanded="false">
               <svg class="ic expert-trigger-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="14" rx="4"/><path d="M12 7V3M9 13h.01M15 13h.01M9 17h6"/></svg>
               <span class="chip-faces" id="ntExpertFaces"></span>
-              <span class="chip-label" id="ntExpertLabel">选择智能体</span>
+              <span class="chip-label" id="ntExpertLabel">开发智能体</span>
               <svg class="caret" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 7.5 5 5 5-5"/></svg>
             </button>
               <button type="button" class="asset-chip-clear" data-clear-expert-chip aria-label="清除已选智能体或智能体团队" title="清除选择" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
@@ -166,15 +166,16 @@
               <div class="app-search-wrap">
                 <div class="app-search">
                   <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-                  <input type="search" id="ntExpertSearchInput" placeholder="搜索智能体 / 智能体团队" aria-label="搜索智能体或智能体团队" autocomplete="off">
+                  <input type="search" id="ntExpertSearchInput" placeholder="搜索开发智能体/开发智能体团队" aria-label="搜索开发智能体/开发智能体团队" autocomplete="off">
                 </div>
               </div>
               <div class="app-list" id="ntExpertList"></div>
               <div class="app-foot">
-                <div class="app-foot-item" data-goto-experts>
-                  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
-                  管理智能体团队
-                </div>
+                <button type="button" class="app-foot-item" data-goto-experts>
+                  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l.7 2.6 2 .9 2.5-1.2 2 3.5-2 2 .1 2.2-.1 2.2 2 2-2 3.5-2.5-1.2-2 .9L14 22h-4l-.7-2.6-2-.9-2.5 1.2-2-3.5 2-2L4.7 12l.1-2.2-2-2 2-3.5 2.5 1.2 2-.9Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+                  开发能力管理
+                  <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+                </button>
               </div>
             </div>
           </div>

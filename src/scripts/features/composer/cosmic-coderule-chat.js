@@ -230,7 +230,7 @@ function render(session){
   for (const block of state.blocks){
     if (block.user){
       flushTools();
-      appendUserMessage(block.user);
+      appendUserMessage(block.user, block.skill ? { skill:block.skill } : null);
       response = null;
       continue;
     }
@@ -491,7 +491,7 @@ export function openCodeRuleSession(session){
   renderChatSessions();
 }
 
-export function startCodeRuleSession(prompt){
+export function startCodeRuleSession(prompt, skill){
   const example = findCosmicCapabilityExample(prompt);
   const session = createChatSession(SESSION_TITLE, null, APP_NAME);
   session.projectId = 'cosmic-app-dev';
@@ -505,7 +505,7 @@ export function startCodeRuleSession(prompt){
     bizObjectId:'',
     pending:'',
     blocks:[
-      { user:prompt || example?.prompt || SAMPLE },
+      { user:prompt || example?.prompt || SAMPLE, skill },
       { tool:{ name:TOOL.search, text:'keyword=采购订单 · limit=20 · 共搜索到 2 个符合项' } },
       { html:paragraph('先确认业务对象。同一业务对象可存在多条编码规则，请选择要配置的对象。') },
     ],

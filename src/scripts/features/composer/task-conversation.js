@@ -254,7 +254,7 @@ function renderChatTaskSide() {
   refreshChatStageConfirm();
   /* 创建会话生成任务后仍可继续对话；执行会话按任务状态控制输入区。
      本会话的阶段已完成时，输入框换成「「阶段」已完成」页脚（与客户端一致，下一阶段在新会话执行）。 */
-  var stageSession = task && !session?.taskCreate && session?.mergeRound == null;
+  var stageSession = !!task && !session?.taskCreate && session?.mergeRound == null;
   var doneStageName = stageSession ? chatSessionDoneStageName(task, stages, session) : '';
   var pendingUpstreamText = stageSession && !doneStageName ? chatSessionPendingUpstreamText(task, stages, session) : '';
   var footerText = doneStageName ? '「' + doneStageName + '」已完成' : pendingUpstreamText;
