@@ -100,6 +100,90 @@ export function inboxAddTaskStageStartedNotice(taskId, stageId) {
   inboxPersist();
   return true;
 }
+const MY_WORK_PERSON_IDS = {
+  张工: 'p01',
+  李工: 'p02',
+  王工: 'p03',
+  赵琳: 'p04',
+  陈晨: 'p05',
+  吴宏超: 'p22',
+  吴晓锋: 'p23',
+};
+export function inboxMyWorkMentions() {
+  return inboxItems()
+    .filter((item) => !item.archived && item.my_work)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+export function inboxMarkMyWorkMentionRead(id = '') {
+  const list = inboxMyWorkMentions();
+  let changed = false;
+  for (const item of list) {
+    if ((!id || item.id === id) && !item.read) {
+      item.read = true;
+      changed = true;
+    }
+  }
+  if (changed) inboxPersist();
+  return changed;
+}
+export function inboxReload() {
+  items = null;
+}
+export function inboxAddMyWorkMention({
+  toName,
+  fromName,
+  taskTitle,
+  taskCode = '',
+  messageIndex = 0,
+  text = '',
+  isAction = false,
+}) {
+  const selfId = tkCurrentUserId();
+  const targetIds =
+    toName === '所有成员'
+      ? Object.values(MY_WORK_PERSON_IDS).filter((id) => id !== selfId)
+      : [MY_WORK_PERSON_IDS[toName]].filter(Boolean);
+  if (!targetIds.length) return false;
+  const now = new Date().toISOString();
+  const body =
+    (isAction ? '已分配或补充到你的待处理：' : '在任务动态中提到了你：') +
+    String(text || '').slice(0, 140);
+  for (const pid of targetIds) {
+    const k = 'lingee-inbox-v1:' + pid;
+    let saved = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(k) || '{}') || {};
+    } catch {
+      saved = {};
+    }
+    const added = Array.isArray(saved.added) ? saved.added : [];
+    added.unshift({
+      id: 'mw-mention-' + Date.now() + '-' + pid,
+      workspace_id: CV_WORKSPACES[0]?.id || 'ws-build',
+      recipient_type: 'user',
+      recipient_id: toName,
+      actor_type: 'user',
+      actor_id: fromName || cvCurrentUserName() || '同事',
+      type: isAction ? 'issue_assigned' : 'mentioned',
+      severity: 'info',
+      issue_id: null,
+      title: taskTitle || '任务动态',
+      body,
+      issue_status: null,
+      issue_priority: null,
+      read: false,
+      archived: false,
+      created_at: now,
+      my_work: { title: taskTitle, code: taskCode, msgIndex: messageIndex },
+    });
+    saved.added = added;
+    try {
+      localStorage.setItem(k, JSON.stringify(saved));
+    } catch {}
+    if (pid === selfId) items = null;
+  }
+  return true;
+}
 export function inboxAddFromTaskChange(detail) {
   const {task,before,patch} = detail || {};
   if (!task || !before || !patch) return false;
