@@ -1,3 +1,9 @@
+import { addScenarios } from './my-work/scenarios.js';
+import boardIcon from '../../assets/figma/task-list/board.svg';
+import listIcon from '../../assets/figma/task-list/list.svg';
+import needsDot from '../../assets/figma/task-board/needs-dot.svg';
+import runningDot from '../../assets/figma/task-board/running-dot.svg';
+import doneDot from '../../assets/figma/task-board/done-dot.svg';
 import { initSelectDropdowns } from '../core/select-dropdown.js';
 import { toast } from '../core/toast.js';
 import { cvCurrentUserName } from '../features/collab/data.js';
@@ -13,6 +19,7 @@ import {
   agents,
   workMembers,
   workAssignee,
+  assigneeOptions,
   isMachine,
   isLocal,
   picker,
@@ -32,6 +39,7 @@ const esc = (value) =>
     .replaceAll('"', '&quot;');
 const icon = (name) => {
   const paths = {
+    play: 'M7 4l12 8-12 8z',
     task: 'M5 3h14v18H5z M8 9l2 2 5-5 M9 16h6',
     talk: 'M3 5h18v12H9l-5 4v-4H3z M8 10h8',
     run: 'M4 12a8 8 0 1 1 8 8 M3 7l1 5 5-1 M12 8v5l3 1',
@@ -177,7 +185,7 @@ function refreshBasis(t, w) {
   ]
     .filter(Boolean)
     .join('\n');
-  w.criteria = [t.spec?.criteria, w.extraCriteria].filter(Boolean).join('\n');
+  w.criteria = [t.spec?.criteria || t.criteria, w.extraCriteria].filter(Boolean).join('\n');
 }
 const status = (t, i) =>
   i.waiting && !ready(t, i)
@@ -196,7 +204,7 @@ const status = (t, i) =>
                   ? '待接续'
                   : '待指定'
                 : '等待开始'
-              : i.who === '我' && !i.agent
+              : i.who === '我' && !i.started && !i.update
                 ? '待我处理'
                 : '执行中';
 function state(t) {
@@ -210,7 +218,8 @@ function state(t) {
   if (t.items.some((i) => i.issue)) return '待处理';
   if (t.items.some((i) => i.question)) return '待回答';
   if (t.items.some((i) => ready(t, i))) return '待安排';
-  if (t.items.some((i) => active(i) && i.who === '我' && !i.agent)) return '待我处理';
+  if (t.items.some((i) => active(i) && i.who === '我' && !i.started && !i.update))
+    return '待我处理';
   return t.items.every((i) => i.result) ? '待验收' : '执行中';
 }
 const pending = (t) =>
@@ -247,9 +256,18 @@ const face = (who) =>
   (isMachine(who) ? icon('bot') : esc(who[0])) +
   '</span>';
 
+// 启动路由会在页面初始化前清除查询串。
+const demoQuery = new URLSearchParams(location.search).get('workDemo') === '1' ? 'DEMO-' : '';
+
 export function init() {
   const root = document.getElementById('view-my-work');
   const key = 'lingee-my-work-preview-v2';
+  const layoutKey = 'lingee-my-work-layout';
+  let layout = 'board',
+    listScroll = { left: 0, top: 0 };
+  try {
+    if (localStorage.getItem(layoutKey) === 'list') layout = 'list';
+  } catch {}
   const readTasks = () => {
     const raw =
       localStorage.getItem(key) || localStorage.getItem('lingee-my-work-preview-v1') || 'null';
@@ -277,22 +295,31 @@ export function init() {
           [],
           { done: true },
         ),
-        record(
-          '应付账款对账',
-          '核对跨月冲销和汇率差异。',
-          [item('核对汇兑差额', '赵琳')],
-          [],
-          [],
-          { owner: '张工', external: true },
-        ),
+        record('应付账款对账', '核对跨月冲销和汇率差异。', [item('核对汇兑差额', '赵琳')], [], [], {
+          owner: '张工',
+          external: true,
+        }),
       );
+    // 旧版同时记录责任人和智能体。保留成员分工，仅将本人委派迁移为本机执行。
+    for (const task of list)
+      for (const work of task.items) {
+        if (!work.agent) continue;
+        if (work.who === '我' && isMachine(work.agent)) work.who = work.agent;
+        else if (!isMachine(work.who) && work.localWorkId) {
+          work.previousSessionId = work.localWorkId;
+          delete work.localWorkId;
+        }
+        delete work.agent;
+      }
+    addScenarios(list, { record, item, refreshBasis });
     return list;
   };
   let relation = '',
-    query = '',
+    query = demoQuery,
     scope = '',
     focusWork = -1,
     showRail = true,
+    quickPanel = '',
     drawerWork = -1,
     showMentions = false;
   const phase = (t) =>
@@ -324,7 +351,7 @@ export function init() {
   let current = initial(tasks),
     tab = 1,
     filter = group(current),
-    openGroups = new Set(['待我处理', '执行中']),
+    boardScroll = { left: 0, tops: [] },
     detail = false,
     mode = '',
     index = 0;
@@ -345,7 +372,10 @@ export function init() {
   bindLegacy();
   document.addEventListener('lingee:auth-changed', () => {
     tasks = readTasks();
-    scope = query = relation = '';
+    quickPanel = '';
+    drawerWork = -1;
+    scope = relation = '';
+    query = demoQuery;
     focusWork = -1;
     bindLegacy();
     current = initial(tasks);
@@ -393,7 +423,7 @@ export function init() {
             ? '<select class="mw-route" aria-label="发送方式" name="route"><option value="">仅评论</option>' +
               t.items
                 .map((w, k) =>
-                  active(w) && (w.who === target || w.agent === target)
+                  active(w) && w.who === target
                     ? '<option value="' + k + '">补充到 ' + esc(w.title) + '</option>'
                     : '',
                 )
@@ -425,21 +455,8 @@ export function init() {
     if (e.target.type === 'search') {
       query = e.target.value;
       if (e.isComposing) return;
-      const rows = entries();
-      const next = rows.find((r) => r.t === current) || firstEntry(rows);
-      if (next?.t !== current || !current) {
-        current = next?.t;
-        focusWork = -1;
-        detail = false;
-        tab = current && state(current) === '待验收' ? 3 : 1;
-        const cursor = e.target.selectionStart;
-        render();
-        const input = root.querySelector('[type=search]');
-        input.focus();
-        input.setSelectionRange(cursor, cursor);
-      } else {
-        root.querySelector('aside').innerHTML = list();
-      }
+      if (query) collapsedColumns.clear();
+      root.querySelector('.mw-board').innerHTML = board(myWorkSpaces());
       return;
     }
     const form = e.target.closest('.mw-chat');
@@ -459,9 +476,12 @@ export function init() {
     form.querySelector('[type=submit]').disabled = !text.trim();
   });
   root.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && drawerWork >= 0 && !root.querySelector('dialog[open]')) {
-      drawerWork = -1;
-      render();
+    if (
+      e.key === 'Escape' &&
+      (drawerWork >= 0 || quickPanel) &&
+      !root.querySelector('dialog[open]')
+    ) {
+      closeDrawer();
       return;
     }
     if (
@@ -527,14 +547,17 @@ export function init() {
       .join(' ')
       .toLowerCase()
       .includes(query.trim().toLowerCase());
+  const collapsedColumns = new Set();
   const taskGroups = [
-    ['待我处理', '待处理', 'd2'],
-    ['执行中', '进行中', 'd1'],
-    ['已完成', '已完成', 'd3'],
+    ['待我处理', '待处理', needsDot],
+    ['执行中', '进行中', runningDot],
+    ['已完成', '已完成', doneDot],
   ];
   function entries() {
     return tasks.flatMap((t, k) =>
-      match(t) ? [{ t, k, category: group(t), hint: state(t) || '讨论' }] : [],
+      match(t)
+        ? [{ t, k, category: group(t), hint: t.transfer ? '待接手' : state(t) || '进行中' }]
+        : [],
     );
   }
   function firstEntry(rows) {
@@ -544,9 +567,140 @@ export function init() {
     }
     return rows[0];
   }
-  function list() {
+  function shortcut(t) {
+    const action = (label, op, work) => ({ label, op, work });
+    if (t.done)
+      return t.spec || t.items.some((w) => w.result)
+        ? action('查看产物', 'products')
+        : action('查看详情', 'open');
+    if (t.incoming) return action('接手任务', 'acceptIncoming');
+    if (!editable(t)) return action('查看进展', 'monitor');
+    if (!t.items.length) return action('添加分工', 'add');
+    if (state(t) === '待验收') return action('去验收', 'review');
+    const running = t.items.filter((w) => active(w) && !w.offer);
+    const issue = running.find((w) => w.issue);
+    if (issue) return action('重试', 'retry', issue);
+    const question = running.find((w) => w.question);
+    if (question) return action('去回答', isLocal(question) ? 'inspect' : 'answer', question);
+    const next = t.items.find((w) => ready(t, w));
+    if (next) return action(next.hold ? '确认接续' : '指定处理人', 'assign', next);
+    const mine =
+      running.find((w) => w.who === '我' && !w.started && !w.update) ||
+      running.find((w) => w.who === '我');
+    if (mine)
+      return mine.feedback || mine.started || mine.update
+        ? action('提交成果', 'deliver', mine)
+        : action('开始工作', 'start', mine);
+    const local = running.find(isLocal);
+    if (local) return action('查看会话', 'inspect', local);
+    return action('查看进展', 'monitor', running[0] || t.items.find(active));
+  }
+  function overview({ t, k, hint }, spaces) {
+    const { label, work, op } = shortcut(t);
+    const activeWork = t.items.filter(active);
+    const actors = [
+      ...new Set(
+        [work && active(work) ? work.who : null, ...activeWork.map((w) => w.who)].filter(Boolean),
+      ),
+    ];
+    const owner = t.owner || '我';
+    const handler = actors.length ? actors.join('、') : '负责人 · ' + owner;
+    const info = [t.code, spaces.get(t.spaceKey)].filter(Boolean).join(' · ');
+    const currentWork = work || activeWork[0];
+    const badge = '<span class="mw-badge ' + statusTone(hint) + '">' + esc(hint) + '</span>';
+    const unread = t.unread ? '<i class="mw-unread-dot" aria-label="有未读动态"></i>' : '';
+    const quick = btn('quick:' + k, (op === 'start' ? icon('play') : '') + label, 'mw-quick');
+    return { actors, owner, handler, info, currentWork, badge, unread, quick };
+  }
+  function card(row, spaces) {
+    const { t, k } = row;
+    const { actors, owner, handler, info, currentWork, badge, unread, quick } = overview(
+      row,
+      spaces,
+    );
+    const summary =
+      currentWork?.question ||
+      currentWork?.issue ||
+      currentWork?.feedback ||
+      (currentWork?.title !== t.title ? currentWork?.title : '') ||
+      (t.goal !== t.title ? t.goal : '');
+    return (
+      '<div class="mw-card-wrap">' +
+      btn(
+        'open:' + k,
+        '<span class="mw-card-line">' +
+          badge +
+          '<small class="mw-clip">' +
+          esc(info) +
+          '</small>' +
+          unread +
+          '</span>' +
+          '<strong>' +
+          esc(t.title) +
+          '</strong>' +
+          (summary ? '<span class="mw-card-summary mw-clip">' + esc(summary) + '</span>' : '') +
+          '<span class="mw-card-line mw-card-foot">' +
+          face(actors[0] || owner) +
+          '<span class="mw-clip" title="' +
+          esc(handler) +
+          '">' +
+          esc(handler) +
+          '</span>' +
+          (t.items.length ? '<small>已交付 ' + ratio(t) + '</small>' : '') +
+          '</span>',
+        'mw-card',
+      ) +
+      quick +
+      '</div>'
+    );
+  }
+  function table(rows, spaces) {
+    return (
+      '<table class="mw-task-table" aria-label="任务列表"><thead><tr>' +
+      ['任务名称', '状态', '负责人', '当前处理人', '当前工作', '交付进度', '操作']
+        .map((x) => '<th scope="col">' + x + '</th>')
+        .join('') +
+      '</tr></thead><tbody>' +
+      rows
+        .map((row) => {
+          const { t, k, hint } = row;
+          const { actors, owner, info, currentWork, badge, unread, quick } = overview(row, spaces);
+          const who = actors.join('、') || (t.done ? '—' : owner);
+          const title = currentWork?.title || (t.done ? '—' : hint);
+          return (
+            '<tr><td>' +
+            btn(
+              'open:' + k,
+              unread +
+                '<span><strong>' +
+                esc(t.title) +
+                '</strong>' +
+                (info ? '<small>' + esc(info) + '</small>' : '') +
+                '</span>',
+              'mw-row-open',
+            ) +
+            '</td><td>' +
+            badge +
+            '</td><td>' +
+            esc(owner) +
+            '</td><td>' +
+            esc(who) +
+            '</td><td>' +
+            esc(title) +
+            '</td><td>' +
+            (t.items.length ? ratio(t) : '—') +
+            '</td><td>' +
+            quick +
+            '</td></tr>'
+          );
+        })
+        .join('') +
+      '</tbody></table>'
+    );
+  }
+  function board(spaces) {
     const rows = entries();
-    if (!rows.length) {
+    if (!rows.length)
       return (
         '<div class="mw-empty" role="status">' +
         (query || scope || relation
@@ -554,45 +708,37 @@ export function init() {
           : '暂无任务') +
         '</div>'
       );
-    }
-    const activeGroup = current ? group(current) : '';
+    const names = new Map(spaces.map((space) => [space.key, space.name]));
+    if (layout === 'list') return table(rows, names);
     return taskGroups
       .map(([key, label, dot]) => {
         const items = rows.filter((r) => r.category === key);
-        if (!items.length) return '';
-        const isOpen = openGroups.has(key) || key === activeGroup || Boolean(query);
+        const closed = collapsedColumns.has(label);
         return (
-          '<details class="mw-group" data-group="' +
-          key +
-          '"' +
-          (isOpen ? ' open' : '') +
-          '><summary><i class="mw-dot ' +
-          dot +
-          '"></i><span>' +
+          '<section class="tk-board-col' +
+          (closed ? ' is-collapsed' : '') +
+          '" aria-label="' +
           label +
-          '</span><span class="mw-group-count">' +
+          '"><div class="tk-board-col-head">' +
+          '<div class="tk-board-col-head-left"><img src="' +
+          dot +
+          '" width="16" height="16" alt="">' +
+          '<span class="tk-board-col-name">' +
+          label +
+          '</span><span class="tk-board-col-count">· ' +
           items.length +
-          '</span><svg class="mw-caret" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><div class="mw-group-list">' +
-          items
-            .map(({ t, k, hint }) =>
-              btn(
-                'open:' + k,
-                '<span class="mw-line">' +
-                  (t.unread && current !== t
-                    ? '<i class="mw-unread-dot" aria-label="有未读动态"></i>'
-                    : '') +
-                  '<strong>' +
-                  esc(t.title) +
-                  '</strong><small class="mw-status-text ' +
-                  statusTone(hint) +
-                  '">' +
-                  esc(hint) +
-                  '</small></span>',
-                'mw-row ' + (current === t ? 'chosen' : ''),
-              ),
-            )
-            .join('') +
-          '</div></details>'
+          '</span></div>' +
+          '<button type="button" data-do="collapse" aria-label="' +
+          (closed ? '展开' : '折叠') +
+          label +
+          '" aria-expanded="' +
+          !closed +
+          '"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 10l5-5 5 5"/></svg></button></div>' +
+          '<div class="tk-board-col-body' +
+          (closed ? ' collapsed' : '') +
+          '">' +
+          (items.map((row) => card(row, names)).join('') || '<p>暂无任务</p>') +
+          '</div></section>'
         );
       })
       .join('');
@@ -628,9 +774,7 @@ export function init() {
             (rows.length > 1 ? ' 并行工作' : '');
         return (
           '<section class="mw-batch">' +
-          (groupTitle
-            ? '<div class="mw-line"><b>' + groupTitle + '</b></div>'
-            : '') +
+          (groupTitle ? '<div class="mw-line"><b>' + groupTitle + '</b></div>' : '') +
           rows
             .map(({ work: w, k }) => {
               const flag = w.offer ? '待 ' + esc(w.offer.to) + ' 接手' : status(t, w);
@@ -712,6 +856,9 @@ export function init() {
         : t.goal.startsWith(t.title) && /^[。！？\n]/.test(t.goal.slice(t.title.length))
           ? t.goal.slice(t.title.length + 1).trim()
           : t.goal;
+    const participants = [...new Set([...(t.members || []), ...t.items.map((w) => w.who)])].filter(
+      (x) => x && x !== (t.owner || '我') && !isMachine(x),
+    );
     const ownerEl =
       editable(t) && t.items.length
         ? btn('transfer', esc(t.owner || '我'), 'mw-meta-btn')
@@ -727,8 +874,12 @@ export function init() {
       '</span></dd></div>' +
       '<div><dt>负责人</dt><dd>' +
       ownerEl +
+      '</dd></div><div><dt>参与人</dt><dd>' +
+      esc(participants.join('、') || '暂无') +
       '</dd></div>' +
-      (space ? '<div><dt>所属空间</dt><dd><span class="mw-tag">' + esc(space.name) + '</span></dd></div>' : '') +
+      (space
+        ? '<div><dt>所属空间</dt><dd><span class="mw-tag">' + esc(space.name) + '</span></dd></div>'
+        : '') +
       '</dl>' +
       '<div class="mw-meta-desc"><dt>任务描述</dt><dd class="' +
       (rawDesc ? '' : 'is-empty') +
@@ -742,13 +893,21 @@ export function init() {
     const deliveredCount = t.items.filter((w) => w.result).length;
     const listHtml = documentPreview(t) + (deliveredCount ? outputs() : '');
     return (
-      '<section class="mw-products"><div class="mw-line"><b>产物</b></div>' +
+      '<section class="mw-products"><div class="mw-line"><b>产物</b>' +
+      (editable(t)
+        ? btn(
+            'compose',
+            version(t) ? '变更需求' : t.spec ? '编辑需求文档' : '整理需求文档',
+            'link end',
+          )
+        : '') +
+      '</div>' +
       (listHtml ? '<div class="mw-file-list">' + listHtml + '</div>' : '<p>暂无产物</p>') +
       '</section>'
     );
   }
   function rail(t) {
-    const rows = t.items.map((w, k) => ({ w, k })).sort((a, b) => rank(a.w) - rank(b.w));
+    const rows = t.items.map((w, k) => ({ w, k })).sort((a, b) => stage(a.w) - stage(b.w));
     function rank(w) {
       return w.result
         ? 3
@@ -762,18 +921,41 @@ export function init() {
       '<section class="mw-rail">' +
       '<div class="mw-rail-section">' +
       '<div class="mw-line"><b>工作分工</b>' +
-      (editable(t) ? btn('add', icon('plus') + '添加分工', 'link end') : '') +
+      (editable(t)
+        ? btn('plan', '从模板添加', 'link end') + btn('add', icon('plus') + '添加', 'link')
+        : '') +
       '</div>' +
       (rows.length
         ? rows
             .map(({ w, k }) => {
               const s = status(t, w);
+              const parallel = t.items.filter((x) => stage(x) === stage(w)).length > 1;
+              const blocked = w.waiting
+                ? missing(t, w)
+                    .map((x) => x.title)
+                    .join('、')
+                : '';
+              const detail = blocked
+                ? '等待 ' + blocked
+                : w.offer
+                  ? '等待 ' + w.offer.to + ' 接手'
+                  : w.result
+                    ? w.filename
+                    : w.update;
               return btn(
                 'monitor:' + k,
                 '<i class="mw-dot d' +
                   [2, 1, 0, 3][rank(w)] +
                   '"></i><span>' +
+                  '<span class="mw-step">' +
+                  (stage(w) + 1) +
+                  (parallel ? ' · 并行' : '') +
+                  '</span>' +
                   esc(w.title) +
+                  '<small class="mw-worker">' +
+                  esc(w.who ? workAssignee(w) : '待指定') +
+                  '</small>' +
+                  (detail ? '<small class="mw-dependency">' + esc(detail) + '</small>' : '') +
                   '</span><small class="end mw-status-text ' +
                   statusTone(s) +
                   '">' +
@@ -898,7 +1080,7 @@ export function init() {
         return (
           '<div class="mw-notice"><div class="mw-notice-body"><b>任务尚未安排执行</b></div><div class="mw-notice-actions">' +
           btn('add', '添加分工', 'plain') +
-          btn('quickStart', '交给智能体做', 'primary') +
+          btn('plan', '从模板添加', 'primary') +
           '</div></div>'
         );
       return '';
@@ -974,7 +1156,7 @@ export function init() {
       (w, j) =>
         active(w) &&
         !w.offer &&
-        (w.feedback || (w.who === '我' && !w.agent)) &&
+        (w.feedback || w.who === '我') &&
         (focusWork < 0 || focusWork === j),
     );
     if (mine >= 0) {
@@ -1005,7 +1187,7 @@ export function init() {
     if (runningItems.length) {
       const first = runningItems[0];
       const localFirst = runningItems.find(({ w }) => isLocal(w));
-      const actor = first.w.agent || first.w.who || '成员';
+      const actor = first.w.who || '成员';
       const title =
         runningItems.length === 1
           ? actor + ' 正在执行「' + first.w.title + '」'
@@ -1013,9 +1195,7 @@ export function init() {
       const sub =
         runningItems.length === 1
           ? '当前无需你处理，等待对方交付；可在下方留言补充或查看进展。'
-          : runningItems
-              .map(({ w }) => w.title + '（' + (w.agent || w.who || '待指定') + '）')
-              .join('、');
+          : runningItems.map(({ w }) => w.title + '（' + (w.who || '待指定') + '）').join('、');
       return (
         '<div class="mw-notice is-running"><div class="mw-notice-body"><b>' +
         esc(title) +
@@ -1041,6 +1221,7 @@ export function init() {
       );
     Object.assign(i, {
       who: to,
+      started: false,
       assignedBy: account(),
       brief: note,
       question: '',
@@ -1048,6 +1229,7 @@ export function init() {
       history: [],
       localWorkId: null,
     });
+    startLocal(t, i);
     t.messages.push(['我', '「' + i.title + '」已转交给' + to, { event: true }]);
   }
   function monitor(t) {
@@ -1079,7 +1261,13 @@ export function init() {
         ? ''
         : btn(
             'inspect:' + index,
-            w.waiting ? '查看安排' : isLocal(w) && editable(t) ? '查看会话' : '工作详情',
+            w.waiting
+              ? editable(t)
+                ? '调整安排'
+                : '查看安排'
+              : isLocal(w) && editable(t)
+                ? '查看会话'
+                : '工作详情',
             'link end',
           )) +
       '</div><dl class="mw-facts">' +
@@ -1236,7 +1424,9 @@ export function init() {
       '</header><div class="mw-preview">' +
       esc(file.body) +
       '</div>' +
-      (sources ? '<div class="mw-preview-sources"><small>来源讨论</small>' + sources + '</div>' : '');
+      (sources
+        ? '<div class="mw-preview-sources"><small>来源讨论</small>' + sources + '</div>'
+        : '');
     dialog.showModal();
     dialog.scrollTop = 0;
   }
@@ -1311,6 +1501,58 @@ export function init() {
       ...inputs(t, w).map((x) => '关联成果 · ' + (x.filename || x.title)),
     ].join('\n\n');
   }
+  const steps = ['需求分析', '方案设计', '开发实现', '测试验证'];
+  const templates = [
+    ['需求分析 → 开发 → 测试', [0, 2, 3]],
+    ['开发 → 测试', [2, 3]],
+    ['需求分析 → 设计 → 开发 → 测试', [0, 1, 2, 3]],
+    ['自定义', []],
+  ];
+  function planDialog() {
+    modal(
+      '从模板添加',
+      '<div class="mw-brief"><label>流程模板<select name="template">' +
+        templates.map(([title], k) => '<option value="' + k + '">' + title + '</option>').join('') +
+        '</select></label>' +
+        steps
+          .map(
+            (title, k) =>
+              '<div class="mw-plan"><input aria-label="启用' +
+              title +
+              '" type="checkbox" name="steps" value="' +
+              k +
+              '" ' +
+              (templates[0][1].includes(k) ? 'checked' : '') +
+              '><input maxlength="100" aria-label="工作内容 ' +
+              (k + 1) +
+              '" name="title' +
+              k +
+              '" value="' +
+              title +
+              '"><select aria-label="处理人 ' +
+              (k + 1) +
+              '" name="person' +
+              k +
+              '">' +
+              assigneeOptions() +
+              '</select></div>',
+          )
+          .join('') +
+        '<p role="alert"></p></div>',
+      '确认分工',
+    );
+    const form = root.querySelector('dialog form');
+    const rows = [...form.querySelectorAll('.mw-plan')];
+    function syncSteps(reset) {
+      rows.forEach((row, k) => {
+        const check = row.querySelector('[name=steps]');
+        if (reset) check.checked = templates[Number(form.elements.template.value)][1].includes(k);
+        form.elements['title' + k].disabled = form.elements['person' + k].disabled = !check.checked;
+      });
+    }
+    form.addEventListener('change', (e) => syncSteps(e.target.name === 'template'));
+    syncSteps(false);
+  }
   const suggestions = [
     ['开发实现', '张工'],
     ['测试用例', '测试专家'],
@@ -1350,7 +1592,7 @@ export function init() {
           '</label>',
       )
       .join('');
-    const roles = ['我', ...workMembers, ...agents];
+    const roles = ['我', ...workMembers, ...agents, ...teams];
     const plan = suggestions
       .map(
         ([name, who], k) =>
@@ -1387,12 +1629,12 @@ export function init() {
         '<label>需求正文<textarea name="text" required>' +
         esc(base) +
         '</textarea></label><label>验收标准<textarea required name="criteria" placeholder="填写可验证的预期结果">' +
-        esc(t.spec?.criteria || (/[?？]/.test(t.goal) ? '' : t.goal)) +
+        esc(t.spec?.criteria || t.criteria || (/[?？]/.test(t.goal) ? '' : t.goal)) +
         '</textarea></label>' +
         (!t.items.length
-          ? '<b>建议分工 · 前两项并行</b>' +
+          ? '<details><summary>定稿后安排分工</summary><label><input type="checkbox" name="start">同时启动所选分工</label><b>开发与用例并行</b>' +
             plan +
-            '<label>联调依赖<select aria-label="联调依赖" name="deps"><option value="both">全部已选前置工作</option><option value="0">仅开发实现</option><option value="1">仅测试用例</option></select></label>'
+            '<label>联调依赖<select aria-label="联调依赖" name="deps"><option value="both">全部已选前置工作</option><option value="0">仅开发实现</option><option value="1">仅测试用例</option></select></label></details>'
           : '<b>受影响的工作 · 勾选后重新核对</b>' +
             t.items
               .map(
@@ -1411,16 +1653,14 @@ export function init() {
               )
               .join('')) +
         '<p role="alert"></p></div>',
-      t.items.length ? '确认并同步' : '确认并开始工作',
+      t.items.length ? '确认并同步' : '确认定稿',
     );
     const form = root.querySelector('dialog form');
-    if (!t.items.length)
-      form
-        .querySelector('footer .primary')
-        .insertAdjacentHTML(
-          'beforebegin',
-          '<button type="submit" class="plain" data-only>仅定稿</button>',
-        );
+    form.elements.start?.addEventListener('change', (e) => {
+      form.querySelector('footer .primary').textContent = e.target.checked
+        ? '定稿并启动分工'
+        : '确认定稿';
+    });
     if (!version(t) && !t.items.length)
       form
         .querySelector('footer .primary')
@@ -1446,7 +1686,7 @@ export function init() {
   }
   function publish(t, data, get, button, form) {
     const draft = button?.hasAttribute('data-draft');
-    const start = !draft && !t.items.length && !button?.hasAttribute('data-only');
+    const start = !draft && !t.items.length && data.has('start');
     const selected = data.getAll('step').map(Number);
     const warn = (msg) => {
       form.querySelector('[role=alert]').textContent = msg;
@@ -1554,7 +1794,11 @@ export function init() {
   }
   function outputs(review = false) {
     return (
-      (review ? '<b>验收标准</b><p>' + esc(current.spec?.criteria || current.goal) + '</p>' : '') +
+      (review
+        ? '<b>验收标准</b><p>' +
+          esc(current.spec?.criteria || current.criteria || current.goal) +
+          '</p>'
+        : '') +
       current.items
         .map((i, j) => {
           if (!i.result) return '';
@@ -1673,9 +1917,7 @@ export function init() {
         : i.result
           ? btn('revise:' + index, '退回修改', 'plain')
           : i.question
-            ? '<form class="mw-chat mw-session"><b>' +
-              esc(i.question) +
-              '</b><textarea name="text" required rows="2" placeholder="回复到任务讨论"></textarea><button class="primary" type="submit" disabled>回复到讨论</button></form>'
+            ? replyForm(i)
             : '<div class="mw-line mw-tools">' +
               btn('tab:1', '前往讨论', 'plain') +
               btn('direct', '补充需求', 'primary') +
@@ -1688,7 +1930,7 @@ export function init() {
     );
   }
   function locate(id) {
-    const task = tasks.find((t) => t.items.some((i) => i.localWorkId === id));
+    const task = tasks.find((t) => t.items.some((i) => i.localWorkId === id && isLocal(i)));
     if (!task) return;
     current = task;
     index = task.items.findIndex((i) => i.localWorkId === id);
@@ -1737,11 +1979,11 @@ export function init() {
     tab = 0;
     save();
   });
-  document.addEventListener('lingee:my-work-open', ({ detail }) => {
-    if (!detail) return;
+  document.addEventListener('lingee:my-work-open', ({ detail: payload }) => {
+    if (!payload) return;
     tasks = readTasks();
     const hit =
-      tasks.find((t) => (detail.code && t.code === detail.code) || t.title === detail.title) ||
+      tasks.find((t) => (payload.code && t.code === payload.code) || t.title === payload.title) ||
       current;
     if (hit) {
       current = hit;
@@ -1755,7 +1997,7 @@ export function init() {
       tab = 1;
       detail = true;
       drawerWork = -1;
-      if (typeof detail.msgIndex === 'number') jumpMessage = detail.msgIndex;
+      if (typeof payload.msgIndex === 'number') jumpMessage = payload.msgIndex;
       render();
     }
   });
@@ -1847,12 +2089,72 @@ export function init() {
       '</div>'
     );
   }
+  function replyForm(i) {
+    return (
+      '<form class="mw-chat mw-session"><b>' +
+      esc(i.question) +
+      '</b><textarea name="text" required rows="2" placeholder="回复到任务讨论"></textarea><button class="primary" type="submit" disabled>回复到讨论</button></form>'
+    );
+  }
+  function closeDrawer() {
+    quickPanel = '';
+    drawerWork = -1;
+    render();
+    root
+      .querySelector('[data-do="quick:' + tasks.indexOf(current) + '"]')
+      ?.focus({ preventScroll: true });
+  }
+  function taskDrawer(t) {
+    const title =
+      quickPanel === 'answer' ? '回答问题' : quickPanel === 'products' ? '交付产物' : '工作进展';
+    const w = t.items[index];
+    let body = '';
+    if (quickPanel === 'products') body = productsSection(t);
+    else if (quickPanel === 'answer' && w?.question) {
+      body =
+        '<div class="mw-work-meta">' + esc(w.title) + ' · ' + esc(w.who) + '</div>' + replyForm(w);
+    } else {
+      body =
+        (t.transfer ? '<p>等待 ' + esc(t.transfer.to) + ' 接手任务</p>' : '') +
+        t.items
+          .map((work) => {
+            const note = work.offer
+              ? '等待 ' + work.offer.to + ' 接手'
+              : work.issue || work.question || work.feedback || work.update || work.filename;
+            return (
+              '<div class="mw-note"><div class="mw-line"><b>' +
+              esc(work.title) +
+              '</b><small class="end">' +
+              esc(status(t, work)) +
+              '</small></div><div class="mw-work-meta">' +
+              esc(work.who ? workAssignee(work) : '待指定') +
+              '</div>' +
+              (note ? '<p>' + esc(note) + '</p>' : '') +
+              '</div>'
+            );
+          })
+          .join('');
+    }
+    return (
+      '<div class="mw-drawer-backdrop" data-do="closeDrawer"></div><section class="mw-drawer mw-quick-panel" role="dialog" aria-label="' +
+      title +
+      '"><header class="mw-drawer-head"><h2>' +
+      title +
+      '</h2>' +
+      btn('closeDrawer', '关闭', 'mw-drawer-close') +
+      '</header><div class="mw-drawer-body"><b>' +
+      esc(t.title) +
+      '</b>' +
+      body +
+      '</div></section>'
+    );
+  }
   function sessionDrawer(t) {
     if (drawerWork < 0 || !t?.items[drawerWork]) return '';
     const w = t.items[drawerWork];
     const s = status(t, w);
     const branch = workItemBranch(t, w);
-    const agentName = w.agent || w.who || '智能体';
+    const agentName = w.who || '智能体';
     const logs = w.chat || [];
     const supplements = w.supplements || [];
     return (
@@ -1948,13 +2250,48 @@ export function init() {
   }
   function render() {
     if (tab === 6 && !current?.items[index]) tab = 0;
-    if (drawerWork >= 0 && !current?.items[drawerWork]) drawerWork = -1;
+    if (detail || !current || (quickPanel === 'answer' && !current.items[index]?.question))
+      quickPanel = '';
+    const drawerItem = current?.items[drawerWork];
+    if (
+      !drawerItem ||
+      drawerItem.waiting ||
+      !isLocal(drawerItem) ||
+      current.owner ||
+      current.transfer
+    )
+      drawerWork = -1;
 
     const t = current;
-    const running = t?.items.filter((w) => !w.offer && status(t, w) === '执行中').length;
+    const previous = root.querySelector('.mw-board');
+    if (previous?.classList.contains('mw-list'))
+      listScroll = { left: previous.scrollLeft, top: previous.scrollTop };
+    else if (previous && previous.children.length === taskGroups.length)
+      boardScroll = {
+        left: previous.scrollLeft,
+        tops: [...previous.querySelectorAll('.tk-board-col-body')].map((el) => el.scrollTop),
+      };
     const spaces = myWorkSpaces();
     const header =
-      '<header><div class="mw-heading"><h1>任务</h1></div>' +
+      '<header><div class="mw-heading"><h1>我的工作</h1><div class="tk-layout-toggle end" role="group" aria-label="任务展示方式">' +
+      [
+        ['board', '看板', boardIcon],
+        ['list', '列表', listIcon],
+      ]
+        .map(
+          ([key, label, img]) =>
+            '<button type="button" class="tk-layout-btn" data-do="layout:' +
+            key +
+            '" aria-pressed="' +
+            (key === layout) +
+            '"><img src="' +
+            img +
+            '" alt="" width="16" height="16">' +
+            label +
+            '</button>',
+        )
+        .join('') +
+      '</div></div>' +
       '<div class="shared-select-host mw-relation"><select aria-label="参与关系" name="relation"><option value="">全部关联</option><option value="created" ' +
       (relation === 'created' ? 'selected' : '') +
       '>我发起的</option><option value="joined" ' +
@@ -1986,38 +2323,58 @@ export function init() {
       btn('create', icon('plus') + '新建任务', 'primary') +
       '</div>' +
       '</header>';
+    const opened = detail && t;
     root.innerHTML =
       '<div class="mw-shell ' +
-      (detail ? 'show-detail ' : '') +
+      (opened ? 'mw-full show-detail' : '') +
       '">' +
-      header +
-      '<div class="mw-columns ' +
-      (t ? 'with-rail' : '') +
-      '">' +
-      ('<aside>' + list() + '</aside>') +
-      '<article>' +
-      (!t
-        ? ''
-        : tab === 6
-          ? monitor(t)
-          : tab === 4
-            ? progress(t)
-            : btn('back', icon('back') + '任务列表', 'mw-back') +
-              '<div class="mw-line mw-detail-head"><h2>' +
-              esc(t.title) +
-              '</h2>' +
-              headMore(t) +
-              '</div>' +
-              taskMeta(t) +
-              panel()) +
-      '</article>' +
-      (t ? rail(t) : '') +
-      '</div>' +
-      sessionDrawer(t) +
+      (opened
+        ? '<div class="mw-crumb">' +
+          btn(
+            'back',
+            icon('back') + (layout === 'list' ? '返回列表' : '返回看板'),
+            'mw-back-link',
+          ) +
+          (t.code ? '<small>' + esc(t.code) + '</small>' : '') +
+          '<div class="mw-header-actions end">' +
+          mentionCenter() +
+          '</div></div>' +
+          '<div class="mw-columns with-rail"><article>' +
+          (tab === 6
+            ? monitor(t)
+            : tab === 4
+              ? progress(t)
+              : '<div class="mw-line mw-detail-head"><h2>' +
+                esc(t.title) +
+                '</h2>' +
+                headMore(t) +
+                '</div>' +
+                taskMeta(t) +
+                panel()) +
+          '</article>' +
+          rail(t) +
+          '</div>'
+        : header +
+          '<div class="mw-board' +
+          (layout === 'list' ? ' mw-list' : '') +
+          '">' +
+          board(spaces) +
+          '</div>') +
+      (quickPanel ? taskDrawer(t) : sessionDrawer(t)) +
       '</div><dialog role="dialog" aria-label="工作操作"></dialog>';
     initSelectDropdowns(root.querySelectorAll('select:not(.mw-route)'));
-    const selected = root.querySelector('aside .mw-row.chosen');
-    if (selected) selected.scrollIntoView?.({ block: 'nearest' });
+    if (quickPanel || drawerWork >= 0) {
+      for (const el of root.querySelectorAll('.mw-shell > :not(.mw-drawer,.mw-drawer-backdrop)'))
+        el.inert = true;
+    }
+    const surface = root.querySelector('.mw-board');
+    if (surface) {
+      surface.scrollLeft = layout === 'list' ? listScroll.left : boardScroll.left;
+      if (layout === 'list') surface.scrollTop = listScroll.top;
+      surface.querySelectorAll('.tk-board-col-body').forEach((el, k) => {
+        el.scrollTop = boardScroll.tops[k] || 0;
+      });
+    }
     const thread = root.querySelector('.mw-thread');
     if (thread) {
       const target =
@@ -2039,7 +2396,6 @@ export function init() {
     filter = group(current);
 
     focusWork = -1;
-    detail = true;
     render();
   }
   const samples = [
@@ -2132,7 +2488,7 @@ export function init() {
         esc(work.title) +
         '</b>' +
         '<div class="mw-note"><b>完成条件</b><p>' +
-        esc(work.criteria || current.spec?.criteria || current.goal) +
+        esc(work.criteria || current.spec?.criteria || current.criteria || current.goal) +
         '</p>' +
         (work.feedback ? '<b>修改意见</b><p>' + esc(work.feedback) + '</p>' : '') +
         '</div>' +
@@ -2182,6 +2538,11 @@ export function init() {
       '确认交付',
     );
   }
+  function startLocal(task, work) {
+    if (!isLocal(work) || !active(work)) return;
+    work.localWorkId ??= Date.now().toString(36) + Math.random().toString(36).slice(2);
+    document.dispatchEvent(new CustomEvent('lingee:work-supplement', { detail: { task, work } }));
+  }
   function advance(t) {
     for (const work of t.items) {
       if (!ready(t, work) || !work.who || work.hold) continue;
@@ -2190,12 +2551,7 @@ export function init() {
       if (work.localWorkId && isLocal(work) && work.feedback)
         (work.supplements ??= []).push({ text: work.brief, status: '已补充到执行' });
       t.messages.push(['我', '「' + work.title + '」已交给' + work.who, { event: true }]);
-      if (isLocal(work)) {
-        work.localWorkId ??= Date.now().toString(36) + Math.random().toString(36).slice(2);
-        document.dispatchEvent(
-          new CustomEvent('lingee:work-supplement', { detail: { task: t, work } }),
-        );
-      }
+      startLocal(t, work);
     }
   }
   function arrange(source = '') {
@@ -2216,12 +2572,12 @@ export function init() {
             choice('parallel', '与「' + t.items.at(-1).title + '」并行') +
             '</fieldset>'
           : '') +
-        picker('who', '分配给', null, true) +
+        picker('who', '交给谁处理', '我', true) +
         '<label>工作依据<textarea required name="text">' +
         esc([...new Set(brief.filter(Boolean))].join('\n')) +
         '</textarea></label>' +
         '<label>验收标准<textarea name="criteria" maxlength="1200">' +
-        esc(t.spec?.criteria || '') +
+        esc(t.spec?.criteria || t.criteria || '') +
         '</textarea></label>',
       '确认分配',
     );
@@ -2245,17 +2601,6 @@ export function init() {
       '</div></fieldset>'
     );
   }
-  root.addEventListener(
-    'toggle',
-    (e) => {
-      const box = e.target;
-      if (!box.matches?.('.mw-group')) return;
-      const g = box.dataset.group;
-      if (box.open) openGroups.add(g);
-      else openGroups.delete(g);
-    },
-    true,
-  );
   root.addEventListener('change', (event) => {
     if (event.target.closest('dialog') && mode === 'review') {
       syncReview();
@@ -2320,9 +2665,20 @@ export function init() {
       root.querySelector('.mw-chat textarea').focus();
       return;
     }
-    const button = e.target.closest('[data-do]');
+    const button =
+      e.target.closest('[data-do]') ||
+      e.target.closest('.mw-task-table tbody tr')?.querySelector('.mw-row-open');
     if (!button) return;
-    const [op, k, j] = button.dataset.do.split(':');
+    let [op, k, j] = button.dataset.do.split(':');
+    if (op === 'layout') {
+      layout = k;
+      try {
+        localStorage.setItem(layoutKey, layout);
+      } catch {}
+      render();
+      root.querySelector('[data-do="layout:' + layout + '"]').focus({ preventScroll: true });
+      return;
+    }
     root.querySelector('.mw-more')?.removeAttribute('open');
     if (op === 'rail') {
       showRail = !showRail;
@@ -2332,6 +2688,7 @@ export function init() {
     if (op === 'origin') {
       root.querySelector('dialog')?.close();
       jumpMessage = Number(k);
+      detail = true;
       tab = 1;
       render();
       return;
@@ -2369,9 +2726,27 @@ export function init() {
       root.querySelector('dialog').close();
       return;
     }
+    if (op === 'collapse') {
+      const col = button.closest('.tk-board-col');
+      const closed = col.classList.toggle('is-collapsed');
+      const label = col.getAttribute('aria-label');
+      if (closed) collapsedColumns.add(label);
+      else collapsedColumns.delete(label);
+      col.querySelector('.tk-board-col-body').classList.toggle('collapsed', closed);
+      button.setAttribute('aria-expanded', String(!closed));
+      button.setAttribute(
+        'aria-label',
+        (closed ? '展开' : '折叠') + col.getAttribute('aria-label'),
+      );
+      return;
+    }
     if (op === 'back') {
       detail = false;
+      drawerWork = -1;
       render();
+      root
+        .querySelector('[data-do="open:' + tasks.indexOf(current) + '"]')
+        ?.focus({ preventScroll: true });
       return;
     }
     if (op === 'clearFilters') {
@@ -2427,16 +2802,12 @@ export function init() {
       render();
       return;
     }
-    if (op === 'closeDrawer') {
-      drawerWork = -1;
-      render();
-      return;
-    }
+    if (op === 'closeDrawer') return closeDrawer();
     if (op === 'popout') {
       const wIdx = Number(k);
       const work = current?.items[wIdx];
       drawerWork = -1;
-      if (!work) {
+      if (!work || !isLocal(work) || work.waiting) {
         render();
         return;
       }
@@ -2451,6 +2822,26 @@ export function init() {
       );
       return;
     }
+    if (op === 'quick') {
+      current = tasks[k];
+      if (!current) return;
+      const next = shortcut(current);
+      op = next.op;
+      index = next.work ? current.items.indexOf(next.work) : 0;
+      if (op !== 'open') k = next.work ? String(index) : undefined;
+      focusWork = -1;
+      drawerWork = -1;
+      if (['products', 'monitor', 'answer'].includes(op)) {
+        quickPanel = op;
+        render();
+        root
+          .querySelector(
+            op === 'answer' ? '.mw-session textarea' : '.mw-quick-panel .mw-drawer-close',
+          )
+          ?.focus({ preventScroll: true });
+        return;
+      }
+    }
     if (op === 'open') {
       drawerWork = -1;
       current = tasks[k];
@@ -2463,8 +2854,9 @@ export function init() {
       filter = group(current);
       focusWork = -1;
       detail = true;
-      tab = current && state(current) === '待验收' ? 3 : 1;
+      tab = state(current) === '待验收' ? 3 : 1;
       render();
+      root.querySelector('[data-do=back]')?.focus({ preventScroll: true });
       return;
     }
     if (op === 'tab') {
@@ -2477,10 +2869,24 @@ export function init() {
     const t = current,
       i = t?.items[index];
 
+    if (op === 'start')
+      return modal(
+        '开始工作',
+        '<b>' +
+          esc(i.title) +
+          '</b><p>' +
+          esc(i.brief || t.goal) +
+          '</p>' +
+          picker('who', '处理方式', '我', false, true),
+        '开始工作',
+      );
     if (op === 'compose' && editable(t)) return compose(t);
     if (op === 'acceptIncoming' || op === 'declineIncoming') {
       delete t.incoming;
-      if (op === 'acceptIncoming') delete t.owner;
+      if (op === 'acceptIncoming') {
+        delete t.owner;
+        if (!detail) toast('已接手「' + t.title + '」', 'success');
+      }
       t.messages.push([
         '我',
         op === 'acceptIncoming' ? '接手任务，保留已有分工' : '退回负责人邀请',
@@ -2493,6 +2899,7 @@ export function init() {
       (i.rounds ??= []).push({ by: i.who, note: i.issue });
       delete i.issue;
       t.messages.push(['我', '重新执行「' + i.title + '」', { event: true }]);
+      if (!detail) toast('已重试「' + i.title + '」', 'success');
       save();
       return;
     }
@@ -2623,21 +3030,6 @@ export function init() {
       save();
       return;
     }
-    if (op === 'quickStart' && editable(t) && !t.items.length) {
-      t.requirement = true;
-      t.items.push({
-        ...item(t.title, '我'),
-        agent: '开发专家',
-        assignedBy: account(),
-        brief: t.goal,
-        waiting: true,
-      });
-      advance(t);
-      index = 0;
-      tab = 1;
-      save();
-      return;
-    }
     if (op === 'add') arrange();
     if (op === 'create' || op === 'discuss') {
       const req = op === 'create';
@@ -2649,12 +3041,7 @@ export function init() {
           '<textarea aria-label="描述" name="text" maxlength="1200" placeholder="描述任务目标和期望的结果"></textarea>' +
           '<p role="alert" class="wait"></p><div class="mw-fields">' +
           (req
-            ? '<label>责任人<select name="who">' +
-              ['稍后指定', '我', ...workMembers].map((x) => '<option>' + esc(x) + '</option>').join('') +
-              '</select></label>' +
-              '<label>执行智能体（可选）<select name="agent"><option value="">不指定</option>' +
-              [...agents, ...teams].map((x) => '<option>' + esc(x) + '</option>').join('') +
-              '</select></label>'
+            ? '<label>交给谁处理<select name="who">' + assigneeOptions() + '</select></label>'
             : '') +
           (spaces.length
             ? '<label>所属空间<select name="space"><option value="">无空间</option>' +
@@ -2682,26 +3069,14 @@ export function init() {
       );
     }
     if (op === 'invite') modal('邀请成员', inviteFields(t.members), '邀请');
-    if (op === 'plan')
-      modal(
-        '预设步骤',
-        '<fieldset><legend>按顺序执行</legend>' +
-          ['需求分析', '方案设计', '开发实现', '测试验证']
-            .map(
-              (x) =>
-                '<label><input type="checkbox" name="steps" value="' + x + '">' + x + '</label>',
-            )
-            .join('') +
-          '</fieldset><small role="alert"></small>',
-        '生成分工',
-      );
+    if (op === 'plan' && editable(t)) return planDialog();
     if (op === 'finish') modal('完成任务', '<p>' + esc(t.title) + '</p>', '确认完成');
     if ((op === 'assign' || op === 'inspect') && i.waiting && !t.owner && !t.transfer) {
       mode = 'assign';
       return modal(
         '安排工作',
         workInput(i.title) +
-          picker('who', '处理人', i.who) +
+          picker('who', '处理人', i.who || '我') +
           '<label>工作依据<textarea required name="text">' +
           esc(i.brief || t.spec?.body || t.goal) +
           '</textarea></label>',
@@ -2865,8 +3240,8 @@ export function init() {
     }
     if (form.matches('.mw-drawer-form')) {
       const w = t?.items[drawerWork];
-      if (!w || !text || t.done || w.result) return;
-      const agentName = w.agent || w.who || '智能体';
+      if (!w || !text || !editable(t) || !isLocal(w) || !active(w)) return;
+      const agentName = w.who || '智能体';
       w.chat ??= [];
       w.chat.push(['我', text, stamp()]);
       if (w.question) {
@@ -2892,6 +3267,7 @@ export function init() {
       }
       tab = 1;
       drafts.delete(i);
+      if (!detail) toast('已回复到任务讨论', 'success');
       save();
       root.querySelector('.mw-chat textarea')?.focus();
       return;
@@ -2930,7 +3306,7 @@ export function init() {
           toast('已通知 ' + target + ' 并加入其「待处理」', 'success');
         } else {
           const w = t.items[Number(route)];
-          if (w && active(w) && (w.who === target || w.agent === target)) {
+          if (w && active(w) && w.who === target) {
             const note = { source, text, status: isLocal(w) ? '已补充到执行' : '待成员确认' };
             (w.supplements ??= []).push(note);
             if (isLocal(w)) {
@@ -3017,6 +3393,18 @@ export function init() {
       t.messages.push([i.who, text, { time: stamp(), reply: i.title }]);
     }
     if (mode === 'material') (t.materials ??= []).push(text);
+    if (mode === 'start') {
+      if (!editable(t) || !active(i) || i.who !== '我' || i.offer) return;
+      if (isMachine(who)) {
+        changeWorker(t, i, who, i.brief || t.goal);
+        if (detail) drawerWork = index;
+        tab = 1;
+      } else {
+        i.started = true;
+        tab = 6;
+        t.messages.push(['我', '开始处理「' + i.title + '」', { event: true }]);
+      }
+    }
     if (mode === 'handoff') {
       if (who === i.who) {
         form.querySelector('[role=alert]').textContent = '请选择其他处理方';
@@ -3067,6 +3455,7 @@ export function init() {
       if (get('ackVersion'))
         for (const n of i.supplements || [])
           if (unresolved(n) && /^需求 V\d+/.test(n.text)) n.status = '交付时已核对';
+      drawerWork = -1;
       i.deliveredAt = t.messages.length;
       i.result = text;
       i.filename = get('filename') || i.title + '.md';
@@ -3134,18 +3523,14 @@ export function init() {
         ...(spaceKey ? { spaceKey } : {}),
       });
       tasks.unshift(current);
+      detail = true;
       tab = 1;
       current.requirement = mode === 'create';
       scope = query = relation = '';
-      if (get('criteria'))
-        current.spec = { body: current.goal, criteria: get('criteria'), final: false };
-      const selectedAgent = get('agent');
-      if ((who && who !== '稍后指定') || selectedAgent) {
-        const assignee = who && who !== '稍后指定' ? who : '我';
+      if (get('criteria')) current.criteria = get('criteria');
+      if (who) {
         current.items.push({
-          ...item(current.title, assignee),
-          ...(selectedAgent ? { agent: selectedAgent } : {}),
-          assignedBy: account(),
+          ...item(current.title, who),
           brief: current.goal,
           waiting: true,
         });
@@ -3165,20 +3550,32 @@ export function init() {
       t.messages.push(['我', '已完成需求', { event: true }]);
     }
     if (mode === 'plan') {
-      const steps = data.getAll('steps');
-      if (!steps.length) {
-        form.querySelector('[role=alert]').textContent = '请选择步骤';
+      const selected = data.getAll('steps');
+      if (!selected.length || selected.some((k) => !get('title' + k))) {
+        form.querySelector('[role=alert]').textContent = '请勾选步骤并填写工作内容';
         return;
       }
-      steps.forEach((title, k) => t.items.push({ ...item(title, ''), stage: k, waiting: true }));
-      t.messages.push(['我', '预设步骤 · ' + steps.join(' → '), { event: true }]);
+      const first = t.items.length ? stage(t.items.at(-1)) + 1 : 0;
+      selected.forEach((k, j) =>
+        t.items.push({
+          ...item(get('title' + k), get('person' + k)),
+          stage: first + j,
+          waiting: true,
+        }),
+      );
+      t.requirement = true;
+      t.messages.push([
+        '我',
+        '预设步骤 · ' + selected.map((k) => get('title' + k)).join(' → '),
+        { event: true },
+      ]);
+      advance(t);
       tab = 0;
     }
     if (mode === 'assign') {
       Object.assign(i, {
         title: get('work'),
         who,
-        agent: get('agent') || '',
         assignedBy: account(),
         brief: text,
         baseBody: t.spec?.body || t.goal,
@@ -3199,15 +3596,11 @@ export function init() {
             : 0;
       const position = t.items.findIndex((w) => stage(w) > step);
       index = position < 0 ? t.items.length : position;
-      const selectedAgent = get('agent') || '';
-      const assignee = who === '稍后指定' ? (selectedAgent ? '我' : '') : who;
       t.items.splice(index, 0, {
-        ...item(get('work'), assignee),
-        ...(selectedAgent ? { agent: selectedAgent } : {}),
-        assignedBy: account(),
+        ...item(get('work'), who === '稍后指定' ? '' : who),
         brief: text,
         baseBody: t.spec?.body || t.goal,
-        extraCriteria: get('criteria') === t.spec?.criteria ? '' : get('criteria'),
+        extraCriteria: get('criteria') === (t.spec?.criteria || t.criteria) ? '' : get('criteria'),
         sourceMessage,
         criteria: get('criteria'),
         stage: step,
@@ -3249,6 +3642,17 @@ export function init() {
           );
     }
     form.closest('dialog').close();
+    if (!detail) {
+      const message = {
+        start: '已开始工作',
+        assign: '已指定处理人',
+        add: '已添加分工',
+        deliver: '已提交成果',
+        review: '验收通过',
+        revise: '已退回修改',
+      }[mode];
+      if (message) toast(message + ' · ' + t.title, 'success');
+    }
     save();
   });
   render();
