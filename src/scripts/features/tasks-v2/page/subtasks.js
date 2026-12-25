@@ -581,11 +581,12 @@ function taskReposRow(t) {
   var repos = orderedTaskRepos(t, rawRepos);
   var started = !!(t.reposSnapshot?.length || t.repoSnapshot), branch = 'kteam/' + t.project + '/' + String(t.code || t.id);
   return '<div class="tk-prop-row tk-prop-row--repos"><span>代码仓库</span><ul class="tk-prop-val tk-task-repos">' + repos.map(function (repo) {
-    var name = repoDisplayName(repo);
+    var address = String(repo && repo.repo || '').trim();
+    var label = address || repoDisplayName(repo);
     var href = safeRepoUrl(repo);
     var nameHtml = href
-      ? '<a class="tk-task-repo-link" href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" title="' + escapeHtml(repo.repo) + '">' + escapeHtml(name) + '</a>'
-      : '<strong title="' + escapeHtml(repo.repo) + '">' + escapeHtml(name) + '</strong>';
+      ? '<a class="tk-task-repo-link" href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" title="' + escapeHtml(address) + '">' + escapeHtml(label) + '</a>'
+      : '<strong title="' + escapeHtml(address || label) + '">' + escapeHtml(label) + '</strong>';
     var baseBranch = (!t.reposSnapshot?.length && t.repoSnapshot?.repoKey === (repo.repoKey || repo.key) && t.repoSnapshot.baseBranch) || repo.baseBranch;
     var detail = started ? branch + ' → ' + baseBranch : baseBranch;
     var isPrimary = !!(repo.primary || repo.isDefault);
