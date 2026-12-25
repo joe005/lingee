@@ -345,12 +345,12 @@
 /* 任务概览仓库列表（subtasks.js taskReposRow，US-2026-114447）与多仓阶段交接（renderStageRepoHandoff） */
 .tk-drawer .tk-prop-row--repos { align-items: flex-start; }
 #tkDrawer.tk-drawer--latest .tk-drawer-sidebar .tk-prop-row--repos { grid-column: 1 / -1; align-items: flex-start; }
-.tk-drawer .tk-task-repos { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
-.tk-drawer .tk-task-repo { display: flex; flex-direction: column; min-width: 0; }
+.tk-drawer .tk-task-repos { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.tk-drawer .tk-task-repo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center; gap: 12px; min-width: 0; min-height: 22px; line-height: 20px; }
 .tk-drawer .tk-task-repo-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .tk-drawer .tk-task-repo-name strong { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .tk-drawer .tk-task-repo-tag { flex: none; padding: 0 6px; border-radius: 4px; background: var(--tag-bg); color: var(--text-secondary); font-size: var(--font-size-12); line-height: 20px; }
-.tk-drawer .tk-task-repo small { overflow: hidden; color: var(--text-secondary); font-size: var(--font-size-12); line-height: var(--line-height-12); text-overflow: ellipsis; white-space: nowrap; }
+.tk-drawer .tk-task-repo-branch { min-width: 0; overflow: hidden; color: var(--text-secondary); font-family: Monaco, Menlo, monospace; font-size: var(--font-size-12); line-height: var(--line-height-12); text-overflow: ellipsis; white-space: nowrap; }
 .tk-drawer .tk-stage-repos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .tk-drawer .tk-stage-repos ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .tk-drawer .tk-stage-repos li { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 4px; background: var(--tag-bg); font-size: var(--font-size-12); line-height: var(--line-height-12); color: var(--text); }

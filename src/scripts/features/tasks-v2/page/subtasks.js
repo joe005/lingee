@@ -576,7 +576,8 @@ function taskReposRow(t) {
     var detail = started ? branch + ' → ' + baseBranch : baseBranch;
     var isPrimary = !!(repo.primary || repo.isDefault);
     return '<li class="tk-task-repo"><span class="tk-task-repo-name"><strong title="' + escapeHtml(repo.repo) + '">' + escapeHtml(name) + '</strong>'
-      + (isPrimary ? '<span class="tk-task-repo-tag">主仓</span>' : '') + '</span><small title="' + escapeHtml(detail) + '">' + escapeHtml(detail) + '</small></li>';
+      + (isPrimary ? '<span class="tk-task-repo-tag">主仓</span>' : '') + '</span>'
+      + '<span class="tk-task-repo-branch" title="' + escapeHtml(detail) + '">' + escapeHtml(detail) + '</span></li>';
   }).join('') + '</ul></div>';
 }
 /* 阶段卡片里按仓库显示本阶段的交接结果；有待补齐的仓库时，当前待评审阶段提供「重试提交」，只重试失败项 */
@@ -908,14 +909,14 @@ export function openDrawer(taskId) {
       }
     });
     sidebar.prepend(overviewHeading);
+    var reposRow = propList.querySelector('.tk-prop-row--repos');
+    if (reposRow) sidebar.append(reposRow);
     var description = mainInner.querySelector('.tk-drawer-desc');
     var descriptionRow = document.createElement('div');
     descriptionRow.className = 'tk-figma-description-row';
     descriptionRow.innerHTML = '<span>描述</span>';
     descriptionRow.append(description);
     sidebar.append(descriptionRow);
-    var reposRow = propList.querySelector('.tk-prop-row--repos');
-    if (reposRow) sidebar.append(reposRow);
     if (t.status === 'done' && t.pendingMerge?.repos?.length) {
       const mergeRow = document.createElement('div');
       mergeRow.className = 'tk-figma-merge-row';
