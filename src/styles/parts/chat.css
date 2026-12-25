@@ -1022,3 +1022,35 @@
 .cp-sign{display:flex;gap:40px;margin-top:26px}
 .cp-sign span{flex:none;white-space:nowrap}
 .cp-foot{display:flex;justify-content:space-between;gap:16px;margin-top:auto;padding-top:14px;border-top:1px solid #d9d9d9;font-size:11px;color:#595959}
+
+#view-chat .work-session-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-14);
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 0;
+}
+#view-chat .work-session-bar button {
+  font: inherit;
+  color: var(--brand);
+  background: var(--brand-fill);
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+#view-chat .work-session-bar button:hover { background: var(--hover); }
+#view-chat .work-session-env {
+  margin: -8px 0 12px;
+  padding: 6px 12px;
+  font-size: var(--font-size-12);
+  color: var(--text-secondary);
+  background: var(--fill-1);
+  border-radius: 8px;
+}

@@ -1,3 +1,4 @@
+import { renderWorkSession } from './work-session.js';
 import { renderDeliveryTurn } from '../tasks-v2/code-delivery.js';
 import { $ } from '../../core/dom.js';
 import { setNavActive, showView, viewChat } from '../../core/view.js';
@@ -168,6 +169,7 @@ function renderChatSession(session) {
   if (session.delivery && session.delivery.step !== 'done') {
     chatInput.setAttribute('data-placeholder', session.delivery.step === 'archive' ? '告诉灵基如何调整归档内容' : '输入调整意见，或询问合并进度');
   }
+  if (session.work) { renderWorkSession(session); renderChatSessions(); return; }
   if (session.demoState && session.demoState !== 'running') {
     if (session.demoState !== 'question') session.exchanges.forEach(function (exchange, index) {
       if (!exchange) return;

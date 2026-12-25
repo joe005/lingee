@@ -2,7 +2,7 @@ import { showView, setUrlState, setNavActive } from '../../core/view.js';
 import { CV_PROJECTS, CV_WORKSPACES } from '../collab/data.js';
 import { tkGetTasks, tkGetStatusName, tkGetPriorityName, tkGetPerson, tkCanViewTask } from '../tasks-v2/data.js';
 import { openTaskDetail } from '../tasks-v2/index.js';
-import { inboxItems as allInboxItems, inboxPersist, inboxAddFromTaskChange, inboxAddTaskStageStartedNotice } from './data.js';
+import { inboxItems as allInboxItems, inboxPersist, inboxReload, inboxAddFromTaskChange, inboxAddTaskStageStartedNotice } from './data.js';
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -194,6 +194,12 @@ export function initInbox() {
     inboxPersist();
     closePanel();
     renderInbox();
+    if (item.my_work) {
+      showView('my-work');
+      setNavActive('我的工作');
+      document.dispatchEvent(new CustomEvent('lingee:my-work-open', { detail: item.my_work }));
+      return;
+    }
     if (item.issue_id && taskOf(item)) openNotificationTask(item.issue_id);
   });
   document.addEventListener('click',(event) => { if (!event.target.closest('#inboxPopup, #notificationBell') && !$('#inboxPopup').hidden) closePanel(); });
@@ -254,6 +260,12 @@ export function initInbox() {
   document.addEventListener('lingee:task-stage-started-notice',(event) => {
     inboxAddTaskStageStartedNotice(event.detail.taskId,event.detail.stageId);
     renderInbox();
+  });
+  window.addEventListener('storage', (event) => {
+    if (event.key?.startsWith('lingee-inbox-v1:')) {
+      inboxReload();
+      renderInbox();
+    }
   });
   renderInbox();
 }

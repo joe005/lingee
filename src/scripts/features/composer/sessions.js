@@ -1,3 +1,4 @@
+import { getLoginAccount } from '../login.js';
 import { assetOwnerKey } from '../expert/layers.js';
 import { activePick } from '../expert/store.js';
 import { tkCurrentStageHandlerId, tkCurrentUserId, tkGetProjectName, tkGetTasks, tkProjectsForCurrentUser } from '../tasks-v2/data.js';
@@ -153,6 +154,7 @@ function saveChatSessions() {
   try { localStorage.setItem(CHAT_SESSIONS_KEY, JSON.stringify(chatSessions.slice(0, 200))); } catch (e) {}
 }
 function isMyChatSession(session) {
+  if(session.work?.assignedBy)return session.work.assignedBy===(tkCurrentUserId()||getLoginAccount()||'guest');
   if(session.assetCreate||session.assetEdit)return !!session.ownerId&&session.ownerId===assetOwnerKey();
   if (/^cosmicdemo\d+/.test(session.id)) return !!session.ownerId && session.ownerId === tkCurrentUserId();
   return !session.ownerId || session.ownerId === tkCurrentUserId();
@@ -224,6 +226,7 @@ function renderChatSessions() {
   function projectName(id) {
     if (id === 'cosmic-app-dev') return '协作开发场景';
     if (id === 'cosmic-dev' || String(id).indexOf('cosmic:') === 0) return '苍穹应用会话';
+    if (id === 'my-work') return '协作执行会话';
     if (id === 'personal-sessions') return '个人会话';
     return tkGetProjectName(id);
   }
@@ -358,7 +361,7 @@ function createChatSession(title, taskId, cosmicAppName = '') {
   if (task) revealTaskGroup(task);
   chatSessions.unshift(session);
   var regularCount = 0;
-  chatSessions = chatSessions.filter(function (row) { return row.demoState || row.cosmicRequirementsDemo || (row.delivery && row.delivery.step !== 'done') || ++regularCount <= 30; });
+  chatSessions = chatSessions.filter(function (row) { return row.work || row.demoState || row.cosmicRequirementsDemo || (row.delivery && row.delivery.step !== 'done') || ++regularCount <= 30; });
   activeSessionId = session.id;
   rememberActiveChatSession(session.id);
   saveChatSessions();
