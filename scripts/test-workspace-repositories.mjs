@@ -301,9 +301,15 @@ const singleFallbackName=renderForSpace({id:'s3',code:'T12',project:repoSpace.id
 assert.match(singleFallbackName,/>NoName</,'仓库名称缺失时回退取地址末段');
 assert.match(singleFallbackName,/kteam\/repo-overview-space\/T12 → sit/,'快照空名称仍展示任务分支与基准分支');
 const multiUnstarted=renderForSpace({id:'m1',code:'T20',project:repoSpace.id,repositoryKeys:[c,b,a]});
-const multiNames=[...multiUnstarted.matchAll(/<strong[^>]*>([^<]+)<\/strong>/g)].map(m=>m[1]);
+const multiNames=[...multiUnstarted.matchAll(/<(?:a|strong)[^>]*>([^<]+)<\/(?:a|strong)>/g)].map(m=>m[1]);
 assert.deepEqual(multiNames,['expense-service','expense-admin','expense-web'],'主仓置顶，附加仓按选择顺序排列');
 assert.equal((multiUnstarted.match(/>主仓</g)||[]).length,1,'多仓仅主仓显示「主仓」标签');
+assert.match(singleUnstarted,/<a class="tk-task-repo-link" href="https:\/\/git\.example\.com\/Team\/Expense\.git\/" target="_blank" rel="noopener noreferrer" title="https:\/\/git\.example\.com\/Team\/Expense\.git\/">expense-service<\/a>/,'https 仓库地址渲染安全外链');
+const sshRepoHtml=renderForSpace({id:'s4',code:'T13',project:repoSpace.id,reposSnapshot:[{repoKey:'ssh-repo',name:'ssh-service',repo:'git@git.example.com:team/ssh-service.git',baseBranch:'main',primary:true,isDefault:true}]});
+assert.match(sshRepoHtml,/<strong title="git@git\.example\.com:team\/ssh-service\.git">ssh-service<\/strong>/,'非 http(s) 地址回退只读文本');
+assert.doesNotMatch(sshRepoHtml,/<a\b/,'非 http(s) 地址不渲染链接');
+const jsRepoHtml=renderForSpace({id:'s5',code:'T14',project:repoSpace.id,reposSnapshot:[{repoKey:'js-repo',name:'bad',repo:'javascript:alert(1)',baseBranch:'main',primary:true,isDefault:true}]});
+assert.doesNotMatch(jsRepoHtml,/<a\b/,'javascript 伪协议不渲染链接');
 assert.equal(renderForSpace({id:'m2',code:'T21',project:repoSpace.id,status:'done',repositoryKeys:[a,b],pendingMerge:{repos:[{name:'expense-service',branch:'kteam/repo-overview-space/T21',target:'main'}]}}),'','待合并态由 US-2026-027754 mergeRow 承接，不重复渲染');
 detailVersion='v1';
 assert.match(renderForSpace({id:'m2',code:'T21',project:repoSpace.id,status:'done',repositoryKeys:[a,b],pendingMerge:{repos:[{name:'expense-service',branch:'kteam/repo-overview-space/T21',target:'main'}]}}),/代码仓库/,'v1 视图保留 taskReposRow 展示');
@@ -313,4 +319,4 @@ assert.ok(latestReposMoveIdx>=0&&latestDescIdx>latestReposMoveIdx,'最新版概�
 assert.match(singleUnstarted,/<li class="tk-task-repo"><span class="tk-task-repo-name">[\s\S]*?<span class="tk-task-repo-tag">主仓<\/span><\/span><span class="tk-task-repo-branch" title="main">main<\/span><\/li>/,'主仓标记与分支在同一行横向展示');
 const taskDetailCss=readFileSync(new URL('../src/styles/parts/tasks/figma-task-detail-create.css',import.meta.url),'utf8');
 assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*2fr\)\s+minmax\(0,\s*3fr\)/,'仓库名与分支参考待合并仓库行采用两列同行布局');
-console.log('任务概览代码仓库（无仓隐藏、单仓/多仓展示、主仓同行、描述上方、地址回退与待合并兼容）检查通过');
+console.log('任务概览代码仓库（无仓隐藏、单仓/多仓展示、主仓同行、描述上方、外链校验、地址回退与待合并兼容）检查通过');

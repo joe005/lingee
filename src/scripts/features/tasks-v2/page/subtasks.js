@@ -564,6 +564,16 @@ function orderedTaskRepos(t, repos) {
     return { repo: repo, rank: repo.primary ? 0 : repo.isDefault ? 1 : 2, order: order >= 0 ? order : selectedOrder.length + index };
   }).sort(function (a, b) { return a.rank - b.rank || a.order - b.order; }).map(function (item) { return item.repo; });
 }
+function safeRepoUrl(repo) {
+  var raw = String(repo && repo.repo || '').trim();
+  if (!/^https?:\/\//i.test(raw)) return '';
+  try {
+    var parsed = new URL(raw);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : '';
+  } catch (e) {
+    return '';
+  }
+}
 function taskReposRow(t) {
   if (pageState.taskDetailVersion === 'latest' && t.status === 'done' && t.pendingMerge?.repos?.length) return '';
   var rawRepos = buildTaskRepos(t, tkProjectById(t.project));
@@ -572,10 +582,14 @@ function taskReposRow(t) {
   var started = !!(t.reposSnapshot?.length || t.repoSnapshot), branch = 'kteam/' + t.project + '/' + String(t.code || t.id);
   return '<div class="tk-prop-row tk-prop-row--repos"><span>代码仓库</span><ul class="tk-prop-val tk-task-repos">' + repos.map(function (repo) {
     var name = repoDisplayName(repo);
+    var href = safeRepoUrl(repo);
+    var nameHtml = href
+      ? '<a class="tk-task-repo-link" href="' + escapeHtml(href) + '" target="_blank" rel="noopener noreferrer" title="' + escapeHtml(repo.repo) + '">' + escapeHtml(name) + '</a>'
+      : '<strong title="' + escapeHtml(repo.repo) + '">' + escapeHtml(name) + '</strong>';
     var baseBranch = (!t.reposSnapshot?.length && t.repoSnapshot?.repoKey === (repo.repoKey || repo.key) && t.repoSnapshot.baseBranch) || repo.baseBranch;
     var detail = started ? branch + ' → ' + baseBranch : baseBranch;
     var isPrimary = !!(repo.primary || repo.isDefault);
-    return '<li class="tk-task-repo"><span class="tk-task-repo-name"><strong title="' + escapeHtml(repo.repo) + '">' + escapeHtml(name) + '</strong>'
+    return '<li class="tk-task-repo"><span class="tk-task-repo-name">' + nameHtml
       + (isPrimary ? '<span class="tk-task-repo-tag">主仓</span>' : '') + '</span>'
       + '<span class="tk-task-repo-branch" title="' + escapeHtml(detail) + '">' + escapeHtml(detail) + '</span></li>';
   }).join('') + '</ul></div>';
