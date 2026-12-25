@@ -269,3 +269,45 @@ assert.equal(dialogElements.get('#ldSpaceDone').disabled,true,'unchanged custom 
 assert.match(dialogElements.get('#ldSpaceBody').innerHTML,/当前已使用所选目录/);
 dialogHandlers.change({target:{value:'auto'}});
 assert.equal(dialogElements.get('#ldSpaceDone').disabled,false,'switching a legacy custom binding to default works even at the same path');
+
+// 任务概览「代码仓库」展示规则（US-2026-114447）：无仓隐藏，单仓与多仓均展示。
+const subtasksSource=readFileSync(new URL('../src/scripts/features/tasks-v2/page/subtasks.js',import.meta.url),'utf8');
+const reposHelperStart=subtasksSource.indexOf('function repoDisplayName(repo)');
+const reposHelperEnd=subtasksSource.indexOf('/* 阶段卡片里按仓库显示本阶段的交接结果');
+assert.ok(reposHelperStart>=0&&reposHelperEnd>reposHelperStart,'taskReposRow helpers exist');
+const escapeHtmlTest=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+let detailVersion='latest';
+const repoSpace={...p,id:'repo-overview-space'};
+const C={name:'expense-admin',repo:'https://git.example.com/Team/Admin.git',baseBranch:'release/1'};
+const c=repositories.buildRepoIdentity(C.repo);
+assert.equal(repositories.buildRepoSave(repoSpace,'',{repositories:[A,B,C],defaultRepo:a}),true);
+const renderForSpace=new Function('buildTaskRepos','tkProjectById','escapeHtml','pageState',
+  subtasksSource.slice(reposHelperStart,reposHelperEnd)+'\nreturn taskReposRow;'
+)(repositories.buildTaskRepos,id=>id===repoSpace.id?repoSpace:null,escapeHtmlTest,{get taskDetailVersion(){return detailVersion;}});
+assert.equal(renderForSpace({id:'no-repo',code:'T0',project:repoSpace.id,repositoryKeys:[]}),'','0 个关联仓库时隐藏代码仓库');
+assert.equal(renderForSpace({id:'no-project',code:'T0B',project:'missing-space'}),'','无空间且无快照时隐藏代码仓库');
+const singleUnstarted=renderForSpace({id:'s1',code:'T10',project:repoSpace.id,repositoryKeys:[a]});
+assert.match(singleUnstarted,/代码仓库/,'单仓未启动任务展示代码仓库');
+assert.match(singleUnstarted,/expense-service/,'单仓任务展示仓库名');
+assert.match(singleUnstarted,/主仓/,'单仓任务标记主仓');
+assert.doesNotMatch(singleUnstarted,/<span class="tk-task-repo-tag">默认<\/span>/,'不再使用「默认」文案');
+assert.match(singleUnstarted,/>main</,'未启动任务显示基准分支');
+assert.doesNotMatch(singleUnstarted,/kteam\//,'未启动任务不显示任务分支');
+assert.doesNotMatch(singleUnstarted,/<(button|input|select)\b/,'代码仓库区只读、无修改入口');
+const singleStarted=renderForSpace({id:'s2',code:'T11',project:repoSpace.id,repositoryKey:b,repoSnapshot:{repoKey:b,repo:'https://git.example.com/Team/Web.git/',baseBranch:'release/hotfix'}});
+assert.match(singleStarted,/expense-web/,'单仓已启动任务展示仓库名');
+assert.match(singleStarted,/kteam\/repo-overview-space\/T11 → release\/hotfix/,'单仓已启动任务显示快照分支');
+const singleFallbackName=renderForSpace({id:'s3',code:'T12',project:repoSpace.id,reposSnapshot:[{repoKey:a,name:'',repo:'https://git.example.com/Team/NoName.git/',baseBranch:'sit',primary:true,isDefault:true}]});
+assert.match(singleFallbackName,/>NoName</,'仓库名称缺失时回退取地址末段');
+assert.match(singleFallbackName,/kteam\/repo-overview-space\/T12 → sit/,'快照空名称仍展示任务分支与基准分支');
+const multiUnstarted=renderForSpace({id:'m1',code:'T20',project:repoSpace.id,repositoryKeys:[c,b,a]});
+const multiNames=[...multiUnstarted.matchAll(/<strong[^>]*>([^<]+)<\/strong>/g)].map(m=>m[1]);
+assert.deepEqual(multiNames,['expense-service','expense-admin','expense-web'],'主仓置顶，附加仓按选择顺序排列');
+assert.equal((multiUnstarted.match(/>主仓</g)||[]).length,1,'多仓仅主仓显示「主仓」标签');
+assert.equal(renderForSpace({id:'m2',code:'T21',project:repoSpace.id,status:'done',repositoryKeys:[a,b],pendingMerge:{repos:[{name:'expense-service',branch:'kteam/repo-overview-space/T21',target:'main'}]}}),'','待合并态由 US-2026-027754 mergeRow 承接，不重复渲染');
+detailVersion='v1';
+assert.match(renderForSpace({id:'m2',code:'T21',project:repoSpace.id,status:'done',repositoryKeys:[a,b],pendingMerge:{repos:[{name:'expense-service',branch:'kteam/repo-overview-space/T21',target:'main'}]}}),/代码仓库/,'v1 视图保留 taskReposRow 展示');
+const latestDescIdx=subtasksSource.indexOf("sidebar.append(descriptionRow);");
+const latestReposMoveIdx=subtasksSource.indexOf("if (reposRow) sidebar.append(reposRow);");
+assert.ok(latestDescIdx>=0&&latestReposMoveIdx>latestDescIdx,'最新版概览将代码仓库放在描述下方');
+console.log('任务概览代码仓库（无仓隐藏、单仓/多仓展示、主仓顺序、地址回退与待合并兼容）检查通过');

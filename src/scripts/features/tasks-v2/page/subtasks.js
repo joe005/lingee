@@ -1,4 +1,4 @@
-import '../../collab/repository-config.js';   /* 保留以维持模块求值顺序（详情已不展示代码仓库与目标分支） */
+import '../../collab/repository-config.js';   /* 保留以维持模块求值顺序 */
 import { buildTaskRepos, lockedDocumentHandoff } from '../../collab/repository-config.js';
 import { toast } from '../../../core/toast.js';
 import {
@@ -548,17 +548,35 @@ export var _showOlderActivityIds = new Set();
 var ACTIVITY_COLLAPSED_STORAGE_KEY = 'lingee_tasks_activity_collapsed';
 var ACTIVITY_PREFERENCE_STORAGE_KEY = 'lingee_tasks_activity_collapsed_preference';
 var activityCollapsedPreference = null;
-/* 任务所属工作区（只读）：空间根下的任务属于与空间同名的工作区，显示空间名；详情不再单独展示所属空间、代码仓库与目标分支 */
-/* 多仓任务：概览列出所选仓库、默认仓库与各仓的任务分支；单仓任务不展示（沿用快照参与执行） */
+/* 任务所属工作区（只读）：空间根下的任务属于与空间同名的工作区，显示空间名 */
+/* 任务概览「代码仓库」（US-2026-114447）：仅无关联仓库时隐藏；单仓与多仓均只读展示，主仓在前并标记「主仓」，附加仓按选择顺序排列；待合并态由 US-2026-027754 mergeRow 承接 */
 var REPO_HANDOFF_LABELS = { committed:'已提交', unchanged:'未改动', failed:'待补齐' };
+function repoDisplayName(repo) {
+  var name = String(repo && repo.name || '').trim();
+  if (name) return name;
+  return String(repo && (repo.repo || repo.repoKey) || '').trim().replace(/\/+$/, '').split('/').pop().replace(/\.git$/, '');
+}
+function orderedTaskRepos(t, repos) {
+  var selectedOrder = Array.isArray(t.repositoryKeys) && !t.reposSnapshot?.length ? t.repositoryKeys : [];
+  return repos.slice().map(function (repo, index) {
+    var key = repo.repoKey || repo.key;
+    var order = selectedOrder.indexOf(key);
+    return { repo: repo, rank: repo.primary ? 0 : repo.isDefault ? 1 : 2, order: order >= 0 ? order : selectedOrder.length + index };
+  }).sort(function (a, b) { return a.rank - b.rank || a.order - b.order; }).map(function (item) { return item.repo; });
+}
 function taskReposRow(t) {
-  var repos = buildTaskRepos(t, tkProjectById(t.project));
-  if (repos.length < 2) return '';
-  var started = !!t.reposSnapshot?.length, branch = 'kteam/' + t.project + '/' + String(t.code || t.id);
+  if (pageState.taskDetailVersion === 'latest' && t.status === 'done' && t.pendingMerge?.repos?.length) return '';
+  var rawRepos = buildTaskRepos(t, tkProjectById(t.project));
+  if (!rawRepos.length) return '';
+  var repos = orderedTaskRepos(t, rawRepos);
+  var started = !!(t.reposSnapshot?.length || t.repoSnapshot), branch = 'kteam/' + t.project + '/' + String(t.code || t.id);
   return '<div class="tk-prop-row tk-prop-row--repos"><span>代码仓库</span><ul class="tk-prop-val tk-task-repos">' + repos.map(function (repo) {
-    var detail = started ? branch + ' → ' + repo.baseBranch : repo.baseBranch;
-    return '<li class="tk-task-repo"><span class="tk-task-repo-name"><strong title="' + escapeHtml(repo.repo) + '">' + escapeHtml(repo.name) + '</strong>'
-      + (repo.isDefault ? '<span class="tk-task-repo-tag">默认</span>' : '') + '</span><small title="' + escapeHtml(detail) + '">' + escapeHtml(detail) + '</small></li>';
+    var name = repoDisplayName(repo);
+    var baseBranch = (!t.reposSnapshot?.length && t.repoSnapshot?.repoKey === (repo.repoKey || repo.key) && t.repoSnapshot.baseBranch) || repo.baseBranch;
+    var detail = started ? branch + ' → ' + baseBranch : baseBranch;
+    var isPrimary = !!(repo.primary || repo.isDefault);
+    return '<li class="tk-task-repo"><span class="tk-task-repo-name"><strong title="' + escapeHtml(repo.repo) + '">' + escapeHtml(name) + '</strong>'
+      + (isPrimary ? '<span class="tk-task-repo-tag">主仓</span>' : '') + '</span><small title="' + escapeHtml(detail) + '">' + escapeHtml(detail) + '</small></li>';
   }).join('') + '</ul></div>';
 }
 /* 阶段卡片里按仓库显示本阶段的交接结果；有待补齐的仓库时，当前待评审阶段提供「重试提交」，只重试失败项 */
@@ -896,6 +914,8 @@ export function openDrawer(taskId) {
     descriptionRow.innerHTML = '<span>描述</span>';
     descriptionRow.append(description);
     sidebar.append(descriptionRow);
+    var reposRow = propList.querySelector('.tk-prop-row--repos');
+    if (reposRow) sidebar.append(reposRow);
     if (t.status === 'done' && t.pendingMerge?.repos?.length) {
       const mergeRow = document.createElement('div');
       mergeRow.className = 'tk-figma-merge-row';
