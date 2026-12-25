@@ -551,6 +551,12 @@ var activityCollapsedPreference = null;
 /* 任务所属工作区（只读）：空间根下的任务属于与空间同名的工作区，显示空间名 */
 /* 任务概览「代码仓库」（US-2026-114447）：仅无关联仓库时隐藏；单仓与多仓均只读展示，主仓在前并标记「主仓」，附加仓按选择顺序排列；待合并态由 US-2026-027754 mergeRow 承接 */
 var REPO_HANDOFF_LABELS = { committed:'已提交', unchanged:'未改动', failed:'待补齐' };
+function formatTaskOverviewTime(value) {
+  var text = String(value || '').trim();
+  if (!text) return '-';
+  var matched = text.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2})/);
+  return matched ? matched[1] + ' ' + matched[2] : text;
+}
 function repoDisplayName(repo) {
   var name = String(repo && repo.name || '').trim();
   if (name) return name;
@@ -923,6 +929,15 @@ export function openDrawer(taskId) {
         if (label === '项目') { row.remove(); return; }
       }
     });
+    var createdTimeText = formatTaskOverviewTime(t.createdAt || t.createDate);
+    var creatorText = t.createdBy ? (String(creator?.name || '').trim() || '-') : (String(t.creatorName || '').trim() || '-');
+    var createdAtRow = document.createElement('div');
+    createdAtRow.className = 'tk-prop-row';
+    createdAtRow.innerHTML = '<span>创建时间</span><span class="tk-prop-val tk-prop-val--tabular" title="' + escapeHtml(createdTimeText) + '">' + escapeHtml(createdTimeText) + '</span>';
+    var creatorRow = document.createElement('div');
+    creatorRow.className = 'tk-prop-row';
+    creatorRow.innerHTML = '<span>创建人</span><span class="tk-prop-val" title="' + escapeHtml(creatorText) + '">' + escapeHtml(creatorText) + '</span>';
+    propList.append(createdAtRow, creatorRow);
     sidebar.prepend(overviewHeading);
     var reposRow = propList.querySelector('.tk-prop-row--repos');
     if (reposRow) sidebar.append(reposRow);

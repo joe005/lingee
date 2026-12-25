@@ -322,4 +322,17 @@ assert.match(singleUnstarted,/<li class="tk-task-repo"><span class="tk-task-repo
 const taskDetailCss=readFileSync(new URL('../src/styles/parts/tasks/figma-task-detail-create.css',import.meta.url),'utf8');
 assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo\s*\{[^}]*display:\s*flex;/,'仓库行采用 flex 单行横向布局');
 assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo-branch\s*\{[^}]*max-width:\s*42%;/,'右侧分支限制最大宽度避免挤压地址');
-console.log('任务概览代码仓库（无仓隐藏、单仓/多仓完整地址、主仓同行、描述上方、外链校验、缺失回退与待合并兼容）检查通过');
+const formatOverviewTimeFn=new Function(subtasksSource.slice(subtasksSource.indexOf('function formatTaskOverviewTime(value)'),subtasksSource.indexOf('function repoDisplayName(repo)'))+'\nreturn formatTaskOverviewTime;')();
+assert.equal(formatOverviewTimeFn('2026-12-23 16:33:45'),'2026-12-23 16:33','时间格式化为 YYYY-MM-DD HH:mm');
+assert.equal(formatOverviewTimeFn('2026-12-23T09:05:00Z'),'2026-12-23 09:05','ISO 时间格式化为 YYYY-MM-DD HH:mm');
+assert.equal(formatOverviewTimeFn('2026-12-23'),'2026-12-23','仅有日期时保留日期');
+assert.equal(formatOverviewTimeFn(''),'-','时间缺失时回退 -');
+const propOrderIdx=subtasksSource.indexOf("['项目', '状态', '任务类型', '优先级']");
+const createdAppendIdx=subtasksSource.indexOf('propList.append(createdAtRow, creatorRow);');
+assert.ok(propOrderIdx>=0&&createdAppendIdx>propOrderIdx&&latestReposMoveIdx>createdAppendIdx,'任务概览创建时间/创建人位于优先级下方、代码仓库与描述上方');
+const spaceDialogCss=readFileSync(new URL('../src/styles/parts/collab/local-dev/space-dialog.css',import.meta.url),'utf8');
+const prepZ=Number(spaceDialogCss.match(/#ldSpaceOverlay,#ldPrepOverlay\{z-index:(\d+)\}/)?.[1]||0);
+const spaceDirZ=Number(spaceDialogCss.match(/#ldSpaceDirOverlay\{z-index:(\d+)\}/)?.[1]||0);
+assert.ok(prepZ>201&&spaceDirZ>prepZ,'#ldSpaceDirOverlay 层级高于 #ldPrepOverlay 与 #tkDrawer，避免初始化弹窗被遮挡');
+assert.match(spaceDialogCss,/\.ld-modal--space \.sync-modal__body>\*\{flex-shrink:0\}/,'初始化弹窗内容区子项不被 flex 压缩遮挡');
+console.log('任务概览代码仓库、创建时间/创建人顺序与初始化弹窗层级回归检查通过');

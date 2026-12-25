@@ -1,8 +1,10 @@
 /* 初始化空间 / 空间设置、准备执行环境（features/collab/local-dev/space-dialog.js、prep-dialog.js、space-form.js）：
    上方标签、下方字段；代码仓库与分支只读灰底，Git 账号下拉，空间目录两张单选卡片。 */
 #ldSpaceOverlay,#ldPrepOverlay{z-index:261}
+#ldSpaceDirOverlay{z-index:262}
 .cv-scope .ld-modal--space{width:640px;max-height:calc(100dvh - 32px)}
 .ld-modal--space .sync-modal__body{display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+.ld-modal--space .sync-modal__body>*{flex-shrink:0}
 .ld-modal--space .ld-warn,.ld-modal--space .ld-init-progress{margin:0}
 .ld-form-field{display:flex;flex-direction:column;gap:8px;min-width:0}
 .ld-form-label{font-size:var(--font-size-14);line-height:22px;color:var(--text-secondary)}
