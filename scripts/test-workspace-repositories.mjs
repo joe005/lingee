@@ -272,7 +272,7 @@ assert.equal(dialogElements.get('#ldSpaceDone').disabled,false,'switching a lega
 
 // 任务概览「代码仓库」展示规则（US-2026-114447）：无仓隐藏，单仓与多仓均展示。
 const subtasksSource=readFileSync(new URL('../src/scripts/features/tasks-v2/page/subtasks.js',import.meta.url),'utf8');
-const reposHelperStart=subtasksSource.indexOf('function repoDisplayName(repo)');
+const reposHelperStart=subtasksSource.indexOf('var REPO_BRANCH_ICON =');
 const reposHelperEnd=subtasksSource.indexOf('/* 阶段卡片里按仓库显示本阶段的交接结果');
 assert.ok(reposHelperStart>=0&&reposHelperEnd>reposHelperStart,'taskReposRow helpers exist');
 const escapeHtmlTest=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -318,15 +318,18 @@ assert.match(renderForSpace({id:'m2',code:'T21',project:repoSpace.id,status:'don
 const latestDescIdx=subtasksSource.indexOf("sidebar.append(descriptionRow);");
 const latestReposMoveIdx=subtasksSource.indexOf("if (reposRow) sidebar.append(reposRow);");
 assert.ok(latestReposMoveIdx>=0&&latestDescIdx>latestReposMoveIdx,'最新版概览将代码仓库放在描述上方');
-assert.match(singleUnstarted,/<li class="tk-task-repo"><span class="tk-task-repo-name">[\s\S]*?<span class="tk-task-repo-tag">主仓<\/span><\/span><span class="tk-task-repo-branch" title="main">main<\/span><\/li>/,'主仓标记与分支在同一行横向展示');
+assert.match(singleUnstarted,/<li class="tk-task-repo"><a class="tk-task-repo-link"[\s\S]*?<\/a><span class="tk-task-repo-tag">主仓<\/span><span class="tk-task-repo-branch" title="main"><svg[\s\S]*?<\/svg><span class="tk-task-repo-branch-text">main<\/span><\/span><\/li>/,'主仓标记与带图标分支标签紧靠链接单行展示');
+const extraOnly=renderForSpace({id:'s1b',code:'T10B',project:repoSpace.id,repositoryKeys:[b]});
+assert.doesNotMatch(extraOnly,/>主仓</,'仅选附加仓时不显示「主仓」标签');
 const taskDetailCss=readFileSync(new URL('../src/styles/parts/tasks/figma-task-detail-create.css',import.meta.url),'utf8');
-assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo\s*\{[^}]*display:\s*flex;/,'仓库行采用 flex 单行横向布局');
-assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo-branch\s*\{[^}]*max-width:\s*42%;/,'右侧分支限制最大宽度避免挤压地址');
+assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*nowrap;/,'仓库行采用 flex 不换行单行布局');
+assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo-branch\s*\{[^}]*max-width:\s*35%;[^}]*overflow:\s*hidden;/,'分支标签限制最大宽度 35% 且超长隐藏不溢出');
+assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo-branch-text\s*\{[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis;/,'分支标签内文本支持省略截断');
 const formatOverviewTimeFn=new Function(subtasksSource.slice(subtasksSource.indexOf('function formatTaskOverviewTime(value)'),subtasksSource.indexOf('function repoDisplayName(repo)'))+'\nreturn formatTaskOverviewTime;')();
 assert.equal(formatOverviewTimeFn('2026-12-23 16:33:45'),'2026-12-23 16:33','时间格式化为 YYYY-MM-DD HH:mm');
 assert.equal(formatOverviewTimeFn('2026-12-23T09:05:00Z'),'2026-12-23 09:05','ISO 时间格式化为 YYYY-MM-DD HH:mm');
 assert.equal(formatOverviewTimeFn('2026-12-23'),'2026-12-23','仅有日期时保留日期');
-assert.equal(formatOverviewTimeFn(''),'-','时间缺失时回退 -');
+assert.equal(formatOverviewTimeFn(''),'—','时间缺失时回退 —');
 const propOrderIdx=subtasksSource.indexOf("['项目', '状态', '任务类型', '优先级']");
 const createdAppendIdx=subtasksSource.indexOf('propList.append(createdAtRow, creatorRow);');
 assert.ok(propOrderIdx>=0&&createdAppendIdx>propOrderIdx&&latestReposMoveIdx>createdAppendIdx,'任务概览创建时间/创建人位于优先级下方、代码仓库与描述上方');

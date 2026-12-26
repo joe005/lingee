@@ -551,9 +551,10 @@ var activityCollapsedPreference = null;
 /* 任务所属工作区（只读）：空间根下的任务属于与空间同名的工作区，显示空间名 */
 /* 任务概览「代码仓库」（US-2026-114447）：仅无关联仓库时隐藏；单仓与多仓均只读展示，主仓在前并标记「主仓」，附加仓按选择顺序排列；待合并态由 US-2026-027754 mergeRow 承接 */
 var REPO_HANDOFF_LABELS = { committed:'已提交', unchanged:'未改动', failed:'待补齐' };
+var REPO_BRANCH_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10"/><path d="M18 10c0 4-6 3-12 7"/></svg>';
 function formatTaskOverviewTime(value) {
   var text = String(value || '').trim();
-  if (!text) return '-';
+  if (!text) return '—';
   var matched = text.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2})/);
   return matched ? matched[1] + ' ' + matched[2] : text;
 }
@@ -595,10 +596,13 @@ function taskReposRow(t) {
       : '<strong title="' + escapeHtml(address || label) + '">' + escapeHtml(label) + '</strong>';
     var baseBranch = (!t.reposSnapshot?.length && t.repoSnapshot?.repoKey === (repo.repoKey || repo.key) && t.repoSnapshot.baseBranch) || repo.baseBranch;
     var detail = started ? branch + ' → ' + baseBranch : baseBranch;
-    var isPrimary = !!(repo.primary || repo.isDefault);
-    return '<li class="tk-task-repo"><span class="tk-task-repo-name">' + nameHtml
-      + (isPrimary ? '<span class="tk-task-repo-tag">主仓</span>' : '') + '</span>'
-      + '<span class="tk-task-repo-branch" title="' + escapeHtml(detail) + '">' + escapeHtml(detail) + '</span></li>';
+    var isPrimary = !!repo.primary;
+    var branchHtml = detail
+      ? '<span class="tk-task-repo-branch" title="' + escapeHtml(detail) + '">' + REPO_BRANCH_ICON + '<span class="tk-task-repo-branch-text">' + escapeHtml(detail) + '</span></span>'
+      : '';
+    return '<li class="tk-task-repo">' + nameHtml
+      + (isPrimary ? '<span class="tk-task-repo-tag">主仓</span>' : '')
+      + branchHtml + '</li>';
   }).join('') + '</ul></div>';
 }
 /* 阶段卡片里按仓库显示本阶段的交接结果；有待补齐的仓库时，当前待评审阶段提供「重试提交」，只重试失败项 */
@@ -930,7 +934,7 @@ export function openDrawer(taskId) {
       }
     });
     var createdTimeText = formatTaskOverviewTime(t.createdAt || t.createDate);
-    var creatorText = t.createdBy ? (String(creator?.name || '').trim() || '-') : (String(t.creatorName || '').trim() || '-');
+    var creatorText = t.createdBy ? (String(creator?.name || '').trim() || '—') : (String(t.creatorName || '').trim() || '—');
     var createdAtRow = document.createElement('div');
     createdAtRow.className = 'tk-prop-row';
     createdAtRow.innerHTML = '<span>创建时间</span><span class="tk-prop-val tk-prop-val--tabular" title="' + escapeHtml(createdTimeText) + '">' + escapeHtml(createdTimeText) + '</span>';
