@@ -47,9 +47,20 @@ function ensureWorkSession(task, work, space = null, branch = '') {
     const history = work.history.map((text, k) => [k % 2 ? '我' : work.who, text]);
     for (const [sender, text] of history.concat(work.chat || [])) {
       if (sender === '我') session.exchanges.push({ prompt: text, done: true });
-      else session.exchanges.at(-1).response = text;
+      else if (session.exchanges.length) session.exchanges.at(-1).response = text;
     }
+    session.work.syncedChatLen = (work.chat || []).length;
     if (work.question) session.exchanges.at(-1).response = work.question;
+  } else {
+    const chat = work.chat || [];
+    const synced = session.work.syncedChatLen ?? chat.length;
+    if (chat.length > synced) {
+      for (const [sender, text] of chat.slice(synced)) {
+        if (sender === '我') session.exchanges.push({ prompt: text, done: true });
+        else if (session.exchanges.length) session.exchanges.at(-1).response = text;
+      }
+      session.work.syncedChatLen = chat.length;
+    }
   }
   if (space) {
     session.work.spaceName = space.name;
@@ -66,8 +77,11 @@ function update(session, task, work) {
   for (const [idx, note] of notes.entries()) {
     if (note.status !== '已补充到执行' || session.exchanges.some((x) => x.supplementIndex === idx))
       continue;
+    const body = note.kind && note.text.startsWith(note.kind + '\n')
+      ? note.text.slice(note.kind.length + 1)
+      : note.text;
     session.exchanges.push({
-      prompt: '需求补充 · ' + note.text,
+      prompt: (note.kind ? note.by + ' · ' + note.kind : '需求补充') + '\n' + body,
       response: '已带入当前工作。',
       done: true,
       supplementIndex: idx,
@@ -79,7 +93,8 @@ function update(session, task, work) {
     held: notes.filter((x) => x.status === '暂不执行').length,
     question: work.question,
     result: work.result,
-    locked: !!(task.owner || task.done || work.result),
+    waiting: !!work.waiting,
+    locked: !!(task.done || task.transfer || work.waiting || work.result || !isLocal(work)),
   });
 }
 function ensureWorkMergeModal() {
@@ -218,12 +233,13 @@ export function initWorkSessions() {
     saveChatSessions();
     openChatSession(session.id);
   });
-  document.addEventListener('lingee:work-supplement', ({ detail: { task, work } }) => {
+  document.addEventListener('lingee:work-supplement', ({ detail: { task, work, pending = [] } }) => {
     if (!isLocal(work)) return;
+    for (const note of pending) note.status = '已补充到执行';
     ensureWorkSession(task, work);
     renderChatSessions();
   });
-  document.addEventListener('lingee:work-updated', ({ detail: { task, work, revision } }) => {
+  document.addEventListener('lingee:work-updated', ({ detail: { task, work, revision, prompt, response } }) => {
     const session = chatSessions.find((s) => s.work?.id === work.localWorkId && isMyChatSession(s));
     if (!session) return;
     if (revision)
@@ -232,6 +248,10 @@ export function initWorkSessions() {
         response: '已收到修改意见，继续处理。',
         done: true,
       });
+    if (prompt) {
+      session.exchanges.push({ prompt, response: response || '', done: true });
+      session.work.syncedChatLen = (work.chat || []).length;
+    }
     update(session, task, work);
     saveChatSessions();
   });
@@ -265,7 +285,7 @@ export function renderWorkSession(session) {
   }
   action('← 我的工作', 'return');
   actions.append(
-    who + ' · ' + (result ? '已交付' : locked ? '只读' : question ? '等我回答' : '执行中'),
+    who + ' · ' + (result ? '已交付' : session.work.waiting ? '等待上游交付' : locked ? '只读' : question ? '等我回答' : '执行中'),
   );
   if (!locked && session.work.queued)
     action('结束本轮并处理排队补充 (' + session.work.queued + ')', 'queue');
@@ -345,6 +365,12 @@ export function sendWorkSession(session, text, skill) {
     ex.response = '已记录确认的规则，继续处理「' + session.title + '」。';
   } else ex.response = '已收到补充要求，继续处理「' + session.title + '」。';
   ex.done = true;
+  document.dispatchEvent(
+    new CustomEvent('lingee:work-session-msg', {
+      detail: { id: session.work.id, prompt: text, response: ex.response },
+    }),
+  );
+  session.work.syncedChatLen = (session.work.syncedChatLen ?? 0) + 2;
   saveChatSessions();
   chatInput.textContent = '';
   renderDraftAttachments(session);

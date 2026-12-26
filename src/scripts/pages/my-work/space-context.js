@@ -53,10 +53,10 @@ export function myWorkSpaces() {
   return spaces;
 }
 
-/* 实时解析任务绑定的空间与合并策略（修改空间设置后立即同步生效）。 */
+/* 实时解析任务绑定的空间与合并策略（修改空间设置后立即同步生效；空间已移除或无权访问时不静默错挂其他仓库）。 */
 export function resolveTaskSpace(task) {
   if (!task?.spaceKey) return null;
-  const live = myWorkSpaces().find((s) => s.key === task.spaceKey) || myWorkSpaces()[0];
+  const live = myWorkSpaces().find((s) => s.key === task.spaceKey);
   if (!live) return null;
   const code = task.code || 'MW-' + String(task.id || 101);
   return {

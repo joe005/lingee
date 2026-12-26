@@ -269,9 +269,10 @@
   }
   & dialog {
     margin: auto;
-    width: min(480px, 94%);
-    padding: 24px;
-    max-height: 85vh;
+    width: min(560px, calc(100vw - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: 0;
+    overflow: hidden;
     border: 0;
     border-radius: var(--r-modal);
     box-shadow: var(--menu-shadow);
@@ -660,14 +661,6 @@
   & .mw-back {
     align-self: flex-start;
   }
-  & dialog footer {
-    position: sticky;
-    bottom: -24px;
-    background: var(--bg);
-    padding: 12px 0;
-    flex-wrap: wrap;
-    border-top: 1px solid var(--divider);
-  }
   & dialog .primary:disabled,
   & dialog .plain:disabled {
     background: var(--tag-bg);
@@ -797,8 +790,8 @@
   margin-top: 4px;
 }
 #view-my-work {
-  & dialog:has(.mw-brief) {
-    width: min(640px, 94%);
+  & dialog:has(.mw-brief, .mw-preview, .mw-delivery) {
+    width: min(720px, calc(100vw - 32px));
   }
   & .mw-brief textarea[name='text'] {
     min-height: 128px;
@@ -962,27 +955,9 @@
   & .mw-brief input[type='checkbox'] {
     accent-color: var(--brand);
   }
-  & .mw-brief .shared-select {
-    min-width: 0;
-  }
-  & .mw-brief select {
-    background: var(--bg);
-    color: var(--text);
-    padding: 8px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-  }
 }
 
 #view-my-work .mw-brief {
-  & .shared-select-trigger {
-    width: 100%;
-    height: 36px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 0 12px;
-    justify-content: space-between;
-  }
   & .niu-select-caret {
     width: 16px;
     height: 16px;
@@ -1345,24 +1320,6 @@
   & .mw-attachment:is(:hover, :focus-visible) span {
     color: var(--brand);
   }
-  & dialog:has(.mw-preview) {
-    width: min(680px, 94%);
-  }
-  & dialog:has(.mw-preview) header {
-    position: sticky;
-    top: -24px;
-    background: var(--bg);
-    padding: 12px 0;
-    border-bottom: 1px solid var(--divider);
-  }
-  & dialog:has(.mw-preview) h2 {
-    font-size: var(--font-size-16);
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   & .mw-preview {
     white-space: pre-wrap;
     line-height: 1.75;
@@ -1432,7 +1389,6 @@
     padding: 0;
     font-size: var(--font-size-18);
   }
-  & .mw-route,
   & .mw-chip {
     font: inherit;
     font-size: var(--font-size-12);
@@ -1518,17 +1474,7 @@
     background: var(--hover);
     font-weight: 600;
   }
-  & dialog:has(.mw-create) {
-    width: min(560px, 94%);
-    padding: 20px 24px;
-  }
-  & dialog:has(.mw-create) h2 {
-    font-size: var(--font-size-16);
-  }
-  & .mw-create > input:not([type]) {
-    margin: 16px 0 12px;
-  }
-  & .mw-create > textarea {
+  & .mw-create textarea {
     min-height: 96px;
   }
   & .mw-fields {
@@ -1540,23 +1486,6 @@
   & .mw-fields label {
     margin: 0;
     min-width: 0;
-  }
-  & .mw-fields select {
-    display: block;
-    margin-top: 6px;
-    font: inherit;
-    width: 100%;
-    height: 36px;
-    background: var(--bg);
-    border: 1px solid var(--border-hover);
-    color: var(--text);
-    padding: 0 8px;
-    border-radius: 8px;
-  }
-  & .mw-create + footer {
-    margin-top: 8px;
-    bottom: -20px;
-    padding-bottom: 0;
   }
   & .mw-detail-head {
     margin: 0 0 12px;
@@ -1671,7 +1600,13 @@
     width: 100%;
   }
   #view-my-work .mw-search {
+    grid-column: 1 / -1;
     width: 100%;
+  }
+  #view-my-work .mw-shell > header .mw-header-actions {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    justify-content: space-between;
   }
   #view-my-work aside {
     border-right: 0;
@@ -1713,7 +1648,9 @@
   & .mw-search input {
     border-radius: 8px;
     border: 1px solid var(--border);
-    transition: border-color 0.15s, background 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s;
   }
   & .mw-shell > header .shared-select-trigger:hover,
   & .mw-search input:hover {
@@ -1737,7 +1674,10 @@
     color: var(--text);
     font-size: var(--font-size-14);
     font-weight: 500;
-    transition: border-color 0.15s, color 0.15s, background 0.15s;
+    transition:
+      border-color 0.15s,
+      color 0.15s,
+      background 0.15s;
   }
   & .mw-mention-btn:hover,
   & .mw-mention-btn.is-open {
@@ -1920,7 +1860,9 @@
     border-radius: 6px;
     border-top: 0;
     min-height: 36px;
-    transition: background 0.15s, color 0.15s;
+    transition:
+      background 0.15s,
+      color 0.15s;
   }
   & aside .mw-row:hover {
     background: var(--hover);
@@ -2009,7 +1951,9 @@
     height: 32px;
     padding: 0;
     border-radius: 8px;
-    transition: background 0.15s, color 0.15s;
+    transition:
+      background 0.15s,
+      color 0.15s;
   }
   & .mw-more summary:hover {
     background: var(--hover);
@@ -2080,7 +2024,9 @@
     border: 1px solid var(--border-hover);
     color: var(--text);
     border-radius: 8px;
-    transition: border-color 0.15s, color 0.15s;
+    transition:
+      border-color 0.15s,
+      color 0.15s;
   }
   & .mw-notice-actions .plain:hover {
     border-color: var(--brand);
@@ -2117,13 +2063,14 @@
     font-weight: 500;
   }
   & .mw-chat-target .mw-route {
-    min-height: 24px;
-    padding: 2px 8px;
-    background: var(--bg);
-    border: 1px solid var(--border-hover);
-    border-radius: 6px;
+    max-width: 55%;
+    min-width: 0;
+  }
+  & .mw-route > .shared-select-trigger {
+    min-height: 28px;
+    height: 28px;
+    padding: 0 8px;
     font-size: var(--font-size-12);
-    color: var(--text);
   }
   & .mw-chat:not(.mw-session) {
     padding: 10px 12px;
@@ -2155,9 +2102,8 @@
     margin-top: 2px;
     transition: background 0.15s;
   }
-  & .mw-rail .mw-log .mw-step {
-    display: inline-block;
-    margin-right: 8px;
+  & .mw-rail .mw-step {
+    margin: 12px 8px 4px;
     color: var(--text-muted);
     font-size: var(--font-size-12);
     font-weight: 500;
@@ -2182,16 +2128,8 @@
     flex-wrap: wrap;
     gap: 8px;
   }
-  & .mw-brief select[name='template'] {
-    width: 100%;
-    margin-top: 8px;
-  }
   & .mw-plan :disabled {
     opacity: 0.5;
-  }
-  & .mw-plan select {
-    min-width: 0;
-    width: 100%;
   }
   & .mw-rail .mw-log:hover {
     background: var(--hover);
@@ -2213,7 +2151,9 @@
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--bg);
-    transition: border-color 0.15s, background 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s;
   }
   & .mw-rail .mw-delivery-row:hover {
     border-color: var(--border-hover);
@@ -2241,21 +2181,68 @@
     font-size: var(--font-size-12);
     border-radius: 4px;
   }
-  & dialog {
-    width: min(560px, 94%);
-    padding: 20px 24px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
+  & dialog[open],
+  & dialog > form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
   }
   & dialog header {
-    margin: 0 0 16px;
-    padding-bottom: 12px;
-    border-bottom: 1px solid var(--divider);
+    flex: none;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: 20px 20px 12px;
   }
   & dialog header h2 {
-    font-size: var(--font-size-16);
-    font-weight: 600;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-18);
+    font-weight: 500;
     color: var(--text-title);
+  }
+  & dialog header [data-do='close'] {
+    flex: none;
+    width: 32px;
+    color: var(--text-secondary);
+  }
+  & .mw-dialog-body {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 4px 20px 16px;
+  }
+  & .mw-dialog-body > :first-child,
+  & .mw-create > :first-child,
+  & .mw-brief > :first-child {
+    margin-top: 0;
+  }
+  & .mw-dialog-body > :last-child {
+    margin-bottom: 0;
+  }
+  & dialog fieldset {
+    min-width: 0;
+  }
+  & dialog label.shared-select-host > .shared-select-trigger {
+    margin-top: 8px;
+  }
+  & dialog .shared-select-host > .shared-select-trigger,
+  & dialog input:not([type]) {
+    min-height: 34px;
+    height: 34px;
+  }
+  & dialog .mw-plan input:not([type]) {
+    margin-top: 0;
+  }
+  & dialog .niu-select-popup button {
+    justify-content: flex-start;
+    text-align: left;
+  }
+  & dialog .niu-select-popup button[aria-selected='true'] {
+    background: var(--brand-fill);
+    color: var(--brand);
   }
   & dialog label {
     font-size: var(--font-size-14);
@@ -2274,17 +2261,15 @@
     margin: 12px 0;
   }
   & dialog input:not([type]),
-  & dialog textarea,
-  & dialog select {
-    margin-top: 6px;
+  & dialog textarea {
+    margin-top: 8px;
     border: 1px solid var(--border-hover);
     border-radius: 8px;
     font-weight: 400;
     transition: border-color 0.15s;
   }
   & dialog input:not([type]):hover,
-  & dialog textarea:hover,
-  & dialog select:hover {
+  & dialog textarea:hover {
     border-color: var(--brand);
   }
   & dialog input[type='file'] {
@@ -2309,7 +2294,9 @@
     color: var(--text);
     font: inherit;
     cursor: pointer;
-    transition: border-color 0.15s, color 0.15s;
+    transition:
+      border-color 0.15s,
+      color 0.15s;
   }
   & dialog input[type='file']::file-selector-button:hover {
     border-color: var(--brand);
@@ -2328,7 +2315,10 @@
     font-weight: 400;
     color: var(--text);
     cursor: pointer;
-    transition: border-color 0.15s, background 0.15s, color 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s,
+      color 0.15s;
   }
   & dialog fieldset:not(.mw-assign):not(.mw-checks) label:not(.mw-field-block):hover {
     border-color: var(--border-hover);
@@ -2367,7 +2357,10 @@
     font-weight: 400;
     color: var(--text);
     cursor: pointer;
-    transition: border-color 0.15s, background 0.15s, color 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s,
+      color 0.15s;
   }
   & .mw-checks label:hover {
     border-color: var(--brand);
@@ -2382,9 +2375,6 @@
   & .mw-checks label:has(:disabled) {
     opacity: 0.6;
     cursor: not-allowed;
-  }
-  & .mw-checks input[type='checkbox'] {
-    display: none;
   }
   & .mw-create details summary {
     display: inline-flex;
@@ -2408,18 +2398,21 @@
     transform: rotate(90deg);
   }
   & dialog footer {
-    margin-top: 20px;
-    padding-top: 14px;
+    flex: none;
+    flex-wrap: wrap;
+    margin: 0;
+    padding: 16px 20px 20px;
     border-top: 1px solid var(--divider);
     gap: 8px;
   }
   & dialog footer .plain,
   & dialog footer .primary {
-    height: 34px;
+    height: var(--control-h);
     padding: 0 16px;
     border-radius: 8px;
     box-shadow: none;
-    font-weight: 500;
+    font-size: var(--font-size-14);
+    font-weight: 400;
   }
   & dialog footer .plain:hover {
     border-color: var(--brand);
@@ -2710,7 +2703,10 @@
     border: 1px solid var(--border);
     background: var(--bg);
     font-size: var(--font-size-12);
-    transition: border-color 0.15s, background 0.15s, color 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s,
+      color 0.15s;
   }
   & .mw-assign label:hover {
     border-color: var(--border-hover);
@@ -2721,8 +2717,16 @@
     color: var(--brand);
     font-weight: 500;
   }
-  & .mw-assign input {
-    display: none;
+  & .mw-assign input,
+  & .mw-checks input[type='checkbox'] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  & :is(.mw-assign, .mw-checks) label:has(input:focus-visible) {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
   }
 }
 
@@ -2941,16 +2945,16 @@
     z-index: 2;
     font-weight: 500;
     color: var(--text-secondary);
-    background: var(--neutral-50);
+    background: linear-gradient(var(--neutral-50), var(--neutral-50)), var(--bg);
   }
   & .mw-task-table th:first-child {
     width: 26%;
   }
   & .mw-task-table th:nth-child(4) {
-    width: 15%;
+    width: 32%;
   }
-  & .mw-task-table th:nth-child(5) {
-    width: 17%;
+  & .mw-current-work + .mw-current-work {
+    margin-top: 4px;
   }
   & .mw-task-table :is(th, td):last-child {
     position: sticky;
@@ -2965,7 +2969,7 @@
     cursor: pointer;
   }
   & .mw-task-table tbody tr:hover td {
-    background: var(--neutral-50);
+    background: linear-gradient(var(--neutral-50), var(--neutral-50)), var(--bg);
   }
   & button.mw-row-open {
     display: flex;
@@ -2997,5 +3001,100 @@
   & .mw-quick-panel .mw-products,
   & .mw-quick-panel .mw-session {
     margin-top: 12px;
+  }
+  & .mw-event {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 10px 0;
+    color: var(--text-secondary);
+    font-size: var(--font-size-12);
+    line-height: var(--line-height-12);
+  }
+  & .mw-event::before,
+  & .mw-event::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--divider);
+  }
+  & .mw-event span {
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--fill-1);
+    white-space: normal;
+    text-align: center;
+  }
+  & .mw-drawer-note-actions {
+    margin-top: 6px;
+  }
+}
+
+@media (max-width: 600px) {
+  .sidebar:not(.collapsed):has(+ .main #view-my-work:not(.hidden)) {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 10;
+    box-shadow: var(--menu-shadow);
+  }
+  #view-my-work .mw-assign small {
+    width: 100%;
+  }
+  #view-my-work .mw-plan {
+    grid-template-columns: 20px minmax(0, 1fr);
+  }
+  #view-my-work .mw-plan .shared-select-trigger {
+    grid-column: 2;
+  }
+}
+
+@container (max-width: 900px) {
+  #view-my-work .mw-full .mw-columns.with-rail {
+    grid-template-rows: auto auto;
+    align-content: start;
+    overflow-y: auto;
+  }
+  #view-my-work .mw-full .mw-columns.with-rail > :is(article, .mw-rail) {
+    overflow: visible;
+    max-height: none;
+  }
+  #view-my-work .mw-full article > .mw-chat {
+    position: relative;
+    bottom: auto;
+  }
+  #view-my-work .mw-full article > .mw-thread:empty {
+    flex: none;
+    min-height: 0;
+  }
+}
+
+#view-my-work {
+  & .mw-output-more > summary {
+    list-style: none;
+    cursor: pointer;
+    color: var(--text-secondary);
+    padding: 4px 8px;
+  }
+  & .mw-output-more[open] {
+    width: 100%;
+  }
+  & .mw-output-more[open] > summary {
+    float: right;
+  }
+  & .mw-output-more[open] .mw-row-actions {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}
+@container (min-width: 760px) {
+  #view-my-work .mw-shell > header:has(.mw-list-status) {
+    grid-template-columns: 112px 120px 156px minmax(0, 1fr) auto;
+  }
+}
+@container (max-width: 759px) {
+  #view-my-work .mw-list-status {
+    grid-column: 1/-1;
   }
 }

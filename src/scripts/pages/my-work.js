@@ -17,8 +17,18 @@ import {
 import {
   account,
   agents,
+  teams,
   workMembers,
+  otherMembers,
   workAssignee,
+  workOwnerName,
+  taskOwnerName,
+  isTaskOwner,
+  currentName,
+  isSelfName,
+  isSelfHumanWork,
+  isWorkMine,
+  PERSON_NAME_BY_ID,
   assigneeOptions,
   isMachine,
   isLocal,
@@ -59,7 +69,15 @@ const icon = (name) => {
   );
 };
 function item(title, who, question = '', result = '') {
-  return { title, who, question, result, history: [], assignedBy: account() };
+  return {
+    title,
+    who,
+    question,
+    result,
+    history: [],
+    assignedBy: account(),
+    assignedByName: currentName(),
+  };
 }
 function record(title, goal, items = [], messages = [], context = [], extra = {}) {
   return { title, goal, items, messages, context, done: false, ...extra };
@@ -160,9 +178,20 @@ function archive(w, comment) {
   w.result = '';
   delete w.filename;
 }
-function invalidate(t, changed) {
+function downstream(t, roots) {
+  const changed = new Set(roots);
+  const affected = [];
+
   for (const w of [...t.items].sort((a, b) => stage(a) - stage(b))) {
     if (!inputs(t, w).some((x) => changed.has(x))) continue;
+    affected.push(w);
+    changed.add(w);
+  }
+  return affected;
+}
+function invalidate(t, changed) {
+  const affected = downstream(t, changed);
+  for (const w of affected) {
     if (!w.waiting) {
       archive(w, '上游成果更新');
       w.waiting = true;
@@ -170,6 +199,7 @@ function invalidate(t, changed) {
     }
     changed.add(w);
   }
+  return affected;
 }
 function refreshBasis(t, w) {
   const previous = w.baseBody || t.goal;
@@ -187,60 +217,74 @@ function refreshBasis(t, w) {
     .join('\n');
   w.criteria = [t.spec?.criteria || t.criteria, w.extraCriteria].filter(Boolean).join('\n');
 }
+const awaitingStart = (w) =>
+  w.who && !isMachine(w.who) && !w.started && !w.update && !w.feedback && !w.offer;
+const deliveries = (w) => (w.rounds || []).filter((round) => round.original);
 const status = (t, i) =>
   i.waiting && !ready(t, i)
     ? '等待开始'
     : i.result
       ? '已交付'
-      : i.feedback
-        ? '待修改'
-        : i.issue
-          ? '已中断'
-          : i.question
-            ? '待回答'
-            : i.waiting
-              ? ready(t, i)
-                ? i.hold
-                  ? '待接续'
-                  : '待指定'
-                : '等待开始'
-              : i.who === '我' && !i.started && !i.update
-                ? '待我处理'
-                : '执行中';
+      : i.offer
+        ? isSelfName(i.offer.to)
+          ? '待接手'
+          : '等待接手'
+        : i.feedback
+          ? '待修改'
+          : i.issue
+            ? '已中断'
+            : i.question
+              ? '待回答'
+              : i.waiting
+                ? ready(t, i)
+                  ? i.hold
+                    ? '待接续'
+                    : '待指定'
+                  : '等待开始'
+                : awaitingStart(i)
+                  ? isWorkMine(i)
+                    ? '待我处理'
+                    : '待开始'
+                  : '执行中';
 function state(t) {
   if (t.done) return '已完成';
   if (t.incoming) return '待接手';
-  if (t.owner) return '已转交';
-  if (t.transfer) return '执行中';
-  if (!t.items.length)
+  if (t.transfer) return isSelfName(t.transfer.to) ? '待接手' : '执行中';
+  if (t.items.some((i) => i.offer && isSelfName(i.offer.to))) return '待接手';
+  if (t.items.some((w) => w.offer) && t.items.filter(active).every((w) => w.offer))
+    return '等待接手';
+  if (!t.items.length) {
+    if (!isTaskOwner(t)) return null;
     return t.spec?.final ? '待确认' : t.requirement ? (t.spec ? '待定稿' : '待安排') : null;
-  if (t.items.some((w) => w.feedback && !w.waiting)) return '待处理';
-  if (t.items.some((i) => i.issue)) return '待处理';
-  if (t.items.some((i) => i.question)) return '待回答';
-  if (t.items.some((i) => ready(t, i))) return '待安排';
-  if (t.items.some((i) => active(i) && i.who === '我' && !i.started && !i.update))
+  }
+  if (t.items.some((w) => w.feedback && !w.waiting && !w.offer && isWorkMine(w))) return '待修改';
+  if (t.items.some((i) => i.issue && (isWorkMine(i) || isTaskOwner(t)))) return '待处理';
+  if (t.items.some((i) => i.question && (isWorkMine(i) || isTaskOwner(t)))) return '待回答';
+  if (isTaskOwner(t) && t.items.some((i) => ready(t, i))) return '待安排';
+  if (t.items.some((i) => active(i) && !i.offer && isSelfHumanWork(i) && !i.started && !i.update))
     return '待我处理';
+  if (t.items.some((w) => active(w) && w.feedback && !w.offer)) return '等待修改';
   return t.items.every((i) => i.result) ? '待验收' : '执行中';
 }
-const pending = (t) =>
-  ['待接手', '待处理', '待回答', '待验收', '待确认', '待定稿', '待安排', '待我处理'].includes(
-    state(t),
-  );
-const group = (t) =>
-  !t
-    ? '待我处理'
-    : pending(t)
-      ? '待我处理'
-      : t.done ||
-          (t.owner &&
-            t.items.some((w) => w.who === '我' && w.result) &&
-            !t.items.some((w) => w.who === '我' && !w.result))
-        ? '已完成'
-        : '执行中';
+const pending = (t) => {
+  const s = state(t);
+  if (s === '待验收') return isTaskOwner(t);
+  return [
+    '待接手',
+    '待处理',
+    '待修改',
+    '待回答',
+    '待确认',
+    '待定稿',
+    '待安排',
+    '待我处理',
+  ].includes(s);
+};
+const group = (t) => (!t ? '待我处理' : pending(t) ? '待我处理' : t.done ? '已完成' : '执行中');
 const initial = (tasks) =>
   tasks.find(pending) || tasks.find((t) => group(t) === '执行中') || tasks[0];
 const statusTone = (label) =>
-  /验收|回答|异常|阻塞|退回|接手/.test(label)
+  /验收|回答|异常|阻塞|退回|修改|接手/.test(label)
     ? 'is-warn'
     : /已完成|已交付|已通过/.test(label)
       ? 'is-ok'
@@ -314,7 +358,8 @@ export function init() {
     addScenarios(list, { record, item, refreshBasis });
     return list;
   };
-  let relation = '',
+  let listStatus = '',
+    relation = '',
     query = demoQuery,
     scope = '',
     focusWork = -1,
@@ -355,26 +400,79 @@ export function init() {
     detail = false,
     mode = '',
     index = 0;
+  // 仅在执行人登录后将正式变更送到其原会话，普通补充仍由成员选择。
+  function syncAssignedSession(task, work) {
+    if (!isLocal(work) || !work.localWorkId) return false;
+    const pending = (work.supplements || []).filter(
+      (n) =>
+        n.status === '待同步至本机' ||
+        (n.status === '待成员确认' && !n.source && /^需求 V\d+\n/.test(n.text)),
+    );
+    if (!pending.length || !active(work) || task.done || task.transfer) {
+      document.dispatchEvent(new CustomEvent('lingee:work-updated', { detail: { task, work } }));
+      return false;
+    }
+    for (const note of pending) {
+      if (!note.kind) {
+        note.kind = note.text.split('\n')[0];
+        note.by = '任务负责人';
+      }
+    }
+    const detail = { task, work, pending };
+    document.dispatchEvent(new CustomEvent('lingee:work-supplement', { detail }));
+    return pending.every((n) => n.status === '已补充到执行');
+  }
+  function syncLabel(work) {
+    if (!active(work) || !isMachine(work.who)) return '';
+    const note = work.supplements?.findLast((n) => n.kind || /^需求 V\d+\n/.test(n.text));
+    if (!note) return '';
+    const label = note.kind || note.text.split('\n')[0];
+    return label + ' · ' + (note.status === '已补充到执行' ? '已带入会话' : note.status);
+  }
   function bindLegacy() {
     if (account() === 'guest') return;
     let changed = false;
     for (const task of tasks)
-      for (const work of task.items)
+      for (const work of task.items) {
+        // 旧版定稿分工可能保存了相对称呼，只用原指派人的信息还原。
+        if (work.who === '我') {
+          const original = PERSON_NAME_BY_ID[work.assignedBy] || work.assignedByName;
+          if (original && original !== '我') {
+            work.who = original;
+            changed = true;
+          }
+        }
         if (!work.assignedBy) {
           work.assignedBy = account();
+          work.assignedByName = currentName();
+          changed = true;
+        } else if (!work.assignedByName && PERSON_NAME_BY_ID[work.assignedBy]) {
+          work.assignedByName = PERSON_NAME_BY_ID[work.assignedBy];
           changed = true;
         }
+        if (syncAssignedSession(task, work)) changed = true;
+      }
     if (changed)
       try {
         localStorage.setItem(key, JSON.stringify(tasks));
       } catch {}
+  }
+  function ensureTaskOwner(t) {
+    if (t && !t.owner && !t.ownerId && account() !== 'guest') {
+      t.ownerId = account();
+      t.owner = currentName();
+    }
+  }
+  function normalizeAssignee(who) {
+    if (!who || who === '稍后指定') return '';
+    return who === '我' ? currentName() : who;
   }
   bindLegacy();
   document.addEventListener('lingee:auth-changed', () => {
     tasks = readTasks();
     quickPanel = '';
     drawerWork = -1;
-    scope = relation = '';
+    scope = relation = listStatus = '';
     query = demoQuery;
     focusWork = -1;
     bindLegacy();
@@ -386,10 +484,21 @@ export function init() {
   });
   const drafts = new WeakMap();
   focusWork = current?.items.findIndex((i) => i.question) ?? -1;
-  const teams = ['苍穹应用开发团队', '通用应用开发团队'];
   const people = [...agents, ...teams, ...workMembers];
   function composer(t) {
     const { text = '', target = '', reply } = drafts.get(t) || {};
+    const targetItems = target
+      ? t.items
+          .map((w, k) => ({ w, k }))
+          .filter(
+            ({ w }) =>
+              active(w) &&
+              (isMachine(target)
+                ? w.who === target && isLocal(w)
+                : w.who === target || (isMachine(w.who) && workOwnerName(w) === target)),
+          )
+      : [];
+    const canRoute = target && target !== '所有成员' && (editable(t) || targetItems.length > 0);
     return (
       '<form class="mw-chat">' +
       (reply
@@ -410,7 +519,7 @@ export function init() {
             face(x) +
             esc(x) +
             '<small class="end">' +
-            (teams.includes(x) ? '团队' : agents.includes(x) ? '智能体' : '成员') +
+            (teams.includes(x) ? '本机团队' : agents.includes(x) ? '本机智能体' : '成员') +
             '</small></button>',
         )
         .join('') +
@@ -419,31 +528,28 @@ export function init() {
         ? '<div class="mw-chat-target"><button type="button" data-target="" class="mw-chip">@' +
           esc(target) +
           ' ×</button>' +
-          (target !== '所有成员' && editable(t)
-            ? '<select class="mw-route" aria-label="发送方式" name="route"><option value="">仅评论</option>' +
-              t.items
-                .map((w, k) =>
-                  active(w) && w.who === target
-                    ? '<option value="' + k + '">补充到 ' + esc(w.title) + '</option>'
-                    : '',
-                )
+          (canRoute
+            ? '<span class="shared-select-host mw-route"><select aria-label="发送方式" name="route"><option value="">仅评论</option>' +
+              targetItems
+                .map(({ w, k }) => '<option value="' + k + '">补充到 ' + esc(w.title) + '</option>')
                 .join('') +
-              '<option value="start">新开并行工作</option></select>'
+              (editable(t) ? '<option value="start">新开并行工作</option>' : '') +
+              '</select></span>'
             : '') +
           '</div>'
         : '') +
       '<textarea name="text" maxlength="1200" rows="2" aria-label="讨论内容" placeholder="' +
       (target
-        ? agents.includes(target)
-          ? '给' + target + '留言…'
+        ? isMachine(target)
+          ? '给本机' + target + '留言，回答将自动回发到讨论…'
           : '提及' + target + '…'
-        : '讨论当前任务，输入 @ 提及成员或智能体…') +
+        : '讨论当前任务，输入 @ 提及成员或本机智能体…') +
       '">' +
       esc(text) +
       '</textarea>' +
       '<div class="mw-line">' +
       btn('mentions', '@', 'mw-at') +
-      (tab !== 6 && tab !== 4 && !t.owner ? btn('import', '从个人会话引用', 'mw-import') : '') +
+      (tab !== 6 && !t.done ? btn('import', '从个人会话引用', 'mw-import') : '') +
       '<button class="primary end" aria-label="发送" type="submit" ' +
       (text.trim() ? '' : 'disabled') +
       '>' +
@@ -452,6 +558,15 @@ export function init() {
     );
   }
   root.addEventListener('input', (e) => {
+    if (mode === 'deliver' && e.target.name === 'text' && e.target.closest('dialog')) {
+      const error = e.target.form.querySelector('[role=alert]');
+      if (error && e.target.value.trim() !== deliveries(current.items[index]).at(-1)?.original)
+        error.textContent = '';
+    }
+    const create = e.target.closest('.mw-create');
+    if (create && ['name', 'text'].includes(e.target.name) && e.target.value.trim()) {
+      create.querySelector('[role=alert]').textContent = '';
+    }
     if (e.target.type === 'search') {
       query = e.target.value;
       if (e.isComposing) return;
@@ -535,14 +650,15 @@ export function init() {
 
   const match = (t) =>
     !t.external &&
-    (!relation || (relation === 'joined') === !!t.fromTeam) &&
+    (!relation ||
+      (relation === 'joined' ? !isTaskOwner(t) || !!t.fromTeam : isTaskOwner(t) && !t.fromTeam)) &&
     (!scope || (t.spaceKey || 'none') === scope) &&
     [
       t.title,
       t.code,
       t.goal,
-      t.owner || '我',
-      ...t.items.flatMap((i) => [i.title, i.who, i.question]),
+      taskOwnerName(t),
+      ...t.items.flatMap((i) => [i.title, i.who, workOwnerName(i), i.question]),
     ]
       .join(' ')
       .toLowerCase()
@@ -573,20 +689,33 @@ export function init() {
       return t.spec || t.items.some((w) => w.result)
         ? action('查看产物', 'products')
         : action('查看详情', 'open');
-    if (t.incoming) return action('接手任务', 'acceptIncoming');
-    if (!editable(t)) return action('查看进展', 'monitor');
-    if (!t.items.length) return action('添加分工', 'add');
-    if (state(t) === '待验收') return action('去验收', 'review');
+    if (t.incoming || (t.transfer && isSelfName(t.transfer.to)))
+      return action('接手任务', 'acceptIncoming');
+    const incomingWork = t.items.find((w) => w.offer && isSelfName(w.offer.to));
+    if (incomingWork) return action('查看交接', 'open', incomingWork);
+    if (!t.items.length) {
+      if (!editable(t)) return action('查看详情', 'open');
+      if (t.spec?.final) return action('确认完成', 'finish');
+      if (t.spec && !t.spec.final) return action('定稿需求', 'compose');
+      return action('添加分工', 'add');
+    }
+    if (state(t) === '待验收')
+      return editable(t) ? action('去验收', 'review') : action('查看详情', 'open');
     const running = t.items.filter((w) => active(w) && !w.offer);
-    const issue = running.find((w) => w.issue);
+    const issue = running.find((w) => w.issue && (isWorkMine(w) || editable(t)));
     if (issue) return action('重试', 'retry', issue);
-    const question = running.find((w) => w.question);
+    const question = running.find((w) => w.question && (isWorkMine(w) || editable(t)));
     if (question) return action('去回答', isLocal(question) ? 'inspect' : 'answer', question);
-    const next = t.items.find((w) => ready(t, w));
+    const next = editable(t) ? t.items.find((w) => ready(t, w)) : null;
     if (next) return action(next.hold ? '确认接续' : '指定处理人', 'assign', next);
+    const myFeedback = running.find((w) => w.feedback && isWorkMine(w));
+    if (myFeedback)
+      return isLocal(myFeedback)
+        ? action('查看会话', 'inspect', myFeedback)
+        : action('重新交付', 'deliver', myFeedback);
     const mine =
-      running.find((w) => w.who === '我' && !w.started && !w.update) ||
-      running.find((w) => w.who === '我');
+      running.find((w) => isSelfHumanWork(w) && !w.started && !w.update) ||
+      running.find(isSelfHumanWork);
     if (mine)
       return mine.feedback || mine.started || mine.update
         ? action('提交成果', 'deliver', mine)
@@ -598,19 +727,20 @@ export function init() {
   function overview({ t, k, hint }, spaces) {
     const { label, work, op } = shortcut(t);
     const activeWork = t.items.filter(active);
-    const actors = [
-      ...new Set(
-        [work && active(work) ? work.who : null, ...activeWork.map((w) => w.who)].filter(Boolean),
-      ),
+    const orderedWork = [
+      ...(work && active(work) ? [work] : []),
+      ...activeWork.filter((w) => w !== work),
     ];
-    const owner = t.owner || '我';
-    const handler = actors.length ? actors.join('、') : '负责人 · ' + owner;
+    const actors = [...new Set(orderedWork.map((w) => w.who).filter(Boolean))];
+    const actorLabels = [...new Set(orderedWork.map((w) => workAssignee(w)).filter(Boolean))];
+    const owner = taskOwnerName(t);
+    const handler = actorLabels.length ? actorLabels.join('、') : '负责人 · ' + owner;
     const info = [t.code, spaces.get(t.spaceKey)].filter(Boolean).join(' · ');
     const currentWork = work || activeWork[0];
     const badge = '<span class="mw-badge ' + statusTone(hint) + '">' + esc(hint) + '</span>';
     const unread = t.unread ? '<i class="mw-unread-dot" aria-label="有未读动态"></i>' : '';
     const quick = btn('quick:' + k, (op === 'start' ? icon('play') : '') + label, 'mw-quick');
-    return { actors, owner, handler, info, currentWork, badge, unread, quick };
+    return { actors, orderedWork, owner, handler, info, currentWork, badge, unread, quick };
   }
   function card(row, spaces) {
     const { t, k } = row;
@@ -618,23 +748,31 @@ export function init() {
       row,
       spaces,
     );
+    const cardBadge = ['进行中', '执行中', '已完成'].includes(row.hint) ? '' : badge;
+    const feedbackHint = currentWork?.feedback
+      ? isWorkMine(currentWork)
+        ? currentWork.feedback
+        : '等待 ' + workOwnerName(currentWork) + ' 修改重交'
+      : '';
     const summary =
       currentWork?.question ||
       currentWork?.issue ||
-      currentWork?.feedback ||
+      feedbackHint ||
       (currentWork?.title !== t.title ? currentWork?.title : '') ||
       (t.goal !== t.title ? t.goal : '');
     return (
       '<div class="mw-card-wrap">' +
       btn(
         'open:' + k,
-        '<span class="mw-card-line">' +
-          badge +
-          '<small class="mw-clip">' +
-          esc(info) +
-          '</small>' +
-          unread +
-          '</span>' +
+        (info || unread || cardBadge
+          ? '<span class="mw-card-line">' +
+            cardBadge +
+            '<small class="mw-clip">' +
+            esc(info) +
+            '</small>' +
+            unread +
+            '</span>'
+          : '') +
           '<strong>' +
           esc(t.title) +
           '</strong>' +
@@ -657,16 +795,27 @@ export function init() {
   function table(rows, spaces) {
     return (
       '<table class="mw-task-table" aria-label="任务列表"><thead><tr>' +
-      ['任务名称', '状态', '负责人', '当前处理人', '当前工作', '交付进度', '操作']
+      ['任务名称', '状态', '负责人', '当前分工', '交付进度', '操作']
         .map((x) => '<th scope="col">' + x + '</th>')
         .join('') +
       '</tr></thead><tbody>' +
       rows
         .map((row) => {
-          const { t, k, hint } = row;
-          const { actors, owner, info, currentWork, badge, unread, quick } = overview(row, spaces);
-          const who = actors.join('、') || (t.done ? '—' : owner);
-          const title = currentWork?.title || (t.done ? '—' : hint);
+          const { t, k } = row;
+          const { orderedWork, owner, info, currentWork, badge, unread, quick } = overview(
+            row,
+            spaces,
+          );
+          const show = orderedWork.length ? orderedWork : currentWork ? [currentWork] : [];
+          const assignments = show
+            .map(
+              (w) =>
+                '<div class="mw-current-work">' +
+                esc(w.who ? workAssignee(w) : '待指定') +
+                (w.title !== t.title ? ' · ' + esc(w.title) : '') +
+                '</div>',
+            )
+            .join('');
           return (
             '<tr><td>' +
             btn(
@@ -684,9 +833,7 @@ export function init() {
             '</td><td>' +
             esc(owner) +
             '</td><td>' +
-            esc(who) +
-            '</td><td>' +
-            esc(title) +
+            (assignments || '—') +
             '</td><td>' +
             (t.items.length ? ratio(t) : '—') +
             '</td><td>' +
@@ -699,11 +846,13 @@ export function init() {
     );
   }
   function board(spaces) {
-    const rows = entries();
+    const rows = entries().filter(
+      (row) => layout !== 'list' || !listStatus || row.category === listStatus,
+    );
     if (!rows.length)
       return (
         '<div class="mw-empty" role="status">' +
-        (query || scope || relation
+        (query || scope || relation || (layout === 'list' && listStatus)
           ? '没有匹配的任务' + btn('clearFilters', '清除筛选', 'link')
           : '暂无任务') +
         '</div>'
@@ -744,11 +893,15 @@ export function init() {
       .join('');
   }
   const ratio = (t) => t.items.filter((i) => i.result).length + ' / ' + t.items.length;
-  const editable = (t) => !t.done && !t.owner && !t.transfer;
+  const editable = (t) => !t.done && !t.transfer && !t.incoming && isTaskOwner(t);
+  const canOperateWork = (t, w) =>
+    Boolean(w) && !t.done && !t.transfer && !w.waiting && isWorkMine(w);
+  const canReplyQuestion = (t, w) =>
+    Boolean(w?.question) && !t.done && !w.waiting && (isWorkMine(w) || editable(t));
 
   let jumpMessage = null,
     sourceMessage = null;
-  const unresolved = (n) => ['待成员确认', '暂不执行', '已排队'].includes(n.status);
+  const unresolved = (n) => ['待同步至本机', '待成员确认', '暂不执行', '已排队'].includes(n.status);
   function stageRows(t, compact = false) {
     const groups = new Map();
     t.items.forEach((work, k) => {
@@ -778,30 +931,42 @@ export function init() {
           rows
             .map(({ work: w, k }) => {
               const flag = w.offer ? '待 ' + esc(w.offer.to) + ' 接手' : status(t, w);
-              return btn(
-                'monitor:' + k,
-                (compact
-                  ? '<i class="mw-dot d' +
-                    (w.result ? 3 : w.issue || w.question || w.feedback ? 2 : w.waiting ? 0 : 1) +
-                    '"></i>'
-                  : face(w.who || '？')) +
-                  '<span class="grow"><strong>' +
-                  esc(w.title) +
-                  '</strong>' +
-                  '</span><span class="' +
-                  (w.result
-                    ? 'ok'
-                    : w.issue || w.question || w.feedback
-                      ? 'wait'
-                      : w.waiting
-                        ? ''
-                        : 'link') +
-                  '">' +
-                  flag +
-                  '</span>',
-                'mw-workrow' +
-                  (compact ? ' compact' : '') +
-                  (tab === 6 && index === k ? ' chosen' : ''),
+              const heading =
+                (!pos || stage(rows[pos - 1].w) !== stage(w)) &&
+                (parallel || stage(rows.at(-1).w) > 0)
+                  ? '<div class="mw-step">第 ' +
+                    (stage(w) + 1) +
+                    ' 步' +
+                    (parallel ? ' · 并行' : '') +
+                    '</div>'
+                  : '';
+              return (
+                heading +
+                btn(
+                  'monitor:' + k,
+                  (compact
+                    ? '<i class="mw-dot d' +
+                      (w.result ? 3 : w.issue || w.question || w.feedback ? 2 : w.waiting ? 0 : 1) +
+                      '"></i>'
+                    : face(w.who || '？')) +
+                    '<span class="grow"><strong>' +
+                    esc(w.title) +
+                    '</strong>' +
+                    '</span><span class="' +
+                    (w.result
+                      ? 'ok'
+                      : w.issue || w.question || w.feedback
+                        ? 'wait'
+                        : w.waiting
+                          ? ''
+                          : 'link') +
+                    '">' +
+                    flag +
+                    '</span>',
+                  'mw-workrow' +
+                    (compact ? ' compact' : '') +
+                    (tab === 6 && index === k ? ' chosen' : ''),
+                )
               );
             })
             .join('') +
@@ -856,13 +1021,17 @@ export function init() {
         : t.goal.startsWith(t.title) && /^[。！？\n]/.test(t.goal.slice(t.title.length))
           ? t.goal.slice(t.title.length + 1).trim()
           : t.goal;
-    const participants = [...new Set([...(t.members || []), ...t.items.map((w) => w.who)])].filter(
-      (x) => x && x !== (t.owner || '我') && !isMachine(x),
+    const ownerName = taskOwnerName(t);
+    const participants = [
+      ...new Set([...(t.members || []), ...t.items.map((w) => workOwnerName(w))]),
+    ].filter(
+      (x) =>
+        x && x !== ownerName && x !== '他人' && !(x === '我' && isTaskOwner(t)) && !isMachine(x),
     );
     const ownerEl =
       editable(t) && t.items.length
-        ? btn('transfer', esc(t.owner || '我'), 'mw-meta-btn')
-        : '<span>' + esc(t.owner || '我') + '</span>';
+        ? btn('transfer', esc(ownerName), 'mw-meta-btn')
+        : '<span>' + esc(ownerName) + '</span>';
     const statusLabel = state(t) ? phase(t) : '讨论';
     return (
       '<section class="mw-meta" aria-label="任务信息">' +
@@ -890,8 +1059,7 @@ export function init() {
     );
   }
   function productsSection(t) {
-    const deliveredCount = t.items.filter((w) => w.result).length;
-    const listHtml = documentPreview(t) + (deliveredCount ? outputs() : '');
+    const listHtml = documentPreview(t) + outputs();
     return (
       '<section class="mw-products"><div class="mw-line"><b>产物</b>' +
       (editable(t)
@@ -927,7 +1095,7 @@ export function init() {
       '</div>' +
       (rows.length
         ? rows
-            .map(({ w, k }) => {
+            .map(({ w, k }, pos) => {
               const s = status(t, w);
               const parallel = t.items.filter((x) => stage(x) === stage(w)).length > 1;
               const blocked = w.waiting
@@ -941,27 +1109,35 @@ export function init() {
                   ? '等待 ' + w.offer.to + ' 接手'
                   : w.result
                     ? w.filename
-                    : w.update;
-              return btn(
-                'monitor:' + k,
-                '<i class="mw-dot d' +
-                  [2, 1, 0, 3][rank(w)] +
-                  '"></i><span>' +
-                  '<span class="mw-step">' +
-                  (stage(w) + 1) +
-                  (parallel ? ' · 并行' : '') +
-                  '</span>' +
-                  esc(w.title) +
-                  '<small class="mw-worker">' +
-                  esc(w.who ? workAssignee(w) : '待指定') +
-                  '</small>' +
-                  (detail ? '<small class="mw-dependency">' + esc(detail) + '</small>' : '') +
-                  '</span><small class="end mw-status-text ' +
-                  statusTone(s) +
-                  '">' +
-                  s +
-                  '</small>',
-                'mw-log' + (tab === 6 && index === k ? ' chosen' : ''),
+                    : [syncLabel(w), w.update].filter(Boolean).join(' · ');
+              const heading =
+                (!pos || stage(rows[pos - 1].w) !== stage(w)) &&
+                (parallel || stage(rows.at(-1).w) > 0)
+                  ? '<div class="mw-step">第 ' +
+                    (stage(w) + 1) +
+                    ' 步' +
+                    (parallel ? ' · 并行' : '') +
+                    '</div>'
+                  : '';
+              return (
+                heading +
+                btn(
+                  'monitor:' + k,
+                  '<i class="mw-dot d' +
+                    [2, 1, 0, 3][rank(w)] +
+                    '"></i><span>' +
+                    esc(w.title) +
+                    '<small class="mw-worker">' +
+                    esc(w.who ? workAssignee(w) : '待指定') +
+                    '</small>' +
+                    (detail ? '<small class="mw-dependency">' + esc(detail) + '</small>' : '') +
+                    '</span><small class="end mw-status-text ' +
+                    statusTone(s) +
+                    '">' +
+                    s +
+                    '</small>',
+                  'mw-log' + (tab === 6 && index === k ? ' chosen' : ''),
+                )
               );
             })
             .join('')
@@ -998,9 +1174,25 @@ export function init() {
     return links ? '<div class="mw-links">' + links + '</div>' : '';
   }
   function chatLine(t, [who, msg, meta = {}], j) {
-    if (meta.event || (/^(已交付「|安排.+处理「|邀请了|验收通过$)/.test(msg) && !meta.time))
-      return '';
-    const mine = who.startsWith('我');
+    if (meta.event || (/^(已交付「|安排.+处理「|邀请了|验收通过$)/.test(msg) && !meta.time)) {
+      const actor = who === '我' ? taskOwnerName(t) : who;
+      return (
+        '<div data-message="' +
+        j +
+        '" class="mw-event"><span>' +
+        esc(actor + ' · ' + msg) +
+        (meta.time ? ' · ' + esc(meta.time) : '') +
+        '</span></div>'
+      );
+    }
+    const mine = isSelfName(who) || who.startsWith('我');
+    const canSupplementAny =
+      editable(t) || t.items.some((w) => active(w) && isWorkMine(w) && !linked(w, j));
+    const metaTag = meta.localAgentBy
+      ? '　' + esc(meta.time || '') + ' · 由 ' + esc(meta.localAgentBy) + ' 本机自动回发'
+      : meta.time
+        ? '　' + esc(meta.time)
+        : '';
     return (
       '<div data-message="' +
       j +
@@ -1011,7 +1203,7 @@ export function init() {
       '<div class="mw-content"><small><b>' +
       esc(who) +
       '</b>' +
-      (meta.time ? '　' + esc(meta.time) + (mine ? '' : ' · 模拟回复') : '') +
+      metaTag +
       (t.context.includes(msg) ? '　已确认结论' : '') +
       '</small><div class="mw-body">' +
       (meta.reply ? '<blockquote>' + esc(meta.reply) + '</blockquote>' : '') +
@@ -1022,37 +1214,33 @@ export function init() {
         ? ''
         : '<div class="mw-actions">' +
           btn('reply:' + j, '回复') +
-          (t.owner || t.transfer
-            ? ''
-            : (t.context.includes(msg) ? '' : btn('confirm:' + j, '确认结论')) +
-              (editable(t)
-                ? btn('delegate:' + j, '新增分工') +
-                  (t.items.some((w) => active(w) && !linked(w, j))
-                    ? btn('supplement:' + j, '补充到工作', 'link')
-                    : '')
-                : '')) +
+          (editable(t)
+            ? (t.context.includes(msg) ? '' : btn('confirm:' + j, '确认结论')) +
+              btn('delegate:' + j, '新增分工')
+            : '') +
+          (canSupplementAny && t.items.some((w) => active(w) && !linked(w, j))
+            ? btn('supplement:' + j, '补充到工作', 'link')
+            : '') +
           '</div>') +
       '</div></div>'
     );
   }
   function toolbar(t) {
-    if (t.done || t.owner) return '';
-    if (t.transfer)
+    if (t.done) return '';
+    if (t.transfer && isTaskOwner(t))
       return (
         '<div class="mw-notice"><div class="mw-notice-body"><b>等待 ' +
         esc(t.transfer.to) +
         ' 接手</b></div><div class="mw-notice-actions">' +
         btn('withdraw', '撤回', 'link') +
-        btn('decline', '模拟退回', 'link') +
-        btn('accept', '模拟接手', 'plain') +
         '</div></div>'
       );
     return '';
   }
   function headMore(t) {
-    if (t.done || t.owner || t.transfer) return '';
+    if (!editable(t)) return '';
     const moreItems =
-      (editable(t) ? btn('invite', '邀请成员') : '') +
+      btn('invite', '邀请成员') +
       (t.items.length
         ? btn('transfer', '变更负责人')
         : t.requirement
@@ -1066,10 +1254,10 @@ export function init() {
     );
   }
   function action() {
-    if (current.incoming)
+    if (current.incoming || (current.transfer && isSelfName(current.transfer.to)))
       return (
         '<div class="mw-notice"><div class="mw-notice-body"><b>' +
-        esc(current.owner) +
+        esc(taskOwnerName(current)) +
         ' 邀请你担任任务负责人</b></div><div class="mw-notice-actions">' +
         btn('declineIncoming', '退回', 'plain') +
         btn('acceptIncoming', '接手任务', 'primary') +
@@ -1078,18 +1266,27 @@ export function init() {
     if (!current.items.length) {
       if (editable(current) && !current.done)
         return (
-          '<div class="mw-notice"><div class="mw-notice-body"><b>任务尚未安排执行</b></div><div class="mw-notice-actions">' +
-          btn('add', '添加分工', 'plain') +
-          btn('plan', '从模板添加', 'primary') +
+          '<div class="mw-notice"><div class="mw-notice-body"><b>' +
+          (current.spec?.final
+            ? '需求文档已定稿，可直接结束或继续安排分工'
+            : current.spec
+              ? '需求文档尚未定稿'
+              : '任务尚未安排执行') +
+          '</b></div><div class="mw-notice-actions">' +
+          (current.spec && !current.spec.final
+            ? btn('compose', '定稿需求', 'primary') + btn('add', '添加分工', 'plain')
+            : current.spec?.final
+              ? btn('finish', '结束任务', 'primary') + btn('add', '添加分工', 'plain')
+              : btn('add', '添加分工', 'plain') + btn('plan', '从模板添加', 'primary')) +
           '</div></div>'
         );
       return '';
     }
-    if (current.owner || current.transfer) return '';
+    if (current.transfer) return '';
 
     if (current.done) {
       const space = resolveTaskSpace(current);
-      if (space && !space.merged) {
+      if (space && !space.merged && isTaskOwner(current)) {
         return (
           '<div class="mw-notice"><div class="mw-notice-body"><b>已验收 · 代码尚未合入 ' +
           esc(space.target) +
@@ -1103,13 +1300,28 @@ export function init() {
       return (
         '<div class="mw-line mw-accepted">' +
         icon('check') +
-        ' 我已验收' +
+        ' 已验收完成' +
         (space?.merged ? '（已合入 ' + esc(space.target) + '）' : '') +
         '</div>'
       );
     }
+    const offeredIdx = current.items.findIndex((w) => w.offer && isSelfName(w.offer.to));
+    if (offeredIdx >= 0) {
+      const w = current.items[offeredIdx];
+      return (
+        '<div class="mw-notice"><div class="mw-notice-body"><b>邀请你接手「' +
+        esc(w.title) +
+        '」</b><p>' +
+        esc(w.offer.note || w.brief || current.goal) +
+        '</p></div><div class="mw-notice-actions">' +
+        btn('rejectOffer:' + offeredIdx, '退回', 'plain') +
+        btn('receive:' + offeredIdx, '接手工作', 'primary') +
+        '</div></div>'
+      );
+    }
     const blocked = current.items.findIndex(
-      (w, k) => w.issue && (focusWork < 0 || k === focusWork),
+      (w, k) =>
+        w.issue && (isWorkMine(w) || editable(current)) && (focusWork < 0 || k === focusWork),
     );
     if (blocked >= 0)
       return (
@@ -1121,24 +1333,24 @@ export function init() {
       );
     const questions = current.items
       .map((i, k) =>
-        i.question && (focusWork < 0 || focusWork === k)
+        i.question && canReplyQuestion(current, i) && (focusWork < 0 || focusWork === k)
           ? '<div class="mw-notice"><div class="mw-notice-body"><b>' +
-            esc(i.who) +
+            esc(workAssignee(i)) +
             ' 等我回答</b><p>' +
             esc(i.question) +
             '</p></div><div class="mw-notice-actions">' +
-            btn('answer:' + k, '去回答', 'primary') +
+            btn((isLocal(i) ? 'inspect:' : 'monitor:') + k, '去回答', 'primary') +
             '</div></div>'
           : '',
       )
       .join('');
-    const next =
-      current.items[focusWork] && ready(current, current.items[focusWork])
+    const next = editable(current)
+      ? current.items[focusWork] && ready(current, current.items[focusWork])
         ? current.items[focusWork]
-        : current.items.find((i) => ready(current, i));
+        : current.items.find((i) => ready(current, i))
+      : null;
     if (next && !questions)
       return (
-        questions +
         '<div class="mw-notice"><div class="mw-notice-body"><b>' +
         esc(next.title) +
         ' · ' +
@@ -1156,46 +1368,58 @@ export function init() {
       (w, j) =>
         active(w) &&
         !w.offer &&
-        (w.feedback || w.who === '我') &&
+        isWorkMine(w) &&
+        (w.feedback || isSelfHumanWork(w)) &&
         (focusWork < 0 || focusWork === j),
     );
     if (mine >= 0) {
       const w = current.items[mine];
+      const needStart = !w.feedback && isSelfHumanWork(w) && !w.started && !w.update;
       return (
         '<div class="mw-notice"><div class="mw-notice-body"><b>' +
-        esc(w.title + ' · ' + (w.feedback ? '修改意见' : '待我交付')) +
+        esc(w.title + ' · ' + (w.feedback ? '修改意见' : needStart ? '待我开始' : '待我交付')) +
         '</b><p>' +
         esc(w.feedback || w.criteria || current.spec?.criteria || w.title) +
         '</p></div><div class="mw-notice-actions">' +
-        btn(
-          'deliver:' + mine,
-          w.who === '我' ? (w.feedback ? '重新交付' : '提交成果') : '模拟重新交付',
-          'primary',
-        ) +
+        (needStart
+          ? btn('start:' + mine, '开始工作', 'primary')
+          : (isLocal(w) ? btn('inspect:' + mine, '查看执行会话', 'plain') : '') +
+            btn('deliver:' + mine, w.feedback ? '重新交付' : '提交成果', 'primary')) +
         '</div></div>'
       );
     }
     if (state(current) === '待验收')
-      return (
-        '<div class="mw-notice"><div class="mw-notice-body"><b>全部产物已提交，等我验收</b></div><div class="mw-notice-actions">' +
-        btn('review', '开始验收', 'primary') +
-        '</div></div>'
-      );
+      return editable(current)
+        ? '<div class="mw-notice"><div class="mw-notice-body"><b>全部产物已提交，等我验收</b></div><div class="mw-notice-actions">' +
+            btn('review', '开始验收', 'primary') +
+            '</div></div>'
+        : '<div class="mw-notice is-running"><div class="mw-notice-body"><b>全部产物已提交，等待负责人 ' +
+            esc(taskOwnerName(current)) +
+            ' 验收</b></div></div>';
     const runningItems = current.items
       .map((w, k) => ({ w, k }))
       .filter(({ w }) => active(w) && !w.offer);
     if (runningItems.length) {
       const first = runningItems[0];
       const localFirst = runningItems.find(({ w }) => isLocal(w));
-      const actor = first.w.who || '成员';
+      const actor = workAssignee(first.w);
       const title =
         runningItems.length === 1
-          ? actor + ' 正在执行「' + first.w.title + '」'
-          : runningItems.length + ' 项分工正在执行中';
+          ? syncLabel(first.w).includes('待同步')
+            ? '等待' + workOwnerName(first.w) + '本机同步「' + first.w.title + '」'
+            : first.w.feedback
+              ? actor + ' 正在按修改意见返工「' + first.w.title + '」'
+              : awaitingStart(first.w)
+                ? '等待 ' + actor + ' 开始「' + first.w.title + '」'
+                : actor + ' 正在执行「' + first.w.title + '」'
+          : runningItems.length + ' 项分工进行中';
       const sub =
         runningItems.length === 1
-          ? '当前无需你处理，等待对方交付；可在下方留言补充或查看进展。'
-          : runningItems.map(({ w }) => w.title + '（' + (w.who || '待指定') + '）').join('、');
+          ? [syncLabel(first.w), first.w.update].filter(Boolean).join(' · ') ||
+            (first.w.feedback
+              ? '等待 ' + workOwnerName(first.w) + ' 修改并重新交付；可在下方留言或查看分工。'
+              : '当前无需你处理，等待对方交付；可在下方留言补充或查看进展。')
+          : runningItems.map(({ w }) => w.title + '（' + workAssignee(w) + '）').join('、');
       return (
         '<div class="mw-notice is-running"><div class="mw-notice-body"><b>' +
         esc(title) +
@@ -1208,11 +1432,25 @@ export function init() {
         '</div></div>'
       );
     }
+    const offered = current.items.findIndex((w) => w.offer);
+    if (offered >= 0) {
+      const w = current.items[offered];
+      return (
+        '<div class="mw-notice"><b>等待 ' +
+        esc(w.offer.to) +
+        ' 接手「' +
+        esc(w.title) +
+        '」</b>' +
+        btn('monitor:' + offered, '查看分工', 'plain') +
+        '</div>'
+      );
+    }
     return '';
   }
 
   function changeWorker(t, i, to, note) {
-    (i.rounds ??= []).push({ by: i.who, note: '转交给' + to + ' · ' + note });
+    const resolvedTo = normalizeAssignee(to);
+    const previousOwner = workAssignee(i);
     if (i.localWorkId)
       document.dispatchEvent(
         new CustomEvent('lingee:work-updated', {
@@ -1220,9 +1458,11 @@ export function init() {
         }),
       );
     Object.assign(i, {
-      who: to,
+      who: resolvedTo,
       started: false,
+      update: '',
       assignedBy: account(),
+      assignedByName: currentName(),
       brief: note,
       question: '',
       chat: [],
@@ -1230,7 +1470,16 @@ export function init() {
       localWorkId: null,
     });
     startLocal(t, i);
-    t.messages.push(['我', '「' + i.title + '」已转交给' + to, { event: true }]);
+    t.messages.push([
+      currentName(),
+      i.offer
+        ? '已接手' + previousOwner + '转交的「' + i.title + '」'
+        : '「' +
+          i.title +
+          '」已转交给' +
+          (isLocal(i) ? i.who + ' · ' + currentName() + '本机' : workAssignee(i)),
+      { event: true, time: stamp() },
+    ]);
   }
   function monitor(t) {
     const w = t.items[index];
@@ -1243,6 +1492,10 @@ export function init() {
       .map((x) => x.title)
       .join('、');
     const s = status(t, w);
+    const mineWork = canOperateWork(t, w);
+    const canManage = editable(t);
+    const needStart = mineWork && isSelfHumanWork(w) && !w.started && !w.update && !w.feedback;
+    const isOfferRecipient = Boolean(w.offer && isSelfName(w.offer.to));
     return (
       '<div class="mw-line mw-parent">' +
       btn('tab:0', icon('back') + '<span>返回 ' + esc(t.title) + '</span>', 'mw-back-link') +
@@ -1255,21 +1508,13 @@ export function init() {
       esc(s) +
       '</span></div>' +
       '<div class="mw-line mw-work-meta"><span>处理人：' +
-      esc(w.who ? workAssignee(w) : '待指定') +
+      esc(workAssignee(w)) +
       '</span>' +
-      (w.issue || (!w.waiting && !isLocal(w) && !w.supplements?.length && !w.question)
-        ? ''
-        : btn(
-            'inspect:' + index,
-            w.waiting
-              ? editable(t)
-                ? '调整安排'
-                : '查看安排'
-              : isLocal(w) && editable(t)
-                ? '查看会话'
-                : '工作详情',
-            'link end',
-          )) +
+      (w.waiting && canManage
+        ? btn('assign:' + index, '调整安排', 'link end')
+        : !w.waiting && isLocal(w) && !t.transfer
+          ? btn('inspect:' + index, '查看会话', 'link end')
+          : '') +
       '</div><dl class="mw-facts">' +
       row('工作内容', description && description !== w.title ? description : '') +
       row('验收标准', w.criteria || (basis !== t.title ? basis : '')) +
@@ -1289,7 +1534,7 @@ export function init() {
           esc(basis) +
           '</p></details>'
         : '') +
-      (w.rounds || [])
+      deliveries(w)
         .map(
           (r, j) =>
             '<details><summary>第 ' +
@@ -1313,42 +1558,61 @@ export function init() {
             esc(n.text) +
             '</p>' +
             (n.source != null ? btn('origin:' + n.source, '定位讨论', 'link') : '') +
-            (active(w) && editable(t) && unresolved(n)
+            (active(w) && unresolved(n)
               ? isLocal(w)
                 ? btn('applyNote:' + j, '补充到当前执行', 'plain')
-                : btn('ack:' + j, '模拟已知悉', 'plain') + btn('take:' + j, '模拟带入会话', 'link')
+                : mineWork
+                  ? btn('ack:' + j, '确认已知悉', 'plain')
+                  : canManage && !isMachine(w.who)
+                    ? btn('ack:' + j, '模拟已知悉', 'plain') +
+                      btn('take:' + j, '模拟带入会话', 'link')
+                    : ''
               : '') +
             '</div>',
         )
         .join('') +
-      (!editable(t) || w.waiting
+      (w.question && !isLocal(w) && canReplyQuestion(t, w) ? replyForm(w) : '') +
+      (t.done || t.transfer || w.waiting
         ? ''
-        : w.issue
-          ? btn('retry:' + index, '模拟恢复并重试', 'primary')
-          : w.result
-            ? btn('revise:' + index, '批注并退回', 'plain')
-            : w.offer
-              ? '<div class="mw-note">等待 ' +
-                esc(w.offer.to) +
-                ' 接手<p>' +
-                esc(w.offer.note) +
-                '</p>' +
-                btn('receive:' + index, '模拟接手', 'primary') +
-                btn('rejectOffer:' + index, '模拟退回') +
-                btn('cancelOffer:' + index, '撤回') +
-                '</div>'
-              : '<div class="mw-line mw-tools mw-submit">' +
-                (w.question
-                  ? btn('answer:' + index, '回答', 'primary')
-                  : btn(
-                      'deliver:' + index,
-                      w.who === '我' ? (w.feedback ? '重新交付' : '提交成果') : '模拟交付',
-                      'primary',
-                    )) +
-                btn('updateProgress:' + index, w.who === '我' ? '更新进展' : '模拟进展') +
-                btn('direct:' + index, '补充要求') +
-                btn('handoff:' + index, '转交工作') +
-                '</div>')
+        : isOfferRecipient
+          ? '<div class="mw-note">邀请你接手此项工作<p>' +
+            esc(w.offer.note) +
+            '</p>' +
+            btn('receive:' + index, '接手工作', 'primary') +
+            btn('rejectOffer:' + index, '退回', 'plain') +
+            '</div>'
+          : w.offer && (canManage || mineWork)
+            ? '<div class="mw-note">等待 ' +
+              esc(w.offer.to) +
+              ' 接手<p>' +
+              esc(w.offer.note) +
+              '</p>' +
+              (mineWork ? btn('cancelOffer:' + index, '撤回') : '') +
+              '</div>'
+            : w.issue && (mineWork || canManage)
+              ? btn('retry:' + index, mineWork ? '重试执行' : '模拟恢复并重试', 'primary')
+              : w.result && canManage
+                ? btn('revise:' + index, '批注并退回', 'plain')
+                : !w.result && mineWork
+                  ? '<div class="mw-line mw-tools mw-submit">' +
+                    (w.question
+                      ? isLocal(w)
+                        ? btn('inspect:' + index, '在会话中回答', 'primary')
+                        : ''
+                      : needStart
+                        ? btn('start:' + index, '开始工作', 'primary')
+                        : btn(
+                            'deliver:' + index,
+                            w.feedback ? '重新交付' : '提交成果',
+                            'primary',
+                          )) +
+                    (!needStart ? btn('updateProgress:' + index, '更新进展') : '') +
+                    btn('direct:' + index, '补充要求') +
+                    btn('handoff:' + index, '转交工作') +
+                    '</div>'
+                  : !w.result && canManage && !w.waiting
+                    ? btn('direct:' + index, '补充要求', 'plain')
+                    : '')
     );
   }
 
@@ -1409,6 +1673,17 @@ export function init() {
   function activity(t) {
     return t.messages.map((m, j) => chatLine(t, m, j)).join('');
   }
+  function dialogHeader(title, actions = '') {
+    return (
+      '<header><h2 id="mw-dialog-title">' +
+      esc(title) +
+      '</h2>' +
+      actions +
+      '<button type="button" data-do="close" aria-label="关闭">' +
+      icon('close') +
+      '</button></header>'
+    );
+  }
   function preview(file) {
     if (!file) return;
     const dialog = root.querySelector('dialog');
@@ -1416,17 +1691,14 @@ export function init() {
       .map((j) => btn('origin:' + j, '讨论 #' + (j + 1), 'link'))
       .join('');
     dialog.innerHTML =
-      '<header><h2>' +
-      esc(file.name) +
-      '</h2>' +
-      download(file.name, file.body) +
-      btn('close', '关闭', 'end') +
-      '</header><div class="mw-preview">' +
+      dialogHeader(file.name, download(file.name, file.body)) +
+      '<div class="mw-dialog-body"><div class="mw-preview">' +
       esc(file.body) +
       '</div>' +
       (sources
         ? '<div class="mw-preview-sources"><small>来源讨论</small>' + sources + '</div>'
-        : '');
+        : '') +
+      '</div>';
     dialog.showModal();
     dialog.scrollTop = 0;
   }
@@ -1474,10 +1746,9 @@ export function init() {
               '</span></span></span>',
             'mw-delivery-trigger',
           ) +
-          '<div class="mw-row-actions">' +
-          btn('spec:' + key, '预览', 'link') +
+          '<details class="mw-output-more"><summary aria-label="更多产物操作" title="更多操作">•••</summary><div class="mw-row-actions">' +
           download(file.name, file.body) +
-          '</div></div></div>'
+          '</div></details></div></div>'
         );
       })
       .join('');
@@ -1511,7 +1782,7 @@ export function init() {
   function planDialog() {
     modal(
       '从模板添加',
-      '<div class="mw-brief"><label>流程模板<select name="template">' +
+      '<div class="mw-brief"><label>流程模板<select aria-label="流程模板" name="template">' +
         templates.map(([title], k) => '<option value="' + k + '">' + title + '</option>').join('') +
         '</select></label>' +
         steps
@@ -1592,7 +1863,7 @@ export function init() {
           '</label>',
       )
       .join('');
-    const roles = ['我', ...workMembers, ...agents, ...teams];
+    const roles = ['我', ...otherMembers(), ...agents, ...teams];
     const plan = suggestions
       .map(
         ([name, who], k) =>
@@ -1612,7 +1883,14 @@ export function init() {
           k +
           '">' +
           roles
-            .map((x) => '<option ' + (who === x ? 'selected' : '') + '>' + x + '</option>')
+            .map(
+              (x) =>
+                '<option ' +
+                ((isSelfName(who) ? '我' : who) === x ? 'selected' : '') +
+                '>' +
+                x +
+                '</option>',
+            )
             .join('') +
           '</select></div>',
       )
@@ -1646,9 +1924,11 @@ export function init() {
                   '> ' +
                   esc(w.title) +
                   ' · ' +
-                  esc(w.who || '待指定') +
+                  esc(workAssignee(w)) +
                   ' · ' +
+                  '<span>' +
                   (w.waiting ? '启动时同步' : w.result ? '退回重交' : '同步执行') +
+                  '</span>' +
                   '</label>',
               )
               .join('')) +
@@ -1656,6 +1936,25 @@ export function init() {
       t.items.length ? '确认并同步' : '确认定稿',
     );
     const form = root.querySelector('dialog form');
+    const impacts = [...form.querySelectorAll('input[name="impact"]')];
+    function syncImpact() {
+      const selected = impacts.filter((box) => box.checked).map((box) => t.items[box.value]);
+      const linked = new Set(downstream(t, selected));
+      for (const box of impacts) {
+        const work = t.items[box.value];
+        if (work.waiting) continue;
+        box.disabled = linked.has(work);
+        box.parentElement.querySelector('span').textContent = box.disabled
+          ? '等待上游重交后复核'
+          : !box.checked
+            ? '保留原工作'
+            : work.result
+              ? '退回重交'
+              : '同步执行';
+      }
+    }
+    impacts.forEach((box) => box.addEventListener('change', syncImpact));
+    syncImpact();
     form.elements.start?.addEventListener('change', (e) => {
       form.querySelector('footer .primary').textContent = e.target.checked
         ? '定稿并启动分工'
@@ -1740,13 +2039,19 @@ export function init() {
         if (!w.waiting) {
           const note = {
             text: '需求 V' + (v + 1) + '\n' + w.brief + '\n验收标准 · ' + w.criteria,
-            status: isLocal(w) ? '已补充到执行' : w.who === '我' ? '本人已知悉' : '待成员确认',
+            kind: '需求 V' + (v + 1),
+            by: currentName(),
+            status: isMachine(w.who)
+              ? '待同步至本机'
+              : isSelfHumanWork(w)
+                ? '本人已知悉'
+                : '待成员确认',
           };
           (w.supplements ??= []).push(note);
-          if (isLocal(w) && w.localWorkId)
-            document.dispatchEvent(
-              new CustomEvent('lingee:work-supplement', { detail: { task: t, work: w, note } }),
-            );
+          if (isMachine(w.who)) {
+            w.update = '';
+            syncAssignedSession(t, w);
+          }
         }
       }
       if (start)
@@ -1758,7 +2063,7 @@ export function init() {
                   .map((x) => 'plan-' + x)
               : [];
           t.items.push({
-            ...item(get('title' + k), get('person' + k)),
+            ...item(get('title' + k), normalizeAssignee(get('person' + k))),
             uid: 'plan-' + k,
             stage: depends.length ? 1 : 0,
             waiting: true,
@@ -1801,7 +2106,7 @@ export function init() {
         : '') +
       current.items
         .map((i, j) => {
-          if (!i.result) return '';
+          if (!i.result && (review || !deliveries(i).length)) return '';
           const fname = i.filename || i.title + '.md';
           const meta =
             (i.filename && i.filename !== i.title + '.md' ? esc(i.title) + ' · ' : '') +
@@ -1811,14 +2116,15 @@ export function init() {
                 (i.checkedVersion > i.version ? '（V' + i.checkedVersion + ' 无影响）' : '') +
                 ' · '
               : '') +
-            esc(i.who);
+            esc(workAssignee(i));
           const historyHtml = (i.rounds || [])
             .filter((r) => r.original)
             .map(
               (r, v) =>
                 '<details class="mw-delivery-history"><summary>第 ' +
                 (v + 1) +
-                ' 版 · 已退回' +
+                ' 版 · ' +
+                (r.comment === '上游成果更新' ? '上游变更前' : '已退回') +
                 (r.version ? ' · 需求 V' + r.version : '') +
                 '</summary><p>' +
                 esc(r.original) +
@@ -1827,6 +2133,14 @@ export function init() {
                 '</p></details>',
             )
             .join('');
+          if (!i.result)
+            return (
+              '<div class="mw-delivery-row"><b>' +
+              esc(i.title) +
+              ' · 历史产物</b>' +
+              historyHtml +
+              '</div>'
+            );
           if (review) {
             return (
               '<div class="mw-note mw-delivery">' +
@@ -1836,7 +2150,9 @@ export function init() {
               esc(fname) +
               '</b>' +
               download(fname, i.result) +
-              '</div><p>' +
+              '</div><small>' +
+              meta +
+              '</small><p>' +
               esc(i.result) +
               '</p>' +
               historyHtml +
@@ -1855,78 +2171,15 @@ export function init() {
                 '</span></span></span>',
               'mw-delivery-trigger',
             ) +
-            '<div class="mw-row-actions">' +
-            btn('output:' + j, '预览', 'link') +
+            '<details class="mw-output-more"><summary aria-label="更多产物操作" title="更多操作">•••</summary><div class="mw-row-actions">' +
             download(fname, i.result) +
             (editable(current) ? btn('revise:' + j, '批注并退回', 'link') : '') +
-            '</div></div>' +
+            '</div></details></div>' +
             historyHtml +
             '</div>'
           );
         })
         .join('')
-    );
-  }
-  function progress(t) {
-    const i = t.items[index],
-      canEdit = editable(t) && !i.waiting;
-    const notes = (i.supplements || [])
-      .map(
-        (note, j) =>
-          '<div class="mw-note"><small>' +
-          esc(note.status) +
-          '</small><p>' +
-          esc(note.text) +
-          '</p>' +
-          (canEdit && !i.result && note.status === '待成员确认'
-            ? btn('ack:' + j, '模拟已知悉', 'plain') + btn('take:' + j, '模拟带入会话', 'link')
-            : '') +
-          '</div>',
-      )
-      .join('');
-    const s = status(t, i);
-    return (
-      '<div class="mw-line mw-parent">' +
-      btn('tab:0', icon('back') + '<span>返回 ' + esc(t.title) + '</span>', 'mw-back-link') +
-      '</div>' +
-      '<div class="mw-line mw-detail-head"><h2>' +
-      esc(i.title) +
-      '</h2><span class="mw-badge ' +
-      statusTone(s) +
-      '">' +
-      esc(s) +
-      '</span></div>' +
-      '<div class="mw-line mw-work-meta"><span>处理人：' +
-      (i.who ? esc(workAssignee(i)) : '未指定') +
-      '</span></div>' +
-      '<div class="mw-note"><b>工作依据</b><p>' +
-      esc(i.brief || t.goal) +
-      '</p>' +
-      (workItemBranch(t, i)
-        ? '<small>代码分支 · ' +
-          esc(workItemBranch(t, i)) +
-          (i.mergedToTask ? '（已合回任务分支）' : '') +
-          '</small>'
-        : '') +
-      (i.criteria ? '<b>验收标准</b><p>' + esc(i.criteria) + '</p>' : '') +
-      '</div>' +
-      (i.result ? '<div class="mw-note"><b>交付产物</b><p>' + esc(i.result) + '</p></div>' : '') +
-      (notes ? '<b>需求补充</b>' + notes : '') +
-      (!canEdit
-        ? ''
-        : i.result
-          ? btn('revise:' + index, '退回修改', 'plain')
-          : i.question
-            ? replyForm(i)
-            : '<div class="mw-line mw-tools">' +
-              btn('tab:1', '前往讨论', 'plain') +
-              btn('direct', '补充需求', 'primary') +
-              btn(
-                'deliver',
-                i.who === '我' ? '完成工作' : '模拟成员交付',
-                i.who === '我' ? 'primary' : 'link',
-              ) +
-              '</div>')
     );
   }
   function locate(id) {
@@ -1942,21 +2195,37 @@ export function init() {
   document.addEventListener('lingee:resume-work', ({ detail: { id, op } }) => {
     const work = locate(id);
     render();
-    if (work && op === 'deliver' && !current.owner && !work.result && !work.question) {
+    if (
+      work &&
+      op === 'deliver' &&
+      canOperateWork(current, work) &&
+      !work.result &&
+      !work.question
+    ) {
       mode = 'deliver';
       complete(work);
     }
   });
   document.addEventListener('lingee:work-answer', ({ detail: { id, text } }) => {
     const work = locate(id);
-    if (!work?.question || current.owner) return;
-    current.messages.push([work.who, work.question], ['我', text]);
+    if (!work?.question || !canReplyQuestion(current, work)) return;
+    current.messages.push([work.who, work.question], [currentName(), text, { time: stamp() }]);
     work.question = '';
+    save();
+  });
+  document.addEventListener('lingee:work-session-msg', ({ detail: { id, prompt, response } }) => {
+    const task = tasks.find((t) => t.items.some((i) => i.localWorkId === id && isLocal(i)));
+    if (!task) return;
+    const work = task.items.find((i) => i.localWorkId === id && isLocal(i));
+    if (!work) return;
+    work.chat ??= [];
+    work.chat.push(['我', prompt, stamp()]);
+    if (response) work.chat.push([work.who || '智能体', response, stamp()]);
     save();
   });
   document.addEventListener('lingee:apply-work-notes', ({ detail: { id, op } }) => {
     const work = locate(id);
-    if (!work || !isLocal(work) || current.owner || work.result) return;
+    if (!work || !isLocal(work) || !canOperateWork(current, work) || work.result) return;
     for (const note of work.supplements || [])
       if (note.status === (op === 'queue' ? '已排队' : '暂不执行')) note.status = '已补充到执行';
     document.dispatchEvent(
@@ -2129,6 +2398,7 @@ export function init() {
               '</small></div><div class="mw-work-meta">' +
               esc(work.who ? workAssignee(work) : '待指定') +
               '</div>' +
+              (syncLabel(work) ? '<p>' + esc(syncLabel(work)) + '</p>' : '') +
               (note ? '<p>' + esc(note) + '</p>' : '') +
               '</div>'
             );
@@ -2203,20 +2473,31 @@ export function init() {
           ? '已完成「' + w.title + '」并提交成果：\n' + w.result
           : w.question
             ? '执行到关键节点，需要你确认：\n' + w.question
-            : '正在按任务目标与依据推进「' +
-              w.title +
-              '」。你可以在下方直接追问或补充要求，确认无误后点击「提交成果」完成交付。',
+            : w.feedback
+              ? '本轮修改要求 · ' + w.feedback
+              : '正在按任务目标与依据推进「' +
+                w.title +
+                '」。你可以在下方直接追问或补充要求，确认无误后点击「提交成果」完成交付。',
       ) +
       '</div></div></div>' +
       supplements
         .map(
-          (n) =>
+          (n, j) =>
             '<div class="mw-bubble mine">' +
-            face('我') +
-            '<div class="mw-content"><small><b>我</b>　补充要求 · ' +
+            face(n.by || '我') +
+            '<div class="mw-content"><small><b>' +
+            esc(n.by || '我') +
+            '</b>　' +
+            esc(n.kind || '补充要求') +
+            ' · ' +
             esc(n.status) +
             '</small><div class="mw-body">' +
-            esc(n.text) +
+            esc(n.kind && n.text.startsWith(n.kind + '\n') ? n.text.slice(n.kind.length + 1) : n.text) +
+            (active(w) && canOperateWork(t, w) && unresolved(n)
+              ? '<div class="mw-drawer-note-actions">' +
+                btn('applyNoteDrawer:' + j, '带入当前执行', 'link') +
+                '</div>'
+              : '') +
             '</div></div></div>',
         )
         .join('') +
@@ -2224,7 +2505,7 @@ export function init() {
         .map(
           ([who, msg, time]) =>
             '<div class="mw-bubble ' +
-            (who === '我' ? 'mine' : '') +
+            (isSelfName(who) ? 'mine' : '') +
             '">' +
             face(who) +
             '<div class="mw-content"><small><b>' +
@@ -2237,12 +2518,13 @@ export function init() {
         )
         .join('') +
       '</div></div>' +
-      (t.done || w.result
+      (t.done || w.result || !canOperateWork(t, w)
         ? ''
         : '<form class="mw-drawer-form">' +
           '<textarea name="text" rows="2" maxlength="1200" placeholder="在当前执行会话中追问或补充指令…"></textarea>' +
           '<div class="mw-line">' +
-          (editable(t) ? btn('deliver:' + drawerWork, '提交成果', 'plain') : '') +
+          btn('updateProgress:' + drawerWork, '更新进展', 'link') +
+          btn('deliver:' + drawerWork, w.feedback ? '重新交付' : '提交成果', 'plain') +
           '<button type="submit" class="primary end">发送</button>' +
           '</div></form>') +
       '</section>'
@@ -2253,13 +2535,7 @@ export function init() {
     if (detail || !current || (quickPanel === 'answer' && !current.items[index]?.question))
       quickPanel = '';
     const drawerItem = current?.items[drawerWork];
-    if (
-      !drawerItem ||
-      drawerItem.waiting ||
-      !isLocal(drawerItem) ||
-      current.owner ||
-      current.transfer
-    )
+    if (!drawerItem || drawerItem.waiting || !isLocal(drawerItem) || current.transfer)
       drawerWork = -1;
 
     const t = current;
@@ -2292,6 +2568,22 @@ export function init() {
         )
         .join('') +
       '</div></div>' +
+      (layout === 'list'
+        ? '<div class="shared-select-host mw-list-status"><select name="listStatus" aria-label="任务状态"><option value="">全部状态</option>' +
+          taskGroups
+            .map(
+              ([key, label]) =>
+                '<option value="' +
+                key +
+                '" ' +
+                (key === listStatus ? 'selected' : '') +
+                '>' +
+                label +
+                '</option>',
+            )
+            .join('') +
+          '</select></div>'
+        : '') +
       '<div class="shared-select-host mw-relation"><select aria-label="参与关系" name="relation"><option value="">全部关联</option><option value="created" ' +
       (relation === 'created' ? 'selected' : '') +
       '>我发起的</option><option value="joined" ' +
@@ -2342,15 +2634,13 @@ export function init() {
           '<div class="mw-columns with-rail"><article>' +
           (tab === 6
             ? monitor(t)
-            : tab === 4
-              ? progress(t)
-              : '<div class="mw-line mw-detail-head"><h2>' +
-                esc(t.title) +
-                '</h2>' +
-                headMore(t) +
-                '</div>' +
-                taskMeta(t) +
-                panel()) +
+            : '<div class="mw-line mw-detail-head"><h2>' +
+              esc(t.title) +
+              '</h2>' +
+              headMore(t) +
+              '</div>' +
+              taskMeta(t) +
+              panel()) +
           '</article>' +
           rail(t) +
           '</div>'
@@ -2361,8 +2651,8 @@ export function init() {
           board(spaces) +
           '</div>') +
       (quickPanel ? taskDrawer(t) : sessionDrawer(t)) +
-      '</div><dialog role="dialog" aria-label="工作操作"></dialog>';
-    initSelectDropdowns(root.querySelectorAll('select:not(.mw-route)'));
+      '</div><dialog role="dialog" aria-labelledby="mw-dialog-title"></dialog>';
+    initSelectDropdowns(root.querySelectorAll('select'));
     if (quickPanel || drawerWork >= 0) {
       for (const el of root.querySelectorAll('.mw-shell > :not(.mw-drawer,.mw-drawer-backdrop)'))
         el.inert = true;
@@ -2403,28 +2693,27 @@ export function init() {
     '取消订单时，仅释放该订单实际占用的额度。',
     '重复提交相同订单号，不重复扣减额度。',
   ];
-  function modal(title, body, label) {
+  function modal(title, body, label, withMerge = false) {
     const el = root.querySelector('dialog');
     el.innerHTML =
-      '<form><header><h2>' +
-      title +
-      '</h2>' +
-      (body.includes('class="mw-create"')
-        ? '<button type="button" class="end" data-do="close" aria-label="关闭">' +
-          icon('close') +
-          '</button>'
-        : btn('close', icon('close') + '<span>关闭</span>', 'end')) +
-      '</header>' +
+      '<form>' +
+      dialogHeader(title) +
+      '<div class="mw-dialog-body">' +
       body +
-      '<footer>' +
+      '</div><footer>' +
       btn('close', '取消', 'plain') +
-      '<button type="submit" class="primary">' +
+      (withMerge
+        ? '<button type="submit" class="plain" data-review-mode="defer">暂不合并，先验收</button><button type="submit" class="primary" data-review-mode="merge">'
+        : '<button type="submit" class="primary">') +
       label +
       '</button></footer></form>';
+    const selects = el.querySelectorAll('select');
+    selects.forEach((select) => select.parentElement.classList.add('shared-select-host'));
+    initSelectDropdowns(selects);
     if (!el.open) el.showModal();
-    el.scrollTop = 0;
-    el.querySelector('input[name=name],textarea[name=text]')?.focus({ preventScroll: true });
-    initSelectDropdowns(el.querySelectorAll('select:not(.mw-create select, .mw-brief select)'));
+    el.querySelector('input[name=name],input[name=work]:enabled,textarea[name=text]')?.focus({
+      preventScroll: true,
+    });
   }
   const field = (title, value = '') =>
     '<label>' +
@@ -2462,14 +2751,12 @@ export function init() {
     esc(label) +
     '</label>';
   function complete(work) {
-    if (work.waiting || work.issue || work.question || work.result || !editable(current)) return;
-    const previous = work.rounds?.at(-1);
+    if (work.waiting || work.issue || work.question || work.result) return;
+    if (!canOperateWork(current, work) || work.offer) return;
+    const previous = deliveries(work).at(-1);
     const unconfirmed = (work.supplements || []).filter(
       (n) => unresolved(n) && /^需求 V\d+/.test(n.text),
     );
-    const revised =
-      previous &&
-      (previous.version !== work.version || work.feedback === '上游成果已变化，请重新核对');
     const next = current.items.filter((x) => x.waiting && inputs(current, x).includes(work));
     const later = current.items.some((x) => stage(x) > stage(work) && !x.waiting);
     const others = current.items.filter(
@@ -2492,6 +2779,19 @@ export function init() {
         '</p>' +
         (work.feedback ? '<b>修改意见</b><p>' + esc(work.feedback) + '</p>' : '') +
         '</div>' +
+        (work.feedback
+          ? inputs(current, work)
+              .filter((x) => x.result)
+              .map(
+                (x) =>
+                  '<details><summary>上游产物 · ' +
+                  esc(x.filename || x.title) +
+                  '</summary><p class="mw-note">' +
+                  esc(x.result) +
+                  '</p></details>',
+              )
+              .join('')
+          : '') +
         (work.supplements || [])
           .filter(unresolved)
           .map(
@@ -2507,12 +2807,9 @@ export function init() {
             '</p></details><p role="alert" class="wait"></p>'
           : '') +
         '<label>成果名称<input required name="filename" value="' +
-        esc(work.rounds?.at(-1)?.filename || work.title + '.md') +
-        '"></label><label>导入文本成果<input type="file" name="artifact" accept=".md,.txt,.csv,.json"></label><small role="status"></small><label>交付内容<textarea required name="text">' +
-        esc(
-          (revised ? '' : work.update || previous?.original) ||
-            (work.who === '我' ? '' : sampleResult(current, work)),
-        ) +
+        esc(previous?.filename || work.title + '.md') +
+        '"></label><label>导入文本成果<input type="file" name="artifact" accept=".md,.txt,.csv,.json"></label><small role="status"></small><label>交付内容<textarea required name="text" placeholder="填写本次交付内容，或导入文本成果">' +
+        esc(previous || isSelfHumanWork(work) ? '' : sampleResult(current, work)) +
         '</textarea></label>' +
         (others.length
           ? '<p>等待同一步的工作交付 · ' + esc(others.map((x) => x.title).join('、')) + '</p>'
@@ -2541,16 +2838,26 @@ export function init() {
   function startLocal(task, work) {
     if (!isLocal(work) || !active(work)) return;
     work.localWorkId ??= Date.now().toString(36) + Math.random().toString(36).slice(2);
-    document.dispatchEvent(new CustomEvent('lingee:work-supplement', { detail: { task, work } }));
+    if (!syncAssignedSession(task, work))
+      document.dispatchEvent(new CustomEvent('lingee:work-supplement', { detail: { task, work } }));
   }
   function advance(t) {
     for (const work of t.items) {
       if (!ready(t, work) || !work.who || work.hold) continue;
       work.waiting = false;
       refreshBasis(t, work);
-      if (work.localWorkId && isLocal(work) && work.feedback)
-        (work.supplements ??= []).push({ text: work.brief, status: '已补充到执行' });
-      t.messages.push(['我', '「' + work.title + '」已交给' + work.who, { event: true }]);
+      if (isMachine(work.who) && work.feedback)
+        (work.supplements ??= []).push({
+          kind: '上游更新',
+          by: currentName(),
+          text: work.brief + '\n验收标准 · ' + work.criteria,
+          status: '待同步至本机',
+        });
+      t.messages.push([
+        currentName(),
+        '「' + work.title + '」已交给' + work.who,
+        { event: true, time: stamp() },
+      ]);
       startLocal(t, work);
     }
   }
@@ -2585,7 +2892,7 @@ export function init() {
   function inviteFields(members = []) {
     return (
       '<fieldset class="mw-checks"><legend>邀请成员</legend><div class="mw-check-row">' +
-      workMembers
+      otherMembers()
         .concat(agents)
         .map(
           (a) =>
@@ -2606,8 +2913,9 @@ export function init() {
       syncReview();
       return;
     }
-    if (['scope', 'relation'].includes(event.target.name)) {
+    if (['scope', 'relation', 'listStatus'].includes(event.target.name)) {
       if (event.target.name === 'scope') scope = event.target.value;
+      else if (event.target.name === 'listStatus') listStatus = event.target.value;
       else relation = event.target.value;
       const rows = entries();
       const previous = current;
@@ -2693,10 +3001,18 @@ export function init() {
       render();
       return;
     }
-    if (op === 'applyNote') {
-      const work = current.items[index],
-        note = work.supplements[k];
-      if (!isLocal(work) || !editable(current) || !active(work) || !unresolved(note)) return;
+    if (op === 'applyNote' || op === 'applyNoteDrawer') {
+      const work = current.items[op === 'applyNoteDrawer' ? drawerWork : index],
+        note = work?.supplements?.[k];
+      if (
+        !work ||
+        !note ||
+        !isLocal(work) ||
+        !canOperateWork(current, work) ||
+        !active(work) ||
+        !unresolved(note)
+      )
+        return;
       note.status = '已补充到执行';
       document.dispatchEvent(
         new CustomEvent('lingee:work-supplement', { detail: { task: current, work, note } }),
@@ -2707,11 +3023,12 @@ export function init() {
     if (op === 'ack' || op === 'take') {
       const work = current.items[index],
         note = work.supplements[k];
-      note.status = op === 'ack' ? '成员已知悉' : '成员已带入会话';
+      const mine = canOperateWork(current, work);
+      note.status = mine ? '本人已知悉' : op === 'ack' ? '成员已知悉' : '成员已带入会话';
       current.messages.push([
-        work.who,
-        '模拟反馈 · ' + note.status + '「' + work.title + '」',
-        { event: true },
+        mine ? currentName() : work.who,
+        (mine ? '' : '模拟反馈 · ') + note.status + '「' + work.title + '」',
+        { event: true, time: stamp() },
       ]);
       save();
       return;
@@ -2750,7 +3067,7 @@ export function init() {
       return;
     }
     if (op === 'clearFilters') {
-      query = scope = relation = '';
+      query = scope = relation = listStatus = '';
       current = firstEntry(entries())?.t;
       detail = false;
       focusWork = -1;
@@ -2869,6 +3186,12 @@ export function init() {
     const t = current,
       i = t?.items[index];
 
+    if (
+      ['start', 'updateProgress', 'handoff', 'deliver'].includes(op) &&
+      (!canOperateWork(t, i) || !active(i) || i.offer)
+    )
+      return;
+    if (['review', 'revise', 'transfer'].includes(op) && !editable(t)) return;
     if (op === 'start')
       return modal(
         '开始工作',
@@ -2882,15 +3205,19 @@ export function init() {
       );
     if (op === 'compose' && editable(t)) return compose(t);
     if (op === 'acceptIncoming' || op === 'declineIncoming') {
+      const isTransferRecipient = Boolean(t.transfer && isSelfName(t.transfer.to));
+      if (!t.incoming && !isTransferRecipient) return;
       delete t.incoming;
+      if (isTransferRecipient) delete t.transfer;
       if (op === 'acceptIncoming') {
-        delete t.owner;
+        t.owner = currentName();
+        t.ownerId = account();
         if (!detail) toast('已接手「' + t.title + '」', 'success');
       }
       t.messages.push([
-        '我',
+        currentName(),
         op === 'acceptIncoming' ? '接手任务，保留已有分工' : '退回负责人邀请',
-        { event: true },
+        { event: true, time: stamp() },
       ]);
       save();
       return;
@@ -2917,7 +3244,7 @@ export function init() {
         '<b>' +
           esc(i.title) +
           '</b>' +
-          picker('who', '接手方') +
+          picker('who', '接手方', '') +
           field(
             '交接说明',
             [
@@ -2933,13 +3260,15 @@ export function init() {
         '确认转交',
       );
     if (op === 'receive' || op === 'cancelOffer' || op === 'rejectOffer') {
+      if (!i?.offer || t.done || t.transfer || !active(i)) return;
       const to = i.offer.to;
+      if (op === 'cancelOffer' ? !isWorkMine(i) : !isSelfName(to)) return;
       if (op === 'receive') changeWorker(t, i, to, i.offer.note);
       else
         t.messages.push([
-          '我',
-          (op === 'cancelOffer' ? '撤回转交' : '模拟退回') + ' · ' + i.title,
-          { event: true },
+          currentName(),
+          (op === 'cancelOffer' ? '撤回转交' : '退回转交') + ' · ' + i.title,
+          { event: true, time: stamp() },
         ]);
       delete i.offer;
       save();
@@ -3012,20 +3341,14 @@ export function init() {
         '<b>' +
           esc(t.title) +
           '</b>' +
-          choose(workMembers, '新负责人') +
+          choose(otherMembers(), '新负责人') +
           field('交接说明', t.goal) +
           '<p>对方接手后负责整项任务及验收，已有分工不变。</p>',
         '发起转交',
       );
-    if (['withdraw', 'decline', 'accept'].includes(op)) {
-      const { to } = t.transfer;
+    if (op === 'withdraw' && t.transfer && isTaskOwner(t)) {
       tab = 0;
-      if (op === 'accept') t.owner = to;
-      t.messages.push([
-        op === 'withdraw' ? '我' : to,
-        op === 'accept' ? '已接手任务' : op === 'withdraw' ? '已撤回转交' : '已退回转交',
-        { event: true },
-      ]);
+      t.messages.push([currentName(), '已撤回转交', { event: true, time: stamp() }]);
       delete t.transfer;
       save();
       return;
@@ -3037,14 +3360,18 @@ export function init() {
       modal(
         req ? '新建任务' : '发起讨论',
         '<div class="mw-create">' +
-          '<input aria-label="标题" name="name" autocomplete="off" maxlength="64" placeholder="标题">' +
-          '<textarea aria-label="描述" name="text" maxlength="1200" placeholder="描述任务目标和期望的结果"></textarea>' +
+          '<label>标题<input name="name" autocomplete="off" maxlength="64" placeholder="留空时取描述首句"></label>' +
+          '<label>描述<textarea name="text" maxlength="1200" placeholder="' +
+          (req ? '描述任务目标和期望的结果' : '描述想讨论的问题') +
+          '"></textarea></label>' +
           '<p role="alert" class="wait"></p><div class="mw-fields">' +
           (req
-            ? '<label>交给谁处理<select name="who">' + assigneeOptions() + '</select></label>'
+            ? '<label>交给谁处理<select aria-label="交给谁处理" name="who">' +
+              assigneeOptions() +
+              '</select></label>'
             : '') +
           (spaces.length
-            ? '<label>所属空间<select name="space"><option value="">无空间</option>' +
+            ? '<label>所属空间<select aria-label="所属空间" name="space"><option value="">无空间</option>' +
               spaces
                 .map(
                   (x) =>
@@ -3071,7 +3398,7 @@ export function init() {
     if (op === 'invite') modal('邀请成员', inviteFields(t.members), '邀请');
     if (op === 'plan' && editable(t)) return planDialog();
     if (op === 'finish') modal('完成任务', '<p>' + esc(t.title) + '</p>', '确认完成');
-    if ((op === 'assign' || op === 'inspect') && i.waiting && !t.owner && !t.transfer) {
+    if ((op === 'assign' || op === 'inspect') && i.waiting && editable(t)) {
       mode = 'assign';
       return modal(
         '安排工作',
@@ -3084,53 +3411,57 @@ export function init() {
       );
     }
     if (op === 'inspect' || op === 'answer') {
-      if (op === 'inspect' && !i.waiting && isLocal(i) && !t.owner && !t.transfer) {
+      if (!i.waiting && isLocal(i) && !t.transfer) {
         drawerWork = index;
         render();
         root.querySelector('.mw-drawer-form textarea')?.focus();
         return;
       }
-      tab = 4;
+      tab = 6;
       detail = true;
       render();
-      if (i.question && !t.owner) root.querySelector('.mw-session textarea')?.focus();
+      if (i.question && canReplyQuestion(t, i)) root.querySelector('.mw-session textarea')?.focus();
       return;
     }
     if (op === 'deliver') complete(i);
-    if (op === 'revise')
+    if (op === 'revise') {
+      const affected = downstream(t, [i]).filter((w) => !w.waiting);
       modal(
         '退回修改',
         '<b>' +
           esc(i.title) +
-          '</b><p>' +
+          ' · 退回给' +
+          esc(workAssignee(i)) +
+          '</b>' +
+          (affected.length
+            ? '<p class="wait">「' +
+              esc(affected.map((w) => w.title).join('、')) +
+              '」将等待上游重新交付，已有产物保留为历史版。</p>'
+            : '') +
+          '<p>' +
           esc(i.result) +
           '</p><details><summary>引用部分原文</summary><label>引用原文<input name="excerpt" maxlength="300"></label></details>' +
           field('修改意见') +
           '<small role="alert"></small>',
         '确认退回',
       );
+    }
     if (op === 'review') {
       const space = resolveTaskSpace(t);
       if (space && !space.merged) {
-        const el = root.querySelector('dialog');
-        el.innerHTML =
-          '<form><header><h2>交付验收</h2>' +
-          btn('close', icon('close') + '<span>关闭</span>', 'end') +
-          '</header>' +
+        modal(
+          '交付验收',
           outputs(true) +
-          '<div class="mw-note"><b>代码合并 · ' +
-          esc(space.repo) +
-          '</b><small>' +
-          esc(space.branch + ' → ' + space.target) +
-          '（' +
-          (space.mergeMode === 'direct' ? '直接合并' : '代码平台 MR/PR') +
-          '）</small></div>' +
-          '<footer>' +
-          btn('close', '取消', 'plain') +
-          '<button type="submit" class="plain" data-review-mode="defer">暂不合并，先验收</button>' +
-          '<button type="submit" class="primary" data-review-mode="merge">验收并合并</button>' +
-          '</footer></form>';
-        if (!el.open) el.showModal();
+            '<div class="mw-note"><b>代码合并 · ' +
+            esc(space.repo) +
+            '</b><small>' +
+            esc(space.branch + ' → ' + space.target) +
+            '（' +
+            (space.mergeMode === 'direct' ? '直接合并' : '代码平台 MR/PR') +
+            '）</small></div>',
+          '验收并合并',
+          true,
+        );
         syncReview();
         return;
       }
@@ -3179,6 +3510,7 @@ export function init() {
       const content = await file.text();
       if (!content.trim()) throw Error('文件内容为空');
       form.elements.text.value = content;
+      form.elements.text.dispatchEvent(new Event('input', { bubbles: true }));
       form.elements.filename.value = file.name;
       hint.textContent = '已导入正文';
       submit.disabled = false;
@@ -3223,7 +3555,11 @@ export function init() {
         const status = isLocal(work)
           ? ['已补充到执行', '已排队', '暂不执行'][get('delivery')]
           : '待成员确认';
-        const note = { text, status: work.who === '我' ? '本人已知悉' : status, source: origin };
+        const note = {
+          text,
+          status: isSelfHumanWork(work) ? '本人已知悉' : status,
+          source: origin,
+        };
         (work.supplements ??= []).push(note);
         if (isLocal(work)) {
           work.localWorkId ??= Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -3240,29 +3576,34 @@ export function init() {
     }
     if (form.matches('.mw-drawer-form')) {
       const w = t?.items[drawerWork];
-      if (!w || !text || !editable(t) || !isLocal(w) || !active(w)) return;
+      if (!w || !text || !canOperateWork(t, w) || !isLocal(w) || !active(w)) return;
       const agentName = w.who || '智能体';
+      const now = stamp();
+      let replyText = '';
       w.chat ??= [];
-      w.chat.push(['我', text, stamp()]);
+      w.chat.push(['我', text, now]);
       if (w.question) {
-        t.messages.push([w.who, w.question], ['我', text]);
+        t.messages.push([w.who, w.question], [currentName(), text, { time: now }]);
         w.question = '';
-        w.chat.push([agentName, '已收到你的确认，继续推进「' + w.title + '」。', stamp()]);
+        replyText = '已收到你的确认，继续推进「' + w.title + '」。';
       } else {
-        w.chat.push([
-          agentName,
-          '已收到补充指令，将在当前「' + w.title + '」执行中按此调整。',
-          stamp(),
-        ]);
+        replyText = '已收到补充指令，将在当前「' + w.title + '」执行中按此调整。';
       }
+      w.chat.push([agentName, replyText, now]);
+      w.localWorkId ??= Date.now().toString(36) + Math.random().toString(36).slice(2);
+      document.dispatchEvent(
+        new CustomEvent('lingee:work-updated', {
+          detail: { task: t, work: w, revision: '', prompt: text, response: replyText },
+        }),
+      );
       save();
       root.querySelector('.mw-drawer-form textarea')?.focus();
       return;
     }
     if (form.matches('.mw-session')) {
-      if (!text || t.done || i.result) return;
+      if (!text || t.done || i.result || !canReplyQuestion(t, i)) return;
       if (i.question) {
-        t.messages.push([i.who, i.question], ['我', text]);
+        t.messages.push([i.who, i.question], [currentName(), text, { time: stamp() }]);
         i.question = '';
       }
       tab = 1;
@@ -3275,15 +3616,21 @@ export function init() {
     if (form.matches('.mw-chat')) {
       if (!text || t.done) return;
       const { target, reply } = drafts.get(t) || {};
-      t.messages.push(['我', target ? '@' + target + ' ' + text : text, { reply, time: stamp() }]);
+      const sender = currentName();
+      t.messages.push([
+        sender,
+        target ? '@' + target + ' ' + text : text,
+        { reply, time: stamp() },
+      ]);
       const route = get('route');
-      if (target && route && editable(t)) {
+      if (target && route) {
         const source = t.messages.length - 1;
-        if (route === 'start') {
+        if (route === 'start' && editable(t)) {
+          if (!isMachine(target)) ensureTaskOwner(t);
           const start = t.items.find(active);
           const step = start ? stage(start) : t.items.length ? stage(t.items.at(-1)) + 1 : 0;
           const work = {
-            ...item(text.slice(0, 48), target),
+            ...item(text.slice(0, 48), normalizeAssignee(target)),
             brief: text,
             sourceMessage: source,
             stage: step,
@@ -3294,35 +3641,12 @@ export function init() {
           t.items.splice(at < 0 ? t.items.length : at, 0, work);
           t.requirement = true;
           advance(t);
-          inboxAddMyWorkMention({
-            toName: target,
-            fromName: cvCurrentUserName() || '我',
-            taskTitle: t.title,
-            taskCode: t.code || '',
-            messageIndex: source,
-            text,
-            isAction: true,
-          });
-          toast('已通知 ' + target + ' 并加入其「待处理」', 'success');
-        } else {
-          const w = t.items[Number(route)];
-          if (w && active(w) && w.who === target) {
-            const note = { source, text, status: isLocal(w) ? '已补充到执行' : '待成员确认' };
-            (w.supplements ??= []).push(note);
-            if (isLocal(w)) {
-              w.localWorkId ??= Date.now().toString(36);
-              document.dispatchEvent(
-                new CustomEvent('lingee:work-supplement', { detail: { task: t, work: w, note } }),
-              );
-            }
-            t.messages.push([
-              target,
-              '已收到，已将补充要求同步到「' + w.title + '」。',
-              { time: stamp(), reply: text },
-            ]);
+          if (isMachine(target)) {
+            toast('已由本机「' + target + '」开始执行', 'success');
+          } else {
             inboxAddMyWorkMention({
               toName: target,
-              fromName: cvCurrentUserName() || '我',
+              fromName: sender,
               taskTitle: t.title,
               taskCode: t.code || '',
               messageIndex: source,
@@ -3330,6 +3654,47 @@ export function init() {
               isAction: true,
             });
             toast('已通知 ' + target + ' 并加入其「待处理」', 'success');
+          }
+        } else if (route !== 'start') {
+          const w = t.items[Number(route)];
+          const matched =
+            w &&
+            active(w) &&
+            (isMachine(target)
+              ? w.who === target && isLocal(w)
+              : w.who === target || (isMachine(w.who) && workOwnerName(w) === target));
+          if (matched) {
+            const note = { source, text, status: isLocal(w) ? '已补充到执行' : '待成员确认' };
+            (w.supplements ??= []).push(note);
+            if (isLocal(w)) {
+              w.localWorkId ??= Date.now().toString(36);
+              document.dispatchEvent(
+                new CustomEvent('lingee:work-supplement', { detail: { task: t, work: w, note } }),
+              );
+              t.messages.push([
+                target,
+                '已收到，已将补充要求同步到本机「' + w.title + '」执行。',
+                { time: stamp(), reply: text, localAgentBy: sender },
+              ]);
+              toast('已将补充要求同步到本机「' + target + '」执行', 'success');
+            } else {
+              ensureTaskOwner(t);
+              t.messages.push([
+                target,
+                '已收到，已将补充要求挂入「' + w.title + '」待确认。',
+                { time: stamp(), reply: text },
+              ]);
+              inboxAddMyWorkMention({
+                toName: target,
+                fromName: sender,
+                taskTitle: t.title,
+                taskCode: t.code || '',
+                messageIndex: source,
+                text,
+                isAction: true,
+              });
+              toast('已通知 ' + target + ' 并加入其「待处理」', 'success');
+            }
           }
         }
       } else if (agents.includes(target) || teams.includes(target)) {
@@ -3342,7 +3707,12 @@ export function init() {
           通用应用开发团队:
             '收到。我们可以先梳理接口与页面交互方案，确认范围后按分工并行开发与验证，需要的话可直接分配给我们。',
         };
-        t.messages.push([target, advice[target], { time: stamp(), reply: text }]);
+        t.messages.push([
+          target,
+          advice[target],
+          { time: stamp(), reply: text, localAgentBy: sender },
+        ]);
+        toast('本机「' + target + '」分析完成，已自动回发到讨论', 'success');
       }
       if (!route && workMembers.includes(target)) {
         const msgIdx = t.messages.length - 1;
@@ -3389,12 +3759,13 @@ export function init() {
       if (!editable(t) || !publish(t, data, get, e.submitter, form)) return;
     }
     if (mode === 'updateProgress') {
+      if (!canOperateWork(t, i) || i.offer || !active(i)) return;
       i.update = text;
-      t.messages.push([i.who, text, { time: stamp(), reply: i.title }]);
+      t.messages.push([currentName(), text, { time: stamp(), reply: i.title }]);
     }
     if (mode === 'material') (t.materials ??= []).push(text);
     if (mode === 'start') {
-      if (!editable(t) || !active(i) || i.who !== '我' || i.offer) return;
+      if (!canOperateWork(t, i) || !active(i) || !isSelfHumanWork(i) || i.offer) return;
       if (isMachine(who)) {
         changeWorker(t, i, who, i.brief || t.goal);
         if (detail) drawerWork = index;
@@ -3402,28 +3773,53 @@ export function init() {
       } else {
         i.started = true;
         tab = 6;
-        t.messages.push(['我', '开始处理「' + i.title + '」', { event: true }]);
+        t.messages.push([
+          currentName(),
+          '开始处理「' + i.title + '」',
+          { event: true, time: stamp() },
+        ]);
       }
     }
     if (mode === 'handoff') {
-      if (who === i.who) {
+      if (!canOperateWork(t, i) || i.offer || !active(i)) return;
+      const targetWho = normalizeAssignee(who);
+      if (!targetWho || targetWho === i.who || (isSelfHumanWork(i) && isSelfName(targetWho))) {
         form.querySelector('[role=alert]').textContent = '请选择其他处理方';
         return;
       }
-      if (isMachine(who) || who === '我') changeWorker(t, i, who, text);
+      if (isMachine(targetWho) || isSelfName(targetWho)) changeWorker(t, i, targetWho, text);
       else {
-        i.offer = { to: who, note: text };
-        t.messages.push(['我', '邀请' + who + '接手「' + i.title + '」', { event: true }]);
+        ensureTaskOwner(t);
+        i.offer = { to: targetWho, note: text };
+        t.messages.push([
+          currentName(),
+          '邀请' + targetWho + '接手「' + i.title + '」',
+          { event: true, time: stamp() },
+        ]);
+        inboxAddMyWorkMention({
+          toName: targetWho,
+          fromName: currentName(),
+          taskTitle: t.title,
+          taskCode: t.code || '',
+          messageIndex: t.messages.length - 1,
+          text: '邀请你接手「' + i.title + '」：' + text,
+          isAction: true,
+        });
       }
     }
     if (mode === 'transfer') {
+      ensureTaskOwner(t);
       tab = 0;
       t.transfer = { to: who, note: text };
-      t.messages.push(['我', '申请转交给' + who + ' · ' + text, { event: true }]);
+      t.messages.push([
+        currentName(),
+        '申请转交给' + who + ' · ' + text,
+        { event: true, time: stamp() },
+      ]);
     }
     if (mode === 'deliver') {
-      if (i.waiting || i.question || i.issue || i.result || !editable(t)) return;
-      if (i.feedback && text === i.rounds?.at(-1)?.original) {
+      if (!canOperateWork(t, i) || i.offer || !active(i) || i.question || i.issue) return;
+      if (i.feedback && text === deliveries(i).at(-1)?.original) {
         const error = form.querySelector('[role=alert]');
         error.textContent = '与已退回的成果相同，请更新后再交付';
         error.scrollIntoView({ block: 'center' });
@@ -3431,6 +3827,8 @@ export function init() {
       }
       const next = get('next');
       if (next === 'new') {
+        const nextWho = normalizeAssignee(who);
+        if (nextWho && !isMachine(nextWho) && !isSelfName(nextWho)) ensureTaskOwner(t);
         const pos = t.items.findIndex((x) => x.waiting && stage(x) === stage(i) + 1);
         if (pos >= 0)
           for (const x of t.items)
@@ -3439,18 +3837,29 @@ export function init() {
               x.stage++;
             }
         t.items.splice(pos < 0 ? t.items.length : pos, 0, {
-          ...item(get('work'), who),
+          ...item(get('work'), nextWho),
           stage: stage(i) + 1,
           waiting: true,
           criteria: t.spec?.criteria,
         });
       } else if (next.startsWith('pick-')) {
+        const nextWho = normalizeAssignee(who);
+        if (nextWho && !isMachine(nextWho) && !isSelfName(nextWho)) ensureTaskOwner(t);
         const target = t.items[Number(next.slice(5))];
-        Object.assign(target, { who, assignedBy: account(), hold: false });
-        t.messages.push([i.who, '指定' + who + '处理「' + target.title + '」', { event: true }]);
+        Object.assign(target, {
+          who: nextWho,
+          assignedBy: account(),
+          assignedByName: currentName(),
+          hold: false,
+        });
+        t.messages.push([
+          i.who,
+          '指定' + workAssignee(target) + '处理「' + target.title + '」',
+          { event: true, time: stamp() },
+        ]);
       } else if (next === 'hold') {
         for (const x of t.items) if (x.waiting && stage(x) === stage(i) + 1) x.hold = true;
-        t.messages.push([i.who, '下一步交回负责人安排', { event: true }]);
+        t.messages.push([i.who, '下一步交回负责人安排', { event: true, time: stamp() }]);
       }
       if (get('ackVersion'))
         for (const n of i.supplements || [])
@@ -3461,6 +3870,8 @@ export function init() {
       i.filename = get('filename') || i.title + '.md';
       i.version ??= version(t);
       delete i.offer;
+      if (i.feedback && isLocal(i))
+        (i.chat ??= []).push([i.who, '已重新交付 · ' + i.filename, stamp()]);
       delete i.feedback;
       const sub = workItemBranch(t, i);
       const space = resolveTaskSpace(t);
@@ -3469,11 +3880,15 @@ export function init() {
         i.mergedToTask = true;
         t.messages.push([i.who, '已交付「' + i.title + '」，并行子分支已合回任务分支']);
       } else {
-        t.messages.push([i.who, '已交付「' + i.title + '」']);
+        t.messages.push([
+          isLocal(i) ? currentName() + ' · ' + i.who : i.who,
+          '已交付「' + i.title + '」',
+        ]);
       }
       tab = t.items.every((w) => w.result) ? 3 : 0;
     }
     if (mode === 'revise') {
+      if (!editable(t) || !i?.result) return;
       if (!i.result.includes(get('excerpt'))) {
         form.querySelector('details').open = true;
         form.querySelector('[role=alert]').textContent = '请引用当前成果中的原文';
@@ -3489,17 +3904,53 @@ export function init() {
         comment: text,
       });
       i.feedback = text;
-      i.chat ??= [];
-      i.chat.push([i.who, '上次交付 · ' + i.result], ['我', '修改意见 · ' + text]);
+      if (isMachine(i.who)) {
+        (i.supplements ??= []).push({
+          kind: '验收退回',
+          by: currentName(),
+          status: '待同步至本机',
+          text: '修改意见 · ' + text + '\n上次交付 · ' + i.result,
+        });
+      } else {
+        i.chat ??= [];
+        i.chat.push(
+          [i.who, '上次交付 · ' + i.result],
+          [currentName(), '修改意见 · ' + text, stamp()],
+        );
+      }
+      i.update = '';
       i.result = '';
-      invalidate(t, new Set([i]));
-      t.messages.push(['我', '退回「' + i.title + '」给' + i.who + '，' + text]);
+      syncAssignedSession(t, i);
+      const reset = invalidate(t, new Set([i]));
+      t.messages.push([
+        currentName(),
+        '退回「' +
+          i.title +
+          '」给' +
+          workAssignee(i) +
+          '，' +
+          text +
+          (reset.length ? ' · 等待重交：' + reset.map((w) => w.title).join('、') : ''),
+        { event: true, time: stamp() },
+      ]);
+      if (!isWorkMine(i)) {
+        ensureTaskOwner(t);
+        inboxAddMyWorkMention({
+          toName: workOwnerName(i),
+          fromName: currentName(),
+          taskTitle: t.title,
+          taskCode: t.code || '',
+          messageIndex: t.messages.length - 1,
+          text: '已退回「' + i.title + '」：' + text,
+          isAction: true,
+        });
+      }
       tab = 6;
     }
     if (mode === 'review') {
-      if (!form.checkValidity() || state(t) !== '待验收') return;
+      if (!editable(t) || !form.checkValidity() || state(t) !== '待验收') return;
       t.done = true;
-      t.messages.push(['我', '验收通过']);
+      t.messages.push([currentName(), '验收通过', { event: true, time: stamp() }]);
       tab = 3;
       const space = resolveTaskSpace(t);
       if (e.submitter?.dataset?.reviewMode === 'merge' && space && !space.merged) {
@@ -3515,22 +3966,25 @@ export function init() {
       const spaceKey = mode === 'create' ? get('space') : '';
       if (!text && !get('name')) {
         form.querySelector('[role=alert]').textContent = '填写标题或描述';
+        form.elements.namedItem('name').focus();
         return;
       }
       const title = get('name') || text.split(/[。！？\n]/)[0].slice(0, 48) || text.slice(0, 48);
       current = record(title, text || title, [], [], [], {
         code: 'T' + String(Date.now()).slice(-6),
+        owner: currentName(),
+        ownerId: account(),
         ...(spaceKey ? { spaceKey } : {}),
       });
       tasks.unshift(current);
       detail = true;
       tab = 1;
       current.requirement = mode === 'create';
-      scope = query = relation = '';
+      scope = query = relation = listStatus = '';
       if (get('criteria')) current.criteria = get('criteria');
       if (who) {
         current.items.push({
-          ...item(current.title, who),
+          ...item(current.title, normalizeAssignee(who)),
           brief: current.goal,
           waiting: true,
         });
@@ -3543,11 +3997,15 @@ export function init() {
       const invited = data.getAll('invite');
       current.members = [...(current.members || []), ...invited];
       if (invited.length)
-        current.messages.push(['我', '邀请了' + invited.join('、'), { event: true }]);
+        current.messages.push([
+          currentName(),
+          '邀请了' + invited.join('、'),
+          { event: true, time: stamp() },
+        ]);
     }
     if (mode === 'finish') {
       t.done = true;
-      t.messages.push(['我', '已完成需求', { event: true }]);
+      t.messages.push([currentName(), '已完成需求', { event: true, time: stamp() }]);
     }
     if (mode === 'plan') {
       const selected = data.getAll('steps');
@@ -3555,28 +4013,32 @@ export function init() {
         form.querySelector('[role=alert]').textContent = '请勾选步骤并填写工作内容';
         return;
       }
+      ensureTaskOwner(t);
       const first = t.items.length ? stage(t.items.at(-1)) + 1 : 0;
       selected.forEach((k, j) =>
         t.items.push({
-          ...item(get('title' + k), get('person' + k)),
+          ...item(get('title' + k), normalizeAssignee(get('person' + k))),
           stage: first + j,
           waiting: true,
         }),
       );
       t.requirement = true;
       t.messages.push([
-        '我',
+        currentName(),
         '预设步骤 · ' + selected.map((k) => get('title' + k)).join(' → '),
-        { event: true },
+        { event: true, time: stamp() },
       ]);
       advance(t);
       tab = 0;
     }
     if (mode === 'assign') {
+      const targetWho = normalizeAssignee(who);
+      if (targetWho && !isMachine(targetWho) && !isSelfName(targetWho)) ensureTaskOwner(t);
       Object.assign(i, {
         title: get('work'),
-        who,
+        who: targetWho,
         assignedBy: account(),
+        assignedByName: currentName(),
         brief: text,
         baseBody: t.spec?.body || t.goal,
         instructions: text.replace(t.spec?.body || t.goal, '').trim(),
@@ -3587,6 +4049,8 @@ export function init() {
     }
     if (mode === 'add') {
       t.requirement = true;
+      const targetWho = normalizeAssignee(who);
+      if (targetWho && !isMachine(targetWho) && !isSelfName(targetWho)) ensureTaskOwner(t);
       const last = t.items.at(-1);
       const step =
         get('next') === 'now'
@@ -3597,7 +4061,7 @@ export function init() {
       const position = t.items.findIndex((w) => stage(w) > step);
       index = position < 0 ? t.items.length : position;
       t.items.splice(index, 0, {
-        ...item(get('work'), who === '稍后指定' ? '' : who),
+        ...item(get('work'), targetWho),
         brief: text,
         baseBody: t.spec?.body || t.goal,
         extraCriteria: get('criteria') === (t.spec?.criteria || t.criteria) ? '' : get('criteria'),
@@ -3628,7 +4092,7 @@ export function init() {
       picks.forEach((j) => t.messages.push(['我 · 引用自销售订单额度校验方案', samples[j]]));
       tab = 1;
     }
-    if (['transfer', 'accept', 'review', 'revise', 'deliver'].includes(mode)) {
+    if (['transfer', 'accept', 'review', 'revise', 'deliver', 'compose'].includes(mode)) {
       for (const work of current.items)
         if (work.localWorkId && isLocal(work))
           document.dispatchEvent(
@@ -3636,7 +4100,6 @@ export function init() {
               detail: {
                 task: current,
                 work,
-                revision: mode === 'revise' && work === i ? text : '',
               },
             }),
           );
