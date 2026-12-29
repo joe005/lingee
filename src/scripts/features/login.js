@@ -96,9 +96,14 @@ export function getLoginAccount(){ return getAuthedUser() || ''; }
    其他账号不显示入口，直接用地址或旧链接打开也会被退回默认页面。 */
 var RESTRICTED_MENU_PERSON_ID='p01';
 export function canAccessRestrictedMenus(){ return getLoginPersonId()===RESTRICTED_MENU_PERSON_ID; }
+/* 「我的工作」当前仅开放给吴宏超（p22）与张工（p01）；其他账号隐藏入口并拦截直链。 */
+var MY_WORK_PERSON_IDS=['p22','p01'];
+export function canAccessMyWork(){ return MY_WORK_PERSON_IDS.indexOf(getLoginPersonId())>=0; }
 function applyRestrictedMenuAccess(){
   var allowed=canAccessRestrictedMenus();
   document.querySelectorAll('[data-platform-nav="factory"],#cvTabNav [data-cvview="members"],#cvTabNav [data-cvview="config"]').forEach(function(item){ item.classList.toggle('hidden',!allowed); });
+  var myWorkAllowed=canAccessMyWork();
+  document.querySelectorAll('[data-nav-view="my-work"]').forEach(function(item){ item.classList.toggle('hidden',!myWorkAllowed); });
 }
 export function getPlatformIdentity(){
   var personId=getLoginPersonId();

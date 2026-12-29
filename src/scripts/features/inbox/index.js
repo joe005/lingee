@@ -3,6 +3,7 @@ import { CV_PROJECTS, CV_WORKSPACES } from '../collab/data.js';
 import { tkGetTasks, tkGetStatusName, tkGetPriorityName, tkGetPerson, tkCanViewTask } from '../tasks-v2/data.js';
 import { openTaskDetail } from '../tasks-v2/index.js';
 import { inboxItems as allInboxItems, inboxPersist, inboxReload, inboxAddFromTaskChange, inboxAddTaskStageStartedNotice } from './data.js';
+import { canAccessMyWork } from '../login.js';
 
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -20,7 +21,7 @@ let selected = '';
 let menuKey = '';
 let panelTab = 'all';
 const filters = {unread:false,status:'',priority:'',actor:''};
-const inboxItems = () => allInboxItems().filter((item) => !item.issue_id || tkCanViewTask(tkGetTasks().find((task) => String(task.id) === String(item.issue_id))));
+const inboxItems = () => allInboxItems().filter((item) => (!item.my_work || canAccessMyWork()) && (!item.issue_id || tkCanViewTask(tkGetTasks().find((task) => String(task.id) === String(item.issue_id)))));
 const taskOf = (item) => tkGetTasks().find((task) => String(task.id) === String(item.issue_id));
 const projectOf = (task) => CV_PROJECTS.find((project) => project.id === task?.project);
 const relative = (date) => {
@@ -195,6 +196,7 @@ export function initInbox() {
     closePanel();
     renderInbox();
     if (item.my_work) {
+      if (!canAccessMyWork()) return;
       showView('my-work');
       setNavActive('我的工作');
       document.dispatchEvent(new CustomEvent('lingee:my-work-open', { detail: item.my_work }));

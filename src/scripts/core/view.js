@@ -2,6 +2,7 @@ import { $, $$, focusAtEnd } from './dom.js';
 import { appDd } from '../features/attach-app.js';
 import { closeAll } from '../features/dropdown.js';
 import { withBase } from './base-path.js';
+import { canAccessMyWork } from '../features/login.js';
 /* 视图切换、侧边栏导航、首页卡片、Logo 回首页
    拆分自 src/scripts/main.js，逻辑逐行保留；副作用集中在下方 init* 函数里，
    由 main.js 按拆分前的原始顺序调用。 */
@@ -72,6 +73,10 @@ function setUrlState(path){
   try{history.replaceState(null,'',withBase(path));localStorage.setItem('lingeeUrlState',path)}catch(e){}
 }
 function showView(which,{cosmicApp=false,cosmicFormEdit=false}={}){
+  if(which==='my-work' && !canAccessMyWork()){
+    which='newtask';
+    setNavActive('新任务');
+  }
   viewChat.classList.toggle('cosmic-app-session',which==='chat'&&cosmicApp);
   viewChat.classList.toggle('cosmic-form-edit',which==='chat'&&cosmicFormEdit);
   /* 兼容仍调用 tasks 的旧入口：任务统一留在协作开发容器内。 */

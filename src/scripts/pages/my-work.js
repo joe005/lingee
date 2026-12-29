@@ -6,6 +6,8 @@ import runningDot from '../../assets/figma/task-board/running-dot.svg';
 import doneDot from '../../assets/figma/task-board/done-dot.svg';
 import { initSelectDropdowns } from '../core/select-dropdown.js';
 import { toast } from '../core/toast.js';
+import { showView, setNavActive } from '../core/view.js';
+import { canAccessMyWork } from '../features/login.js';
 import { cvCurrentUserName } from '../features/collab/data.js';
 import {
   inboxAddMyWorkMention,
@@ -469,6 +471,10 @@ export function init() {
   }
   bindLegacy();
   document.addEventListener('lingee:auth-changed', () => {
+    if (!canAccessMyWork() && root && !root.classList.contains('hidden')) {
+      showView('newtask');
+      setNavActive('新任务');
+    }
     tasks = readTasks();
     quickPanel = '';
     drawerWork = -1;
@@ -2249,7 +2255,7 @@ export function init() {
     save();
   });
   document.addEventListener('lingee:my-work-open', ({ detail: payload }) => {
-    if (!payload) return;
+    if (!payload || !canAccessMyWork()) return;
     tasks = readTasks();
     const hit =
       tasks.find((t) => (payload.code && t.code === payload.code) || t.title === payload.title) ||
