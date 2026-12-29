@@ -17,7 +17,7 @@ export function ldReadAll() {
 /* 某个人上报的本机状态；不传时为当前登录人 */
 export function ldStateOf(userId) {
   var row = ldReadAll()[userId || tkCurrentUserId() || 'guest'] || {};
-  var mine = Object.assign({}, row, { auths: row.auths || {}, bindings: row.bindings || {}, repoBindings: row.repoBindings || {}, scopeBindings:row.scopeBindings || {}, spaceDirs:row.spaceDirs || {}, knownHosts: row.knownHosts || [], checks: row.checks || null, gitMissing: !!row.gitMissing, netDown: !!row.netDown });
+  var mine = Object.assign({}, row, { auths: row.auths || {}, bindings: row.bindings || {}, repoBindings: row.repoBindings || {}, repoAccounts: row.repoAccounts || {}, scopeBindings:row.scopeBindings || {}, spaceDirs:row.spaceDirs || {}, knownHosts: row.knownHosts || [], checks: row.checks || null, gitMissing: !!row.gitMissing, netDown: !!row.netDown });
   /* 旧空间绑定按旧仓库迁入，保留路径；不会把旧目录误绑到新覆盖的仓库。 */
   if (!mine.repoBindingsMigrated) {
     Object.keys(mine.bindings).forEach(function (id) {
@@ -115,26 +115,43 @@ export function ldSpaceRepoCachePath(dirPath, repoKey) { return dirPath + '/.lin
 export function ldDefaultSpaceDir(name) { return LD_WORKSPACE_ROOT + '/' + (String(name || '空间').trim().replace(/[\\/:*?"<>|\s]+/g, '-') || '空间'); }
 export function ldSpaceDir(spaceId, wsId, userId) {
   var mine = ldStateOf(userId), saved = mine.spaceDirs[ldSpaceDirKey(spaceId, wsId)];
-  if (saved) return Object.assign({ legacy:false, autoCleanWorktree:false }, saved);
+  if (saved) return Object.assign({ legacy:false, autoCleanWorktree:false, previousDirs:[] }, saved);
   /* 兼容：此前按仓库初始化过的空间，取该空间任一已绑定仓库的目录作为空间目录展示 */
   var project = tkProjectById(spaceId);
   var legacy = project ? buildRepoList(project, wsId || '').repositories.map(function (r) {
     return mine.repoBindings[ldBindingKey(ldEnvironmentId({ repo:r.repo, baseBranch:r.baseBranch, name:r.name, spaceId:spaceId, workspaceId:wsId || '' }), userId)];
   }).find(Boolean) : null;
-  return legacy ? { path:legacy.path, mode:legacy.mode, initializedAt:legacy.initializedAt || legacy.syncedAt, legacy:true } : null;
+  return legacy ? { path:legacy.path, mode:legacy.mode, initializedAt:legacy.initializedAt || legacy.syncedAt, legacy:true, previousDirs:[] } : null;
+}
+/* 空间本机进行中执行数量：更换目录时用于二次确认（不硬拦截） */
+export function ldSpaceLocalActiveCount(spaceId, wsId) {
+  return tkGetTasks().filter(function (task) { return task.repoSnapshot && task.project === spaceId && (task.workspaceId || '') === (wsId || '') && !['done', 'cancelled'].includes(task.status); }).length;
 }
 export function ldSpaceDirChangeError(spaceId, wsId) {
-  return tkGetTasks().some(function (task) { return task.repoSnapshot && task.project === spaceId && (task.workspaceId || '') === (wsId || '') && !['done', 'cancelled'].includes(task.status); })
+  return ldSpaceLocalActiveCount(spaceId, wsId) > 0
     ? '该空间还有进行中的任务，请完成后再更改本机目录' : '';
+}
+function spaceDisplayNameByKey(dirKey) {
+  try {
+    var pair = JSON.parse(dirKey);
+    var p = tkProjectById(pair[0]);
+    if (!p) return '其他空间';
+    var ws = pair[1] ? (p.workspaces || []).find(function (w) { return w.id === pair[1]; }) : null;
+    return ws?.name || p.name || '其他空间';
+  } catch (e) { return '其他空间'; }
+}
+export function ldSpaceDirOwner(spaceId, wsId, path, platform) {
+  var normalized = ldNormalizeDirPath(path, platform);
+  var mine = ldMine(), key = ldSpaceDirKey(spaceId, wsId);
+  var hit = Object.keys(mine.spaceDirs).find(function (other) { return other !== key && ldSameDirPath(mine.spaceDirs[other].path, normalized, platform); });
+  return hit ? spaceDisplayNameByKey(hit) : '';
 }
 export function ldCheckSpaceDir(spaceId, wsId, path, platform) {
   var normalized = ldNormalizeDirPath(path, platform);
-  var current = ldSpaceDir(spaceId, wsId);
-  if (current && !ldSameDirPath(current.path, normalized, platform)) { var busy = ldSpaceDirChangeError(spaceId, wsId); if (busy) return busy; }
   var pathError = ldValidateDirPath(normalized, platform);
   if (pathError) return pathError;
-  var mine = ldMine(), key = ldSpaceDirKey(spaceId, wsId);
-  if (Object.keys(mine.spaceDirs).some(function (other) { return other !== key && ldSameDirPath(mine.spaceDirs[other].path, normalized, platform); })) return '该目录已被其他空间使用，请选择其他目录';
+  var owner = ldSpaceDirOwner(spaceId, wsId, normalized, platform);
+  if (owner) return '该目录已被「' + owner + '」使用，请选择其他目录';
   if (/conflict/i.test(normalized)) return '目录里已有同名文件，未覆盖；请移走或改名后重试';
   return '';
 }
@@ -142,44 +159,85 @@ export function ldBindSpaceDir(spaceId, wsId, path, mode, autoCleanWorktree, pla
   var normalized = ldNormalizeDirPath(path, platform);
   var error = ldCheckSpaceDir(spaceId, wsId, normalized, platform);
   if (error) return error;
-  var mine = ldMine();
-  mine.spaceDirs[ldSpaceDirKey(spaceId, wsId)] = { path:normalized, mode:mode, autoCleanWorktree:!!autoCleanWorktree, initializedAt:ldNow() };
+  var mine = ldMine(), key = ldSpaceDirKey(spaceId, wsId);
+  var prev = mine.spaceDirs[key] || ldSpaceDir(spaceId, wsId);
+  var previousDirs = Array.isArray(prev?.previousDirs) ? prev.previousDirs.slice() : [];
+  if (prev?.path && !ldSameDirPath(prev.path, normalized, platform) && !previousDirs.some(function (p) { return ldSameDirPath(p, prev.path, platform); })) {
+    previousDirs.push(prev.path);
+  }
+  previousDirs = previousDirs.filter(function (p) { return !ldSameDirPath(p, normalized, platform); });
+  mine.spaceDirs[key] = { path:normalized, mode:mode, autoCleanWorktree:!!autoCleanWorktree, previousDirs:previousDirs, initializedAt:ldNow() };
   if (!ldSaveMine(mine)) return '保存失败，请重试';
-  /* 初始化时一并检测空间现有的仓库；之后新增的仓库显示「待检测」 */
-  ldRecordChecks();
   ldRefresh(); return '';
 }
-/* 仓库的 Git 权限（只看账号、访问与推送权限，和本机目录无关；本机目录在空间一级初始化）：
-   账号未登录或凭据失效实时判断；无法连接、仓库不存在、无权访问取上次检测结果；从没检测过为「待检测」。 */
+/* 仓库显式指定的 Git 账号（为空时默认走本机凭据，2026-12-29 BG-2026-247049） */
+export function ldRepoAccount(target, userId) {
+  var mine = ldStateOf(userId), key = ldBindingKey(target, userId);
+  return key && mine.repoAccounts[key] ? mine.repoAccounts[key] : null;
+}
+export function ldSetRepoAccount(target, account) {
+  var mine = ldMine(), key = ldBindingKey(target);
+  if (!key) return false;
+  if (account) mine.repoAccounts[key] = { host:account.host || '', username:account.username || '', source:account.source || 'token', savedAt:ldNow() };
+  else delete mine.repoAccounts[key];
+  if (mine.checks?.projects && !account && ['expired', 'noaccess', 'notfound'].includes(mine.checks.projects[key])) {
+    delete mine.checks.projects[key];
+    if (mine.checks.reasons) delete mine.checks.reasons[key];
+  }
+  if (!ldSaveMine(mine)) return false;
+  ldRefresh();
+  return true;
+}
+/* 仓库 Git 账号区状态（2026-12-29 BG-2026-247049）：
+   未指定账号且未检测失败时默认展示中性灰字「默认（本机凭据）」，不再展示「未初始化」橙点；
+   仅在实际检测出故障（凭据失效 / 无写权限 / 连不上 / 仓库不存在 / 基准分支缺失 / 目录丢失 / Git 不可用 / 地址不规范）时显示原因。 */
 export function ldRepoPermission(target, userId) {
   var st = ldProjectStatus(target, userId);
+  var account = ldRepoAccount(target, userId);
   var checks = ldStateOf(userId).checks || {}, projects = checks.projects || {}, bindingKey = ldBindingKey(target, userId);
   var last = projects[bindingKey], checked = Object.prototype.hasOwnProperty.call(projects, bindingKey);
-  var key = st.invalid || st.ssh || st.key === 'git' || st.key === 'norepo' ? st.key
-    : !st.auth ? 'login' : !st.authOk ? 'expired'
-    : ['offline', 'notfound', 'noaccess'].includes(last) ? last
+  var boundExpired = !!account && !!st.auth && st.auth.expired;
+  var key = st.key === 'git' || st.invalid || st.key === 'norepo' || st.key === 'missing' ? st.key
+    : boundExpired ? 'expired'
+    : ['expired', 'noaccess', 'offline', 'notfound', 'branchmissing'].includes(last) ? last
     : st.binding && st.writeOk === false ? 'noaccess'
-    : checked ? 'ready' : 'unchecked';
-  var reason = ['invalid', 'ssh', 'git', 'norepo', 'login', 'expired'].includes(key) ? st.reason
-    : key === 'offline' || key === 'notfound' ? (checks.reasons || {})[bindingKey] || ''
-    : key === 'noaccess' ? (st.auth ? ldAuthUser(st.auth) + ' 没有该仓库的推送权限' : '没有该仓库的推送权限')
-    : key === 'unchecked' ? '还没检测过，点「检测」检查访问与推送权限' : '';
-  return { st:st, key:key, ready:key === 'ready', label:LD_STATUS_LABELS[key] || '未就绪', reason:reason };
+    : account ? (checked ? 'ready' : 'bound')
+    : checked ? 'ready' : 'default';
+  var fault = ['git', 'invalid', 'missing', 'expired', 'noaccess', 'offline', 'notfound', 'branchmissing'].includes(key);
+  var reason = ['invalid', 'git', 'norepo', 'missing', 'expired'].includes(key) ? st.reason
+    : ['offline', 'notfound', 'branchmissing'].includes(key) ? (checks.reasons || {})[bindingKey] || ''
+    : key === 'noaccess' ? (ldPushIssueText(st.binding?.pushIssue ? { pushIssue:st.binding.pushIssue, username:account?.username || (st.auth ? ldAuthUser(st.auth) : '当前账号') } : st.auth, st.info?.platform) || (account?.username || '当前账号') + ' 没有该仓库的推送权限')
+    : '';
+  var label = fault ? (LD_STATUS_LABELS[key] || '异常')
+    : account ? (account.username || '已指定账号')
+    : '默认（本机凭据）';
+  return { st:st, key:key, ready:!fault, fault:fault, account:account, label:label, reason:reason };
 }
-/* 任务所选仓库的本机就绪情况：只检查本次选中的仓库，没选的仓库缺权限也不影响启动 */
+/* 左侧「仓库」菜单与空间头像红点（2026-12-29 BG-2026-247049）：
+   取消未初始化/未指定账号/待检测红点，仅在检测出真实故障（凭据失效 / 无写权限 / 目录丢失）时亮红点。 */
+export function ldSpaceHasRepoFault(spaceId, wsId) {
+  var project = tkProjectById(spaceId);
+  if (!project) return false;
+  return buildRepoList(project, wsId || '').repositories.some(function (repo) {
+    var target = ldEnvironmentId({ repo:repo.repo, baseBranch:repo.baseBranch, name:repo.name, spaceId:spaceId, workspaceId:wsId || '' });
+    var perm = ldRepoPermission(target);
+    return ['expired', 'noaccess', 'missing'].includes(perm.key);
+  });
+}
+/* 任务所选仓库的本机就绪情况：默认静默使用默认目录与本机凭据，仅在真实故障或 Git 缺失时拦阻引导 */
 export function ldTaskRepoRows(task, userId) {
   var project = tkProjectById(task.project);
   return buildTaskRepos(task, project).map(function (repo) {
     var target = ldEnvironmentId({ repo:repo.repo, baseBranch:repo.baseBranch, name:repo.name, spaceId:task.project, workspaceId:task.workspaceId || '' });
-    return { repo:repo, target:target, status:ldProjectStatus(target, userId) };
+    return { repo:repo, target:target, status:ldProjectStatus(target, userId), perm:ldRepoPermission(target, userId) };
   });
 }
 export function ldTaskReposCheck(task, userId) {
   var rows = ldTaskRepoRows(task, userId);
   var dir = ldSpaceDir(task.project, task.workspaceId || '', userId);
-  var blocked = rows.find(function (row) { return !row.status.ready; });
-  return { rows:rows, dir:dir, ready:!!dir && !blocked,
-    reason:!dir ? '尚未在本机初始化该空间的本机目录' : blocked ? '「' + blocked.repo.name + '」' + (blocked.status.label || '未就绪') + (blocked.status.reason ? '：' + blocked.status.reason : '') : '' };
+  var blocked = rows.find(function (row) { return row.perm.fault; });
+  return { rows:rows, dir:dir, ready:!blocked,
+    reason:blocked ? '「' + blocked.repo.name + '」' + blocked.perm.label + (blocked.perm.reason ? '：' + blocked.perm.reason : '') : '' };
 }
 export function ldTaskEnvironmentId(task, userId) {
   var p = tkProjectById(task.project), mine = ldStateOf(userId);
@@ -420,7 +478,7 @@ export function ldAuthFor(host, userId) {
   return Object.assign({}, auth, { expired:auth.expired === true });
 }
 /* 账号按仓库主机自动匹配；写权限针对具体仓库，保存账号时判断不了，拉取或绑定目录时校验并记在 binding.writable 上 */
-export var LD_STATUS_LABELS = { ready:'已就绪', download:'未初始化', login:'未登录', expired:'凭据失效', noaccess:'无权访问', offline:'无法连接', mismatch:'目录不匹配', git:'Git 不可用', invalid:'地址不规范', notfound:'仓库不存在', norepo:'未配置仓库', ssh:'SSH 仓库', unchecked:'待检测', missing:'目录丢失', unused:'可清理' };
+export var LD_STATUS_LABELS = { ready:'已就绪', bound:'已指定', default:'默认（本机凭据）', download:'未初始化', login:'未登录', expired:'凭据失效', noaccess:'无写权限', offline:'连不上', branchmissing:'基准分支缺失', mismatch:'目录不匹配', git:'Git 不可用', invalid:'地址不规范', notfound:'仓库不存在', norepo:'未配置仓库', ssh:'SSH 仓库', unchecked:'待检测', missing:'目录丢失', unused:'可清理' };
 /* 状态颜色：已就绪绿，未初始化黄，地址无效、凭据失效红，其余橙 */
 export function ldStatusTone(key) { return key === 'ready' ? 'is-ok' : key === 'download' ? 'is-pending' : ['invalid', 'expired', 'notfound'].includes(key) ? 'is-danger' : ['unchecked', 'norepo', 'ssh'].includes(key) ? 'is-muted' : 'is-warn'; }
 export function ldProjectStatus(projectId, userId) {
@@ -459,7 +517,8 @@ export function ldRepoFixHint() { return '请到 Build「设置 › 工作区设
 export function ldNetCheck(info, auth) {
   if (!info?.valid || ldRemoteProtocol(info.repo) !== 'https') return null;
   if (ldMine().netDown || /offline/i.test(info.repo)) return { key:'offline', reason:'连不上 ' + info.host + '，请检查网络或代理；公司内部平台需要连接内网或 VPN' };
-  if (auth && !auth.expired && /private|missing/i.test(info.repo)) return { key:'notfound', reason:'找不到这个仓库：地址可能有误，或 ' + ldAuthUser(auth) + ' 没有访问权限。请确认地址或更换账号' };
+  if (/private|missing/i.test(info.repo)) return { key:'notfound', reason:'找不到这个仓库：地址可能有误，或当前账号没有访问权限。请确认地址或指定/更换账号' };
+  if (/missing|nonexistent/i.test(info.baseBranch || '')) return { key:'branchmissing', reason:'远端找不到基准分支 ' + info.baseBranch + '，请核对仓库基准分支配置' };
   return null;
 }
 /* 设置页和顶部提示用的状态：地址不规范实时判断；无法连接、仓库不存在取上次检测结果；未初始化读本地；其余按上次检测结果 */
@@ -572,6 +631,14 @@ export function ldSettingsHosts() {
   var hosts = ldMyDevProjects().map(function (project) { return ldRepoInfo(project); }).filter(function (info) { return info.valid; }).map(function (info) { return info.host; });
   return [...new Set(hosts.concat(Object.keys(ldMine().auths), LD_PUBLIC_HOSTS))];
 }
+function detectResultFor(info, status) {
+  if (!info || status.invalid || status.key === 'git' || status.key === 'missing') return { key:status.key, reason:status.reason || '' };
+  var net = ldNetCheck(info, status.auth);
+  if (net) return net;
+  if (status.auth && status.auth.expired) return { key:'expired', reason:status.reason || '本机保存的凭据被平台拒绝，请重新登录' };
+  if (status.binding && status.writeOk === false) return { key:'noaccess', reason:status.reason || '当前账号没有该仓库的推送权限' };
+  return { key:'ready', reason:'' };
+}
 export function ldRecordChecks(host) {
   var mine = ldMine();
   var checks = mine.checks || { projects:{}, accounts:{} };
@@ -580,9 +647,9 @@ export function ldRecordChecks(host) {
     var info = ldRepoInfo(project);
     if (host && info.host !== host) return;
     var status = ldProjectStatus(project.id);
-    var net = status.invalid || status.key === 'git' ? null : ldNetCheck(info, status.auth);
-    checks.projects[ldBindingKey(project.id)] = net ? net.key : status.key;
-    checks.reasons[ldBindingKey(project.id)] = net ? net.reason : '';
+    var res = detectResultFor(info, status);
+    checks.projects[ldBindingKey(project.id)] = res.key;
+    checks.reasons[ldBindingKey(project.id)] = res.reason;
   });
   ldSettingsHosts().forEach(function (item) { if (!host || item === host) checks.accounts[item] = ldAccountKey(item); });
   var d = new Date();
@@ -624,9 +691,9 @@ export function ldDetectRepo(target, done) {
     checks.projects = checks.projects || {};
     checks.accounts = checks.accounts || {};
     checks.reasons = checks.reasons || {};
-    var net = !info || status.invalid || status.key === 'git' ? null : ldNetCheck(info, status.auth);
-    checks.projects[key] = net ? net.key : status.key;
-    checks.reasons[key] = net ? net.reason : '';
+    var res = detectResultFor(info, status);
+    checks.projects[key] = res.key;
+    checks.reasons[key] = res.reason;
     if (info) checks.accounts[info.host] = ldAccountKey(info.host);
     var d = new Date();
     checks.checkedAt = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -683,9 +750,11 @@ export function ldPreflight(projectId, userId) {
   var hit = preflightCache.get(key);
   if (hit && Date.now() - hit.at < 3000) return hit.result;
   var status = ldProjectStatus(projectId, userId);
-  var binding = status.binding;
-  var initialized = !!status.info && !status.invalid && status.key !== 'missing' && (!!binding && status.protocolOk !== false && !ldStateOf(userId).gitMissing);
-  var result = { status:status, initialized:initialized };
+  var perm = ldRepoPermission(projectId, userId);
+  /* 2026-12-29（BG-2026-247049）：默认静默使用默认目录与本机凭据，不再因未初始化/未指定账号拦阻；
+     仅在 Git 缺失、地址不规范、目录丢失、已检测出的凭据失效或无写权限时引导处理。 */
+  var blocked = !status.info || status.invalid || status.key === 'git' || status.key === 'missing' || ['expired', 'noaccess'].includes(perm.key);
+  var result = { status:status, perm:perm, initialized:!blocked };
   preflightCache.set(key, { at:Date.now(), result:result });
   return result;
 }

@@ -4,10 +4,9 @@ import { tkCurrentStageHandlerId, tkCurrentUserId, tkGetPerson, tkProjectById, t
 import { ldTargetProject, ldTaskEnvironmentId, ldEsc, ldNow, ldPreflight, ldProjectStatus, ldRepoInfo, ldTaskReposCheck } from './core.js';
 import { ldOpenPrepDialog } from './prep-dialog.js';
 
-/* 本地开发 · 任务启动前的执行前检查。
-   按当前阶段处理人的设备状态判断（任务在处理人的电脑上执行），只读本机信息（见 core.js ldPreflight），不联网。
-   已初始化：直接执行；未初始化时，处理人本人手动开始 → 打开「准备执行环境」，配好后接着执行；
-   自动启动（阶段自动流转、保存并启动）或由别人触发 → 无人值守，转为已阻塞并写明原因，处理人在「待我处理」里点「去配置」。 */
+/* 本地开发 · 任务启动前的执行前引导（2026-12-29 BG-2026-247049）。
+   纯文档/无仓阶段直接运行；代码阶段默认静默使用默认目录与本机凭据，
+   仅在 Git 缺失、地址不规范、目录丢失、已检测出的凭据失效、无写权限或多账号无法猜选时就地引导。 */
 function ldStartStage(task) {
   var plan = Array.isArray(task.executionPlan) ? task.executionPlan : [];
   return plan.find(function (row) { return row.id === task.executionStageId; })

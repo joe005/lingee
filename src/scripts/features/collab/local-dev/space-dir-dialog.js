@@ -1,13 +1,16 @@
 import { $ } from '../../../core/dom.js';
 import { toast } from '../../../core/toast.js';
+import { requestDeleteConfirmation } from '../../../core/delete-confirm.js';
 import { tkProjectById } from '../../tasks-v2/data.js';
 import { wsById } from '../../../core/workspace-tree.js';
-import { ldBindSpaceDir, ldCheckSpaceDir, ldDefaultSpaceDir, ldDirPlaceholder, ldEnvironmentId, ldEsc, ldHide, ldNormalizeDirPath, ldRepoPermission, ldSameDirPath, ldSampleCustomDirs, ldShow, ldSpaceDir, ldSpaceDirChangeError, ldVisible } from './core.js';
-import { buildOrderedRepos, buildRepoList } from '../repository-config.js';
+import { ldBindSpaceDir, ldCheckSpaceDir, ldDefaultSpaceDir, ldDirPlaceholder, ldEsc, ldHide, ldNormalizeDirPath, ldSameDirPath, ldSampleCustomDirs, ldShow, ldSpaceDir, ldSpaceLocalActiveCount, ldVisible } from './core.js';
 
-/* 本地开发 · 空间本机目录弹窗（#ldSpaceDirOverlay）。
-   一个空间一个本机目录，默认 <本机根目录>/<空间名>，可自定义；各仓库的缓存和任务工作树都放在这个目录下，
-   仓库卡片上只做「检测」，不再逐个仓库选目录。空间还有进行中的任务时不能更改。 */
+/* 本地开发 · 独立的「更换本机目录」轻量弹窗（#ldSpaceDirOverlay，2026-12-29 BG-2026-247049）。
+   统一用于无仓、仅附仓、主仓与多仓空间；不套用「空间设置」大弹窗，不带必填 Git 账号校验。
+   保留三项保护：
+   1. 本机有进行中执行时二次确认（确认后允许更换，进行中执行在原目录完成、后续使用新目录）；
+   2. 目录已被其他空间占用时提示占用空间名并阻止保存；
+   3. 更换后在绑定记录中保留旧目录历史（previousDirs）供老任务产物预览。 */
 var form = null;
 var returnFocus = null;
 
@@ -19,14 +22,14 @@ function spaceName(spaceId, wsId) {
 export function ldOpenSpaceDirDialog(spaceId, wsId, onDone) {
   var current = ldSpaceDir(spaceId, wsId);
   var name = spaceName(spaceId, wsId), defaultPath = ldDefaultSpaceDir(name);
-  var custom = current && current.path !== defaultPath;
+  var activePath = current?.path || defaultPath;
+  var custom = !ldSameDirPath(activePath, defaultPath);
   returnFocus = document.activeElement;
-  var busy = current ? ldSpaceDirChangeError(spaceId, wsId) : '';
-  form = { spaceId:spaceId, wsId:wsId || '', name:name, defaultPath:defaultPath, current:current, dirBusy:busy,
-    mode:custom ? 'custom' : 'default', customPath:custom ? current.path : '', pickerOpen:false,
-    autoCleanWorktree:!!current?.autoCleanWorktree, error:'', onDone:onDone || null };
-  $('#ldSpaceDirTitle').textContent = current ? '空间设置' : '初始化空间';
-  $('#ldSpaceDirDone').textContent = current ? '保存' : '初始化';
+  form = { spaceId:spaceId, wsId:wsId || '', name:name, defaultPath:defaultPath, current:current, activePath:activePath,
+    mode:custom ? 'custom' : 'default', customPath:custom ? activePath : '', pickerOpen:false,
+    error:'', onDone:onDone || null };
+  $('#ldSpaceDirTitle').textContent = '更换本机目录';
+  $('#ldSpaceDirDone').textContent = '保存';
   render();
   ldShow('#ldSpaceDirOverlay');
   $('#ldSpaceDirOverlay').querySelector('input:checked')?.focus();
@@ -34,50 +37,25 @@ export function ldOpenSpaceDirDialog(spaceId, wsId, onDone) {
 function selectedPath() { return form.mode === 'custom' ? ldNormalizeDirPath(form.customPath) : form.defaultPath; }
 function sampleDirs() { return ldSampleCustomDirs(form.name); }
 function isUnchanged() {
-  return !!(form.current && ldSameDirPath(form.current.path, selectedPath()) && !!form.current.autoCleanWorktree === !!form.autoCleanWorktree && !form.current.legacy);
+  return !!(form.current && ldSameDirPath(form.current.path, selectedPath()) && !form.current.legacy)
+    || (!form.current && ldSameDirPath(form.defaultPath, selectedPath()));
 }
-function card(value, title, desc, disabled) {
-  return '<label class="ld-dir-card' + (disabled ? ' is-disabled' : '') + '"><input type="radio" name="ldSpaceDirMode" data-ld-spacedir-mode value="' + value + '"' + (form.mode === value ? ' checked' : '') + (disabled ? ' disabled' : '') + '>'
+function card(value, title, desc) {
+  return '<label class="ld-dir-card"><input type="radio" name="ldSpaceDirMode" data-ld-spacedir-mode value="' + value + '"' + (form.mode === value ? ' checked' : '') + '>'
     + '<span class="ld-dir-card-radio" aria-hidden="true"></span><span class="ld-dir-card-body"><strong>' + title + '</strong>'
     + (desc ? '<span class="ld-dir-card-desc" title="' + ldEsc(desc) + '">' + ldEsc(desc) + '</span>' : '') + '</span></label>';
 }
-function renderSpaceRepos() {
-  var project = tkProjectById(form.spaceId);
-  if (!project) return '';
-  var list = buildRepoList(project, form.wsId || '');
-  var rows = buildOrderedRepos(list);
-  if (!rows.length) return '';
-  return '<div class="ld-form-field"><label class="ld-form-label">代码仓库（' + rows.length + '）</label><div class="ld-spacedir-repos">'
-    + rows.map(function (r) {
-      var primary = r.key === list.defaultRepo || rows.length === 1;
-      var target = ldEnvironmentId({ repo: r.repo, baseBranch: r.baseBranch, name: r.name, spaceId: form.spaceId, workspaceId: form.wsId || '' });
-      var perm = ldRepoPermission(target);
-      var stateCls = perm.ready ? 'is-ready' : perm.key === 'unchecked' ? 'is-pending' : 'is-warn';
-      return '<div class="ld-spacedir-repo-row">'
-        + '<div class="ld-spacedir-repo-main">'
-        + '<div class="ld-spacedir-repo-head"><strong>' + ldEsc(r.name || r.repo) + '</strong>'
-        + (primary ? '<span class="ld-spacedir-primary">主仓库</span>' : '')
-        + '<span class="ld-spacedir-branch">' + ldEsc(r.baseBranch || 'main') + '</span></div>'
-        + '<div class="ld-spacedir-repo-url" title="' + ldEsc(r.repo) + '">' + ldEsc(r.repo) + '</div>'
-        + '</div>'
-        + '<span class="ld-spacedir-repo-state ' + stateCls + '">' + ldEsc(perm.label) + '</span>'
-        + '</div>';
-    }).join('')
-    + '</div></div>';
-}
 function render() {
   if (!form) return;
-  var dirLocked = !!form.dirBusy;
   var customDesc = ldNormalizeDirPath(form.customPath) || '输入或选择已有项目目录';
-  $('#ldSpaceDirBody').innerHTML = renderSpaceRepos()
-    + '<div class="ld-form-field"><label class="ld-form-label">本机代码目录</label><div class="ld-dir-cards" role="radiogroup" aria-label="本机目录">'
-    + card('default', '默认目录', form.defaultPath, dirLocked) + card('custom', '自定义目录', customDesc, dirLocked) + '</div>'
+  $('#ldSpaceDirBody').innerHTML = '<div class="ld-form-field"><label class="ld-form-label">本机目录</label><div class="ld-dir-cards" role="radiogroup" aria-label="本机目录">'
+    + card('default', '默认目录', form.defaultPath) + card('custom', '自定义目录', customDesc) + '</div>'
     + (form.mode === 'custom'
       ? '<div class="ld-dir-custom-row">'
-        + '<input type="text" class="ld-input ld-dir-path-input" id="ldSpaceDirPath" aria-label="自定义目录路径" placeholder="' + ldEsc(ldDirPlaceholder()) + '" value="' + ldEsc(form.customPath) + '" spellcheck="false" autocomplete="off"' + (form.error ? ' aria-invalid="true"' : '') + (dirLocked ? ' disabled' : '') + '>'
-        + '<button type="button" class="ld-btn ld-dir-browse-btn" data-ld-spacedir-browse aria-expanded="' + (form.pickerOpen ? 'true' : 'false') + '"' + (dirLocked ? ' disabled' : '') + '>选择文件夹</button>'
+        + '<input type="text" class="ld-input ld-dir-path-input" id="ldSpaceDirPath" aria-label="自定义目录路径" placeholder="' + ldEsc(ldDirPlaceholder()) + '" value="' + ldEsc(form.customPath) + '" spellcheck="false" autocomplete="off"' + (form.error ? ' aria-invalid="true"' : '') + '>'
+        + '<button type="button" class="ld-btn ld-dir-browse-btn" data-ld-spacedir-browse aria-expanded="' + (form.pickerOpen ? 'true' : 'false') + '">选择文件夹</button>'
         + '</div>'
-        + (form.pickerOpen && !dirLocked
+        + (form.pickerOpen
           ? '<div class="ld-dir-picker-panel" role="group" aria-label="可选演示文件夹">'
             + sampleDirs().map(function (path, index) {
               return '<button type="button" class="ld-btn" data-ld-spacedir-folder="' + index + '" title="' + ldEsc(path) + '"'
@@ -85,11 +63,6 @@ function render() {
             }).join('') + '</div>'
           : '')
       : '')
-    + (dirLocked ? '<p class="ld-form-hint">' + ldEsc(form.dirBusy) + '（仍可调整下方自动清理开关）</p>' : '')
-    + '</div>'
-    + '<div class="ld-spacedir-cleanup-row">'
-    + '<div class="ld-spacedir-cleanup-meta"><strong>任务完成或取消后自动清理本机 worktree</strong><span>仅清理干净工作区，有未提交改动或被占用时不强删；仅对当前设备生效</span></div>'
-    + '<button type="button" role="switch" aria-checked="' + (form.autoCleanWorktree ? 'true' : 'false') + '" aria-label="任务完成或取消后自动清理本机 worktree" class="ld-spacedir-switch' + (form.autoCleanWorktree ? ' is-on' : '') + '" data-ld-spacedir-autoclean><span class="ld-spacedir-switch-thumb" aria-hidden="true"></span></button>'
     + '</div>'
     + (form.error ? '<p class="ld-form-error" role="alert">' + ldEsc(form.error) + '</p>' : '');
   $('#ldSpaceDirDone').disabled = !selectedPath() || isUnchanged();
@@ -100,12 +73,24 @@ function close() {
   if (returnFocus?.isConnected) returnFocus.focus();
   returnFocus = null;
 }
-function submit() {
-  var path = selectedPath(), error = ldCheckSpaceDir(form.spaceId, form.wsId, path) || ldBindSpaceDir(form.spaceId, form.wsId, path, form.mode === 'custom' ? 'existing' : 'auto', form.autoCleanWorktree);
-  if (error) { form.error = error; render(); return; }
-  var done = form.onDone, changed = !!form.current;
+async function submit() {
+  if (!form) return;
+  var path = selectedPath();
+  var checkError = ldCheckSpaceDir(form.spaceId, form.wsId, path);
+  if (checkError) { form.error = checkError; render(); return; }
+  var activeCount = !ldSameDirPath(form.activePath, path) ? ldSpaceLocalActiveCount(form.spaceId, form.wsId) : 0;
+  if (activeCount > 0) {
+    var ok = await requestDeleteConfirmation(
+      '当前空间本机有 ' + activeCount + ' 个进行中的执行，更换后正在进行的执行将在原目录完成，后续任务使用新目录，旧目录历史会保留供老任务产物预览。',
+      { title:'确认更换本机目录', confirmLabel:'继续更换', tone:'warning' }
+    );
+    if (!ok || !form) return;
+  }
+  var err = ldBindSpaceDir(form.spaceId, form.wsId, path, form.mode === 'custom' ? 'existing' : 'auto', !!form.current?.autoCleanWorktree);
+  if (err) { form.error = err; render(); return; }
+  var done = form.onDone;
   close();
-  toast(changed ? '本机设置已保存' : '空间已初始化', 'success');
+  toast('本机目录已更换', 'success');
   if (done) done();
 }
 
@@ -116,9 +101,9 @@ export function initSpaceDirDialog() {
     var t = e.target;
     if (!(t instanceof Element) || !form) return;
     if (t === overlay || t.closest('[data-ld-spacedir-close]')) { close(); return; }
-    if (t.closest('[data-ld-spacedir-browse]') && !form.dirBusy) { form.pickerOpen = !form.pickerOpen; render(); return; }
+    if (t.closest('[data-ld-spacedir-browse]')) { form.pickerOpen = !form.pickerOpen; render(); return; }
     var folder = t.closest('[data-ld-spacedir-folder]');
-    if (folder && !form.dirBusy) {
+    if (folder) {
       var picked = sampleDirs()[folder.dataset.ldSpacedirFolder];
       if (!picked) return;
       form.customPath = picked; form.pickerOpen = false; form.error = '';
@@ -126,7 +111,6 @@ export function initSpaceDirDialog() {
       $('#ldSpaceDirPath')?.focus();
       return;
     }
-    if (t.closest('[data-ld-spacedir-autoclean]')) { form.autoCleanWorktree = !form.autoCleanWorktree; render(); return; }
     if (t.closest('#ldSpaceDirDone')) submit();
   });
   overlay.addEventListener('change', function (e) {

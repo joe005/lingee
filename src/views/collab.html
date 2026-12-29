@@ -48,9 +48,8 @@
       </div>
       <!-- 设置页顶部与客户端一致：进入设置后页签换成「‹ 设置」，点击返回进入设置前的页签（workspace-settings.js） -->
       <button type="button" class="cv-settings-back" id="cvSettingsBack" aria-label="返回"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>设置</button>
-      <button type="button" class="ld-nav-status" id="ldNavStatus" aria-haspopup="dialog" aria-expanded="false" aria-controls="ldNavPop" hidden><span class="ld-nav-dot" aria-hidden="true"></span><span class="ld-nav-text">本地环境</span></button>
       <button type="button" class="ld-job-status" id="ldJobStatus" aria-haspopup="true" aria-expanded="false" aria-controls="ldJobBubble" hidden><span class="ld-spin" aria-hidden="true"></span><span class="ld-job-text">空间初始化中</span></button>
-      <!-- 设置：页签行最右侧的齿轮按钮，仍按页签切换（data-cvview="local"） -->
+      <!-- 设置：页签行最右侧的独立齿轮按钮（2026-12-29 BG-2026-247049 下线环境未就绪胶囊与浮层），仍按页签切换（data-cvview="local"） -->
       <button type="button" class="tab-nav-item cv-settings-gear" data-cvview="local" onclick="cvSwitchView('local')" aria-label="设置" title="设置"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
     </div>
     <!--#include "src/views/collab/loading.html" -->

@@ -36,7 +36,7 @@ function renderGitBanner() {
   box.hidden = !missing;
   box.innerHTML = missing ? ldGitInstallHtml('settings') : '';
 }
-/* 当前空间有仓库还没初始化本机目录：仓库分类和左上角空间图标显示红点 */
+/* 仅在检测出真实故障（凭据失效 / 无写权限 / 目录丢失）时，在仓库分类和左上角空间图标显示红点（2026-12-29 BG-2026-247049） */
 function renderRepoDot() {
   var pending = settingsRepoPending();
   document.querySelectorAll('[data-cv-repo-dot]').forEach(function (dot) { dot.hidden = !pending; });

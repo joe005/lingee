@@ -37,20 +37,20 @@ function renderMulti(task) {
   var check = ldTaskReposCheck(task, tkCurrentUserId());
   var dir = check.dir;
   var rows = check.rows.map(function (row) {
-    /* 仓库行只显示 Git 权限（账号、访问与推送），本机目录在上面一行按空间初始化 */
+    /* 2026-12-29（BG-2026-247049）：默认显示「默认（本机凭据）」，仅在真实故障时给出修复操作 */
     var perm = ldRepoPermission(row.target, tkCurrentUserId()), st = perm.st, host = st.info?.host || '', detecting = !!host && ldIsDetectingHost(host);
     var key = perm.key;
     var label = detecting ? '检测中…' : perm.label;
-    var action = perm.ready || st.invalid || st.ssh || detecting ? ''
-      : ['login', 'expired'].includes(key) ? '<button type="button" class="ld-repo-check-action" data-ld-prep-auth="' + ldEsc(host) + '">登录</button>'
+    var action = !perm.fault || st.invalid || detecting ? ''
+      : ['expired', 'noaccess', 'notfound'].includes(key) ? '<button type="button" class="ld-repo-check-action" data-ld-prep-auth="' + ldEsc(host) + '">指定账号</button>'
       : '<button type="button" class="ld-repo-check-action" data-ld-prep-detect="' + ldEsc(host) + '">检测</button>';
     return '<li class="ld-repo-check"><span class="ld-repo-check-name"><strong title="' + ldEsc(row.repo.repo) + '">' + ldEsc(row.repo.name) + '</strong>'
       + (row.repo.isDefault ? '<span class="ld-repo-check-tag">默认</span>' : '') + '</span>'
-      + '<span class="ld-repo-check-state ' + (perm.ready ? 'is-ok' : key === 'unchecked' ? 'is-pending' : ldStatusTone(key)) + '" title="' + ldEsc(perm.reason || label) + '"><i aria-hidden="true"></i>' + ldEsc(label) + '</span>' + action + '</li>';
+      + '<span class="ld-repo-check-state ' + (perm.fault ? ldStatusTone(key) : 'is-muted') + '" title="' + ldEsc(perm.reason || label) + '">' + (perm.fault ? '<i aria-hidden="true"></i>' : '') + ldEsc(label) + '</span>' + action + '</li>';
   }).join('');
   $('#ldPrepBody').innerHTML = (ldMine().gitMissing ? ldGitInstallHtml('prep', form.projectId) : '')
-    + '<div class="ld-form-field"><span class="ld-form-label">本机目录</span><div class="ld-repo-checks"><div class="ld-repo-check"><span class="ld-repo-check-name"><strong title="' + ldEsc(dir?.path || '') + '">' + ldEsc(dir?.path || '未初始化') + '</strong></span>'
-    + '<button type="button" class="ld-repo-check-action" data-ld-prep-spacedir>' + (dir ? '修改' : '初始化') + '</button></div></div></div>'
+    + '<div class="ld-form-field"><span class="ld-form-label">本机目录</span><div class="ld-repo-checks"><div class="ld-repo-check"><span class="ld-repo-check-name"><strong title="' + ldEsc(dir?.path || '') + '">' + ldEsc(dir?.path || '默认目录（按需自动创建）') + '</strong></span>'
+    + '<button type="button" class="ld-repo-check-action" data-ld-prep-spacedir>更换</button></div></div></div>'
     + '<div class="ld-form-field"><span class="ld-form-label">代码仓库</span><ul class="ld-repo-checks">' + rows + '</ul></div>';
   var done = $('#ldPrepDone');
   done.disabled = !check.ready;

@@ -1,6 +1,6 @@
 import { renderZentaoSettings } from './zentao-settings.js';
 import { renderRecruitmentSettings } from './recruitment-settings.js';
-import { ldEnvironmentId, ldProjectStatus, ldRepoPermission, ldMine, ldSaveMine, ldBindingHasRunningTasks, ldSpaceDir, ldSpaceDirChangeError, ldDetectRepo, ldIsDetectingRepo } from './local-dev/core.js';
+import { ldEnvironmentId, ldProjectStatus, ldRepoPermission, ldMine, ldSaveMine, ldBindingHasRunningTasks, ldSpaceDir, ldDefaultSpaceDir, ldSpaceHasRepoFault, ldDetectRepo, ldIsDetectingRepo, ldSetRepoAccount, ldAuthFor, ldAuthUser } from './local-dev/core.js';
 import { ldOpenSpaceDirDialog } from './local-dev/space-dir-dialog.js';
 import { ldOpenAuth } from './local-dev/auth-dialog.js';
 import { buildRepoOwn, buildRepoList, buildRepoIdentity, buildTaskRepoKeys, buildSpaceMergePolicy, buildSaveSpaceMergePolicy } from './repository-config.js';
@@ -31,8 +31,9 @@ function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function
 /* '' 为默认工作区（空间根） */
 function scope() { var s = getSettingsScope(), p = wsProjectById(s.project); return { p:p, ws:p ? wsById(p, s.ws) : null }; }
 export function canViewWorkspaceSettings() { var s = scope(); return basicCanViewManagement(s.p, s.ws); }
-/* 当前空间有仓库、但本机目录还没初始化：设置左栏「仓库」和空间图标上显示红点 */
-export function settingsRepoPending() { var s = scope(); return !!s.p && buildRepoList(s.p, s.ws?.id || '').repositories.length > 0 && !ldSpaceDir(s.p.id, s.ws?.id || ''); }
+/* 左栏「仓库」与空间头像红点（2026-12-29 BG-2026-247049）：
+   仅在检测出真实故障（凭据失效 / 无写权限 / 目录丢失）时亮红点；未初始化、未指定账号、待检测均不亮红点。 */
+export function settingsRepoPending() { var s = scope(); return !!s.p && ldSpaceHasRepoFault(s.p.id, s.ws?.id || ''); }
 var REQUIRED = ' <b class="cv-required" aria-hidden="true">*</b>';
 function field(id, label, value, disabled, rows, max, hint = '') {
   var hintId = id + 'Hint';
@@ -159,13 +160,14 @@ var REPO_ICONS = {
   key:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></svg>',
   folder:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>'
 };
-/* 一个空间一个本机目录：左组为目录标签与路径，右组为就绪状态与初始化/修改按钮（与 lingee-build space-repo-pane.tsx 对齐）。 */
+/* 一个空间一个本机目录（2026-12-29 BG-2026-247049）：
+   去掉「初始化」与「• 未初始化」状态，默认直接展示默认路径，右侧统一提供「更换」打开独立轻量弹窗。 */
 function spaceDirectoryStatus(p, ws) {
   const dir = ldSpaceDir(p.id, ws?.id || '');
-  return '<div class="cv-repo-local cv-repo-spacedir ' + (dir ? 'is-ready' : 'is-pending') + '"><span class="cv-repo-local-label">' + REPO_ICONS.folder + '本机目录</span>'
-    + '<span class="cv-repo-local-path" title="' + esc(dir?.path || '') + '">' + esc(dir?.path || '') + '</span>'
-    + '<span class="cv-repo-local-state"><i aria-hidden="true"></i>' + (dir ? '已就绪' : '未初始化') + '</span>'
-    + '<button type="button" class="cv-repo-init-btn" data-cv-space-dir>' + (dir ? '修改' : '初始化') + '</button></div>';
+  const path = dir?.path || ldDefaultSpaceDir(ws?.name || p.name);
+  return '<div class="cv-repo-local cv-repo-spacedir"><span class="cv-repo-local-label">' + REPO_ICONS.folder + '本机目录</span>'
+    + '<span class="cv-repo-local-path" title="' + esc(path) + '">' + esc(path) + '</span>'
+    + '<button type="button" class="cv-repo-init-btn" data-cv-space-dir>更换</button></div>';
 }
 function repoTarget(p, ws, item) { return ldEnvironmentId({repo:item.repo,baseBranch:item.baseBranch,name:item.name,spaceId:p.id,workspaceId:ws?.id || ''}); }
 /* Git 权限只看账号、访问与推送权限，和本机目录无关（本机目录在上方按空间初始化），没有「未初始化」 */
@@ -182,10 +184,10 @@ function repoDirectoryStatus(p, ws, item) {
     + '<button type="button" class="cv-repo-init-btn" data-cv-repo-check="' + esc(item.key) + '"'
     + (disabled ? ' disabled title="' + esc(st.reason || '') + '"' : '') + '>检测</button></div>';
 }
-/* 未通过时的原因红字：放在地址、基准分支下方，状态条上方（与 Build 实现一致）；超长省略，悬停看全文 */
+/* 未通过时的原因红字：仅在实际检测失败时显示在地址、基准分支下方（超长省略，悬停看全文） */
 function repoReasonLine(p, ws, item) {
   const perm = repoPermission(p, ws, item);
-  if (perm.ready || perm.key === 'unchecked' || !perm.reason || ldIsDetectingRepo(repoTarget(p, ws, item))) return '';
+  if (!perm.fault || !perm.reason || ldIsDetectingRepo(repoTarget(p, ws, item))) return '';
   return '<p class="cv-repo-reason" title="' + esc(perm.reason) + '">' + esc(perm.reason) + '</p>';
 }
 /* 在途任务：已开工、还没完成或取消的任务（待规划、待开始不算）。key 为空时统计整个空间 */
@@ -216,11 +218,23 @@ function repoCard(p, ws, item, index, editable, list, defaultKey, editor = false
     const primary = defaultKey === item.key || list.length === 1;
     const perm = repoPermission(p, ws, item), st = perm.st;
     const detecting = ldIsDetectingRepo(repoTarget(p, ws, item));
-    const tone = perm.key === 'unchecked' ? 'is-pending' : perm.ready ? 'is-ready' : 'is-warn';
+    const tone = perm.fault ? 'is-warn' : perm.account ? 'is-ready' : 'is-default';
     const stateText = detecting ? '检测中…' : perm.label;
     const reason = perm.reason || stateText;
-    const disabled = st.invalid || st.ssh || detecting;
+    const disabled = st.invalid || detecting;
     const desc = item.desc ? '<span class="cv-repo-row-desc" title="' + esc(item.desc) + '">' + esc(item.desc) + '</span>' : '';
+    const fixBtn = !detecting && perm.fault
+      ? (perm.key === 'expired' ? '<button type="button" class="cv-repo-link-btn" data-cv-repo-assign="' + esc(item.key) + '">重新登录</button>'
+        : perm.key === 'noaccess' ? (st.binding?.pushIssue === 'role' ? '<span class="cv-repo-acct-note">待管理员授权</span>' : '<button type="button" class="cv-repo-link-btn" data-cv-repo-assign="' + esc(item.key) + '">更换账号</button>')
+        : perm.key === 'notfound' ? '<button type="button" class="cv-repo-link-btn" data-cv-repo-assign="' + esc(item.key) + '">更换账号</button>'
+        : perm.key === 'missing' ? '<button type="button" class="cv-repo-link-btn" data-cv-space-dir>更换目录</button>'
+        : perm.key === 'branchmissing' && editable ? '<button type="button" class="cv-repo-link-btn" data-cv-repo-edit="' + index + '">修改分支</button>'
+        : '')
+      : '';
+    const acctActions = perm.account
+      ? '<button type="button" class="cv-repo-link-btn" data-cv-repo-assign="' + esc(item.key) + '">更换</button>'
+        + '<button type="button" class="cv-repo-link-btn" data-cv-repo-reset-account="' + esc(item.key) + '">恢复默认</button>'
+      : '<button type="button" class="cv-repo-link-btn" data-cv-repo-assign="' + esc(item.key) + '">指定账号</button>';
     return '<div class="cv-repo-row' + (primary ? ' is-primary' : '') + '">'
       + '<div class="cv-repo-row-main">'
       + repoPlatformIcon(item.repo)
@@ -238,8 +252,9 @@ function repoCard(p, ws, item, index, editable, list, defaultKey, editor = false
       + repoReasonLine(p, ws, item)
       + '</div></div>'
       + '<div class="cv-repo-row-aside ' + tone + '">'
-      + '<span class="cv-repo-local-state" title="' + esc(reason) + '"><i aria-hidden="true"></i>' + esc(stateText) + '</span>'
-      + '<button type="button" class="cv-repo-init-btn" data-cv-repo-check="' + esc(item.key) + '"' + (disabled ? ' disabled title="' + esc(st.reason || '') + '"' : '') + '>检测</button>'
+      + '<span class="cv-repo-acct-label" title="' + esc(reason) + '">' + (perm.fault ? '<i aria-hidden="true"></i>' : '') + esc(stateText) + '</span>'
+      + '<button type="button" class="cv-repo-init-btn" data-cv-repo-check="' + esc(item.key) + '"' + (disabled ? ' disabled title="' + esc(st.reason || '') + '"' : '') + '>' + (perm.key === 'offline' ? '重新检测' : '检测') + '</button>'
+      + (fixBtn || acctActions)
       + actions
       + '</div></div>';
   }
@@ -490,12 +505,35 @@ export function initBasicSettings(host) {
       if (!item) return;
       const target = repoTarget(p, ws, item), st = ldProjectStatus(target);
       if (!st.info) return;
-      /* 没有可用账号时先登录或更换账号（检测里包含选择 Git 账号），登录成功后自动检测 */
-      if (['login', 'expired'].includes(st.key)) { ldOpenAuth(st.info.host, () => ldDetectRepo(target)); return; }
       ldDetectRepo(target, () => {
         const after = repoPermission(p, ws, item);
-        toast('「' + item.name + '」' + (after.ready ? '检测通过' : after.label + (after.reason ? '：' + after.reason : '')), after.ready ? 'success' : 'warning');
+        toast('「' + item.name + '」' + (after.fault ? after.label + (after.reason ? '：' + after.reason : '') : '检测通过'), after.fault ? 'warning' : 'success');
       });
+      return;
+    }
+    const repoAssign = e.target.closest('[data-cv-repo-assign]');
+    if (repoAssign) {
+      const { p, ws } = scope();
+      if (!p) return;
+      const item = buildRepoList(p, ws?.id || '').repositories.find(row => row.key === repoAssign.dataset.cvRepoAssign);
+      if (!item) return;
+      const target = repoTarget(p, ws, item), st = ldProjectStatus(target);
+      if (!st.info) return;
+      ldOpenAuth(st.info.host, () => {
+        const auth = ldAuthFor(st.info.host);
+        if (auth) ldSetRepoAccount(target, { host: st.info.host, username: ldAuthUser(auth), source: auth.source });
+        ldDetectRepo(target);
+      });
+      return;
+    }
+    const repoResetAcct = e.target.closest('[data-cv-repo-reset-account]');
+    if (repoResetAcct) {
+      const { p, ws } = scope();
+      if (!p) return;
+      const item = buildRepoList(p, ws?.id || '').repositories.find(row => row.key === repoResetAcct.dataset.cvRepoResetAccount);
+      if (!item) return;
+      ldSetRepoAccount(repoTarget(p, ws, item), null);
+      toast('已恢复默认（本机凭据）', 'success');
       return;
     }
     const autoDel = e.target.closest('[data-cv-repo-auto-delete]');
