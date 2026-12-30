@@ -74,6 +74,8 @@ function update(session, task, work) {
     });
   }
   Object.assign(session.work, {
+    taskTitle: task.title,
+    taskCode: task.code,
     assignedBy: work.assignedBy,
     queued: notes.filter((x) => x.status === '已排队').length,
     held: notes.filter((x) => x.status === '暂不执行').length,
@@ -263,7 +265,20 @@ export function renderWorkSession(session) {
     };
     actions.append(button);
   }
-  action('← 我的工作', 'return');
+  const header = document.querySelector('#view-chat .chat-header-info');
+  header.querySelector('.work-task-link')?.remove();
+  const link = document.createElement('a');
+  link.className = 'work-task-link';
+  link.href = new URL('my-work', location.href).href;
+  link.textContent = [session.work.taskCode, session.work.taskTitle || session.work.merge?.taskTitle || '我的工作'].filter(Boolean).join(' ');
+  link.title = '返回任务详情 · ' + link.textContent;
+  link.onclick = (event) => {
+    event.preventDefault();
+    showView('my-work');
+    setNavActiveByView('my-work');
+    document.dispatchEvent(new CustomEvent('lingee:resume-work', { detail: { id, op: 'return' } }));
+  };
+  header.append(link);
   actions.append(
     who + ' · ' + (result ? '已交付' : locked ? '只读' : question ? '等我回答' : '执行中'),
   );
@@ -279,16 +294,6 @@ export function renderWorkSession(session) {
     actions.append(confirmBtn);
   }
   messagesList.append(actions);
-  if (session.work.envPrepared && session.work.branch) {
-    const envNote = document.createElement('div');
-    envNote.className = 'work-session-env';
-    envNote.textContent =
-      '✓ 本机环境已静默就绪 · ' +
-      (session.work.spaceName ? session.work.spaceName + ' · ' : '') +
-      session.work.branch +
-      '（已复用空间凭据）';
-    messagesList.append(envNote);
-  }
   for (const ex of session.exchanges) {
     appendUserMessage(ex.prompt, null, ex.attachments);
     if (ex.streamingMerge) {

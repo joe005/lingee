@@ -1023,6 +1023,19 @@
 .cp-sign span{flex:none;white-space:nowrap}
 .cp-foot{display:flex;justify-content:space-between;gap:16px;margin-top:auto;padding-top:14px;border-top:1px solid #d9d9d9;font-size:11px;color:#595959}
 
+#view-chat .work-task-link {
+  display: none;
+}
+#view-chat:has(.work-session-bar) .work-task-link {
+  display: block;
+  max-width: 32vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--brand);
+  font-size: var(--font-size-14);
+  margin-left: 12px;
+}
 #view-chat .work-session-bar {
   display: flex;
   align-items: center;
@@ -1046,11 +1059,3 @@
   cursor: pointer;
 }
 #view-chat .work-session-bar button:hover { background: var(--hover); }
-#view-chat .work-session-env {
-  margin: -8px 0 12px;
-  padding: 6px 12px;
-  font-size: var(--font-size-12);
-  color: var(--text-secondary);
-  background: var(--fill-1);
-  border-radius: 8px;
-}

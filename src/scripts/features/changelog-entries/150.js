@@ -1,0 +1,1 @@
+export default {"id":"150","date":"2026-12-30","iconBg":"#e8f7f1","iconColor":"#009d72","type":"新增","module":"我的工作","author":"wuhc","body":"新增·我的工作：「我的工作」支持任务信息与分工原位编辑、附件管理、Markdown 讨论与需求整理、本机会话双向跳转，以及产物侧栏预览、选文批注和交给 AI 修改。"};

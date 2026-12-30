@@ -14,16 +14,16 @@ const groups = [
   ['本机团队', teams],
 ];
 
-export function assigneeOptions() {
+export function assigneeOptions(selected = '', defer = true) {
   return (
-    '<option value="">稍后指定</option>' +
+    (defer ? '<option value="">稍后指定</option>' : '') +
     groups
       .map(
         ([label, names]) =>
           '<optgroup label="' +
           label +
           '">' +
-          names.map((x) => '<option>' + x + '</option>').join('') +
+          names.map((x) => '<option value="' + x + '"' + (x === selected ? ' selected' : '') + '>' + x + '</option>').join('') +
           '</optgroup>',
       )
       .join('')

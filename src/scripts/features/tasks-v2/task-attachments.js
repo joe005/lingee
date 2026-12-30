@@ -30,9 +30,15 @@ export async function saveTaskAttachments(attachments) {
   return attachments.map(({id, name, size}) => ({id, name, size}));
 }
 
+export function readTaskAttachment(attachment) {
+  return attachment.file
+    ? Promise.resolve(attachment.file)
+    : attachmentRequest('readonly', store => store.get(attachment.id));
+}
+
 export async function downloadTaskAttachment(attachment) {
   try {
-    const file = attachment.file || await attachmentRequest('readonly', store => store.get(attachment.id));
+    const file = await readTaskAttachment(attachment);
     if (!file) { toast('当前浏览器中没有此附件', 'warning'); return; }
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
