@@ -12,13 +12,14 @@ description: 设计和修改 Lingee 原型界面时使用，统一页面布局�
 以下路径均相对于项目根目录。
 
 1. 读 `AGENTS.md`、`README.md` 的源码结构与注意事项，检查工作区已有改动。
-2. 读 `DESIGN.md`。至少看「现状基线」「色彩」「字体与排版」「间距、圆角与层次」和「组件索引」。
-3. 找到目标页面的 HTML、CSS、JS 和弹窗，在「组件索引」中确定本作用域的现行组件。
-4. 读 `src/styles/tokens.css` 和目标页实际使用的共享样式，确认 `src/styles/app.css` 的层叠顺序。不要只凭组件预览或旧截图推断实际样式。
-5. 有设计稿时：Figma 链接或节点用 Figma 工具读取设计上下文、变量和截图；本地截图在 `design-ref/figma/`（不入库，按页面名查找）。按下文「设计稿对照」处理。新页面和改版页面以 `DESIGN.md`「目标规格」为准。
-6. Wiki 存在时按 `AGENTS.md` 的入口查阅；缺失时直接查源码，不编造结论。
+2. 读 `DESIGN.md`。至少看「新原型默认速查卡」「原型令牌 ↔ Lingee UI 映射表」「Lingee UI 45 组件 → 原型复用映射表」「色彩」「字体与排版」「间距、圆角与层次」和「组件索引」。
+3. 查 `docs/design-system/lingee-ui/`（官方 `lingee-ui@0.0.31` / `lingee-icon@1.0.26` 离线参考包）：画新控件前查 `references/components/<name>.md` 确认结构、变体与交互；反查色值查 `references/tokens.md`；选图标查 `references/icons.md`。不要臆造未收录组件，也不要照搬 Ant Design 用法。
+4. 找到目标页面的 HTML、CSS、JS 和弹窗，在「组件索引」中确定本作用域的现行组件。
+5. 读 `src/styles/tokens.css`、`src/styles/parts/shared-primitives.css` 和目标页实际使用的共享样式，确认 `src/styles/app.css` 的层叠顺序。不要只凭组件预览或旧截图推断实际样式。
+6. 有设计稿时：Figma 链接或节点用 Figma 工具读取设计上下文、变量和截图；本地截图在 `design-ref/figma/`（不入库，按页面名查找）。按下文「设计稿对照」处理。新页面和改版页面以 `DESIGN.md`「目标规格」与 Lingee Design 组件规格为准。
+7. Wiki 存在时按 `AGENTS.md` 的入口查阅；缺失时直接查源码，不编造结论。
 
-依据顺序：用户当前明确要求 → 设计稿 → 目标页当前实现与组件索引 → Design System 预览页示例。
+依据顺序：用户当前明确要求 → 设计稿 → Lingee Design 组件规范与 `shared-primitives.css` → 目标页当前实现与组件索引 → Design System 预览页示例。
 
 ## 2. 设计稿对照
 
@@ -36,7 +37,7 @@ description: 设计和修改 Lingee 原型界面时使用，统一页面布局�
 
 - 新增和修改的规则只用令牌和 `DESIGN.md` 刻度，不照抄相邻存量代码的字面色值、半像素字号、`650` 字重和字面阴影。
 - 需要阅读的文字不用 `--text-soft`；状态同时有文字或图标。
-- 按钮、弹窗、菜单、列表页标题区沿用本作用域的现行实现，不新建类名体系。
+- 按钮、标签、弹窗、输入框、开关、单/多选、页签、警示条、卡片、空状态、表格、步骤条等**新页面与改版页面**优先使用 `src/styles/parts/shared-primitives.css` 的 `.ui-*` 原语（对齐 `lingee-ui@0.0.31`）；存量页面沿用本作用域的现行实现，不新建第 N 套类名体系。
 - 控件处理适用的默认、悬停、`focus-visible`、选中、禁用和加载状态；列表和表单处理空态、无结果、失败和成功反馈。
 - 先查父容器的 padding、gap、宽度和滚动责任，再定子区域尺寸；长名称和窄窗口要有截断、换行或局部滚动方案。
 - **下拉选择必须用共享下拉，不用裸 `<select>`。** 原生下拉弹层是系统样式（macOS 上是蓝色高亮、对勾、系统字体），和原型不一致，这是反复出错的点。新增或修改任何 `<select>`，逐条做到：

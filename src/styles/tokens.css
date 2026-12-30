@@ -101,9 +101,39 @@
   /* ---- 阴影 ---- */
   --pill-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
   --menu-shadow: 0 8px 28px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  --modal-shadow: 0 18px 48px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.06);
+
+  /* ---- 状态语义色（6 档 + 8% 浅底，供 .ui-tag 与新页面使用） ---- */
+  --status-processing: #2970ff;
+  --status-processing-bg: rgba(41, 112, 255, 0.08);
+  --status-review: #ff7700;
+  --status-review-bg: rgba(255, 119, 0, 0.08);
+  --status-success: #078e3b;
+  --status-success-bg: rgba(7, 142, 59, 0.08);
+  --status-warning: #ff5522;
+  --status-warning-bg: rgba(255, 85, 34, 0.08);
+  --status-error: #f12234;
+  --status-error-bg: rgba(241, 34, 52, 0.08);
+  --status-neutral: rgba(0, 0, 0, 0.64);
+  --status-neutral-bg: rgba(0, 0, 0, 0.08);
+
+  /* ---- 间距（4px 栅格） ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
 
   /* ---- 圆角 ---- */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-control: 10px;
+  --r-lg: 12px;
   --r-xl: 16px;
+  --r-panel: 20px;
+  --r-pill: 999px;
   --asset-pill-radius: 999px; /* 智能体与智能体团队工具栏的胶囊控件 */
 
   /* ---- 目标视觉（Figma「开发-研发协同」）：灰画布 + 无边框白卡 ----
@@ -117,10 +147,17 @@
   --tag-bg: #f6f6f6;             /* 白卡上的灰标签 */
   --overlay: rgba(0, 0, 0, 0.46);/* 弹窗遮罩 */
   --card-shadow: 0 1px 3px rgba(20, 20, 50, 0.05);
-  --r-card: 20px;
+  --r-card: 24px;
   --r-modal: 24px;
   --control-h: 36px;             /* 主按钮、搜索框、选择芯片 */
   --control-h-sm: 32px;          /* 分段页签、单行输入框 */
+
+  /* ---- 层级阶梯（避开存量 .tk-drawer:201/.ld-overlay:330/.consent:400，不挤占 9000–10001 全局确认） ---- */
+  --z-sticky: 20;
+  --z-drawer: 210;
+  --z-modal: 450;
+  --z-popover: 500;
+  --z-toast: 1500;
 }
 
 :root {

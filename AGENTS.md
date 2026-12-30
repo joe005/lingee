@@ -5,6 +5,8 @@
 ## 改动前必读
 
 - 新增或修改**原型界面**前，先读 [lingee-prototype-design](.agents/skills/lingee-prototype-design/SKILL.md) 与 [DESIGN.md](DESIGN.md)（以 `src/styles/tokens.css` 与现有共享组件为最终事实来源；改 `tokens.css` 同步改 `DESIGN.md`）。纯数据、服务配置或文档改动不触发。
+- **组件库基准**：画任何新页面或新弹窗均须对齐 **Lingee Design**（`lingee-ui@0.0.31` / `lingee-icon@1.0.26`，[离线参考包](docs/design-system/lingee-ui/README.md) 含 45 组件 API、234 语义 Token、1009 图标索引）；本原型不引入 React，按 `DESIGN.md`「45 组件 → 原型复用映射表」落地。
+- 新页面与新弹窗默认套用 [DESIGN.md](DESIGN.md) 顶部「新原型默认速查卡」与「标准骨架」，直接复用 `src/styles/parts/shared-primitives.css`（`.ui-row` / `.ui-between` / `.ui-stack` / `.ui-ellipsis` / `.ui-btn` / `.ui-tag` / `.ui-dialog` / `.ui-input` / `.ui-textarea` / `.ui-field` / `.ui-switch` / `.ui-checkbox` / `.ui-radio` / `.ui-tabs` / `.ui-alert` / `.ui-card` / `.ui-table` / `.ui-empty` / `.ui-steps` 等）。
 - 界面文案：标题、控件只写名称，不加标签、副标题和补充说明；交互规则写进 `docs/`。
 
 ## 源码硬约束

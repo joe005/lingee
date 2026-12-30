@@ -13,7 +13,7 @@ var dsDetailBody=$('#dsDetailBody');
 var dsHeroTitle=$('#dsHeroTitle');
 var dsHeroDesc=$('#dsHeroDesc');
 
-/* 组件描述（参考 Ant Design） */
+/* 组件描述（对齐 Lingee Design lingee-ui@0.0.31；完整 API 见 docs/design-system/lingee-ui/） */
 var dsCompDesc={
   Button:'按钮用于触发一个即时操作',
   FloatButton:'悬浮在页面边缘的按钮，用于快速操作',
@@ -103,8 +103,8 @@ var dsCategories=[
 /* 渲染分类总览网格 */
 function renderOverview(){
   if(dsCompDetail) dsCompDetail.style.display='none';
-  if(dsHeroTitle) dsHeroTitle.textContent='Lingee 组件总览';
-  if(dsHeroDesc) dsHeroDesc.textContent='按组件职责与抽象层级划分为 6 大类，覆盖基础、布局、导航、数据录入、数据展示、反馈。';
+  if(dsHeroTitle) dsHeroTitle.textContent='Lingee Design 组件总览';
+  if(dsHeroDesc) dsHeroDesc.innerHTML='以官方组件库 Lingee Design（lingee-ui@0.0.31 / lingee-icon@1.0.26，45 组件 · 234 语义 Token · 1009 图标）为准，原型实现优先复用 shared-primitives.css（.ui-*），离线文档见 docs/design-system/lingee-ui/，在线预览：<a href="https://kingdee.github.io/lingee-ui/#/overview" target="_blank" rel="noopener noreferrer">kingdee.github.io/lingee-ui</a>。';
   if(dsOverviewGrid){
     var html='';
     dsCategories.forEach(function(cat){

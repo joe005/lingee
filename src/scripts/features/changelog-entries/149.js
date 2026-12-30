@@ -1,0 +1,1 @@
+export default {"id":"149","date":"2026-12-30","iconBg":"var(--brand-fill)","iconColor":"var(--brand)","type":"新增","module":"设计系统","author":"wuhc2023","body":"新增·设计系统：沉淀 Lingee Design（lingee-ui@0.0.31 / lingee-icon@1.0.26）官方参考包到 docs/design-system/lingee-ui/，补齐 shared-primitives.css 常用组件原语并同步设计令牌、DESIGN.md、AGENTS.md、设计技能与审查规则，后续新页面统一按该组件库选型实现。"};

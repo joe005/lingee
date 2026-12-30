@@ -40,6 +40,7 @@
 @import './parts/shared-select.css';
 
 @import './parts/shared-create-button.css';
+@import './parts/shared-primitives.css';
 
 /* 独立页面的样式。这些页面都可能被直接刷新打开，样式必须跟 app.css
    一起阻塞加载；放在页面脚本里 import 会晚于首屏绘制，刷新时先按通用

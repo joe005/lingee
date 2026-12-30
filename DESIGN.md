@@ -2,6 +2,85 @@
 
 本文件是 Lingee 高保真原型的项目级视觉与交互规范，回答“界面应该长什么样、用哪个令牌和组件”。供设计师、开发者和 AI 编程代理使用。
 
+## 新原型默认速查卡
+
+- **组件库唯一基准**：全站界面对齐 **Lingee Design**（`lingee-ui@0.0.31` / `lingee-icon@1.0.26`，[在线文档](https://kingdee.github.io/lingee-ui/#/overview)），离线完整参考包已沉淀在 [`docs/design-system/lingee-ui/`](docs/design-system/lingee-ui/README.md)（45 个组件 API、234 个语义 Token、1009 个图标索引）。本原型为纯 HTML/CSS/ESM，**不安装 React 运行时**，新页面与新弹窗一律对照该参考包选型，并优先用 `src/styles/parts/shared-primitives.css`（`.ui-*`）落地。
+- **双品牌蓝分工**：主品牌与主操作蓝用 `--brand`（`#495dff`，主按钮/开关/选中态）；进行中与信息态蓝用 `--status-processing`（`#2970ff`），不再称第二品牌色。
+- **纯浅色**：灰画布 `--canvas-bg` 承载白卡 `--bg`；不支持暗色模式。
+- **间距（4px 栅格）**：区块/卡片/布局只用 `--space-1`..`--space-6`（`4/8/12/16/20/24px`）；`6px`/`10px` 仅允许控件 `padding` 与行内紧凑 `gap`，`margin` 严守 4px 栅格。
+- **圆角口径**：卡片/弹窗 `--r-card` / `--r-modal`（`24px`），面板 `--r-panel`（`20px`），品牌主按钮 `--r-lg`（`12px`），芯片/搜索 `--r-control`（`10px`），常规按钮/输入框 `--r-md`（`8px`），紧凑块 `--r-sm`（`6px`），小标签 `--r-xs`（`4px`），胶囊 `--r-pill`（`999px`）。
+- **高度与字号**：主控件 `--control-h`（`36px`），紧凑控件 `--control-h-sm`（`32px`），行内按钮 `28px`；字号仅用 `--font-size-12/14/16/18/20`（不加 `13px`）。
+- **层级阶梯**：吸顶 `--z-sticky`（`20`）< 抽屉 `--z-drawer`（`210`）< 弹窗 `--z-modal`（`450`）< 浮层 `--z-popover`（`500`）< 提示 `--z-toast`（`1500`）。
+- **默认原语**：新页面与新弹窗优先复用 `parts/shared-primitives.css` 的 `.ui-row` / `.ui-between` / `.ui-stack` / `.ui-ellipsis` / `.ui-btn` / `.ui-tag` / `.ui-dialog` / `.ui-input` / `.ui-textarea` / `.ui-field` / `.ui-switch` / `.ui-checkbox` / `.ui-radio` / `.ui-tabs` / `.ui-alert` / `.ui-card` / `.ui-divider` / `.ui-avatar` / `.ui-empty` / `.ui-progress` / `.ui-table` / `.ui-steps` / `.ui-skeleton`。
+- **5 条硬禁止**：① 禁新增 `#hex`/`rgb()/rgba()` 与字面阴影；② 禁新增 `!important`；③ 禁新增 `z-index >= 9000`；④ 禁裸写 `<select>`（须用 `initSelectDropdowns`）；⑤ 禁新增 `3/5/7/9/14px` 圆角、非标字号及无依据静态内联 `style=`。
+
+## 新页面 / 新弹窗标准骨架
+
+```html
+<!-- 新页面头部与卡片内容 -->
+<section class="ui-stack ui-gap-4">
+  <header class="ui-between">
+    <div class="ui-row ui-gap-3">
+      <h2 class="ui-ellipsis">页面标题</h2>
+      <span class="ui-tag ui-tag--processing">进行中</span>
+    </div>
+    <div class="ui-row ui-gap-2">
+      <button type="button" class="ui-btn ui-btn--secondary">次要操作</button>
+      <button type="button" class="ui-btn ui-btn--brand">新建</button>
+    </div>
+  </header>
+  <div class="ui-stack ui-gap-4">
+    <!-- 列表项或卡片内容；长文本加 .ui-ellipsis -->
+  </div>
+</section>
+
+<!-- 新弹窗外壳（默认 720px，可选 --sm 640 / --lg 800 / --xl 960） -->
+<div class="ui-dialog" role="dialog" aria-modal="true" hidden>
+  <div class="ui-dialog__panel">
+    <div class="ui-dialog__header">
+      <h3 class="ui-dialog__title">弹窗标题</h3>
+      <button type="button" class="ui-dialog__close" aria-label="关闭">×</button>
+    </div>
+    <div class="ui-dialog__body ui-stack ui-gap-3">
+      <!-- 表单内容；下拉选择外包 .shared-select-host 并调用 initSelectDropdowns -->
+    </div>
+    <div class="ui-dialog__footer">
+      <button type="button" class="ui-btn ui-btn--ghost">取消</button>
+      <button type="button" class="ui-btn ui-btn--primary">确定</button>
+    </div>
+  </div>
+</div>
+```
+
+## 原型令牌 ↔ Lingee UI (0.0.31) 官方变量映射表
+
+核对基准：官方 `lingee-ui@0.0.31` / `lingee-icon@1.0.26`（完整 234 语义变量见 [`docs/design-system/lingee-ui/references/tokens.md`](docs/design-system/lingee-ui/references/tokens.md)）。原型保持短命名与纯浅色单一真相源，**不引入** lg-g-* 长变量名、primitives 色板与暗色/暖棕多套主题；交接给研发时按下表对照。
+
+| 类别 | 原型令牌 | 当前值 | Lingee UI 对应语义变量（纯文本） | 差异说明 |
+| --- | --- | --- | --- | --- |
+| 主品牌蓝 | `--brand` | `#495dff` | lg-g-bg-color-primary-default / fg-color-primary-default | 双端同值，用于主按钮/开关/选中态 |
+| 品牌交互态 | `--brand-hover` / `--brand-active` | `#3a5eff` / `#1a5cff` | lg-g-bg-color-primary-low (#6D80FF) / emphasis (#3B47F2) | 存量主按钮保持原值；`--create-hover/active` 与官方同值 |
+| 画布背景 | `--canvas-bg` | `#f7f7fa` | lg-g-bg-color-page-default | 亮色同值（官方另有暖棕 `#F5F5F2` 与暗色 `#121214`） |
+| 侧栏背景 | `--nav-bg` | `#f1f1f6` | lg-g-bg-color-navigation | 亮色同值 |
+| 正文强黑 | `--neutral-700` | `rgba(0, 0, 0, 0.82)` | lg-g-fg-color-black-strong | 官方正文标准色 |
+| 标题极黑 | `--neutral-900` | `rgba(0, 0, 0, 0.94)` | lg-g-fg-color-black-intense | 官方标题色 |
+| 次要文字 | `--text-muted` | `rgba(0, 0, 0, 0.64)` | lg-g-fg-color-black-muted | 双端同值 |
+| 进行中蓝 | `--status-processing` | `#2970ff` | lg-g-fg-color-blue-default | 仅作进行中/信息态蓝，不再称第二品牌色 |
+| 待评审橙 | `--status-review` | `#ff7700` | lg-g-fg-color-warning-default | 与官方 warning 同值 |
+| 成功状态 | `--status-success` | `#078e3b` | lg-g-fg-color-success-emphasis (default 为 #04B545) | 浅底文字取 emphasis 保证可读性 |
+| 警告状态 | `--status-warning` | `#ff5522` | lg-g-fg-color-warning-default (#FF7700) / low (#FF8D42) | 原型偏橙红，用于高风险警示标签 |
+| 错误状态 | `--status-error` | `#f12234` | lg-g-fg-color-danger-default | 双端同值 |
+| 中性状态 | `--status-neutral` | `rgba(0, 0, 0, 0.64)` | lg-g-fg-color-black-muted | 搭配 `--status-neutral-bg`（8% 浅底） |
+| 正文基准 | `--font-size-14` | `14px` | lg-font-size-small-14 | 与官方字号刻度一致；原型不新增 13px |
+| 卡片圆角 | `--r-card` | `24px` | lg-radius-3x-large (24px) | 双端一致 |
+| 弹窗圆角 | `--r-modal` | `24px` | lg-radius-3x-large (24px) | 双端一致 |
+| 品牌主按钮圆角 | `--r-lg` | `12px` | lg-radius-large (12px) | 对应 Button `lg`（36px 高） |
+| 控件圆角 | `--r-control` | `10px` | — | 原型芯片/搜索专用，避免与 `--r-xl`（16px）冲突 |
+| 弹窗阴影 | `--modal-shadow` | `0 18px 48px rgba(15, 23, 42, 0.14), 0 4px 12px rgba(15, 23, 42, 0.06), 0 0 0 1px rgba(15, 23, 42, 0.06)` | 0 16px 48px #0000001f, 0 4px 16px #00000014 | 原型额外保留 1px 轻描边底影 |
+| 主控件高度 | `--control-h` | `36px` | Button lg (36px) / Input sm (32px) md (40px) | 原型默认表单输入框 36px，.ui-input--lg 为 40px |
+| 弹窗默认宽 | — | 表单 `720px` / 确认 `460px` | Dialog default (460px) | .ui-dialog__panel--xs 对齐官方 460px 确认窗 |
+| 主题模式 | — | 纯浅色 | light / dark / warm | 原型仅保留纯浅色，不引入暗色或暖棕 |
+
 ## 规范边界与来源
 
 | 文档 | 负责内容 |
@@ -9,6 +88,7 @@
 | `DESIGN.md`（本文件） | 是什么：令牌角色、刻度、组件索引、可做与禁止 |
 | [`lingee-prototype-design` skill](.agents/skills/lingee-prototype-design/SKILL.md) | 怎么做：改界面时的取证、实现和核对流程 |
 | [`AGENTS.md`](AGENTS.md) | 协作流程：文件归属、归档保护、验证与提交 |
+| [`docs/design-system/lingee-ui/`](docs/design-system/lingee-ui/README.md) | 官方组件库参考包：`lingee-ui@0.0.31` 45 组件 API、234 语义 Token、1009 图标索引 |
 | Figma「[开发-研发协同](https://www.figma.com/design/78ab5eHLqAvUtnYqyzfHSC/)」 | 目标视觉：本文件「目标」类规格的来源；本地截图在 `design-ref/figma/`（不入库） |
 
 - 视觉令牌唯一来源是 [`src/styles/tokens.css`](src/styles/tokens.css)。本文件的色值表由 `npm run check` 与其比对，改令牌时同步改表。
@@ -98,6 +178,17 @@ Lingee 是面向企业工作与 AI 开发协作的工作台：人和智能体在
 
 反馈色的文字在浅底上都达不到 4.5:1，状态标签必须同时有文字或图标，并保持 12px 以上、字重 500 以上；不要只靠颜色区分状态。
 
+### 状态语义色（6 档 + 8% 浅底，供 `.ui-tag` 使用）
+
+| 角色 | 令牌 | 当前值 | 用途 |
+| --- | --- | --- | --- |
+| 进行中/信息 | `--status-processing` / `--status-processing-bg` | `#2970ff` / `rgba(41, 112, 255, 0.08)` | 进行中、信息态胶囊 |
+| 待评审 | `--status-review` / `--status-review-bg` | `#ff7700` / `rgba(255, 119, 0, 0.08)` | 待评审胶囊（与 `--task-review-text` 同值） |
+| 成功 | `--status-success` / `--status-success-bg` | `#078e3b` / `rgba(7, 142, 59, 0.08)` | 已完成、成功胶囊 |
+| 警告 | `--status-warning` / `--status-warning-bg` | `#ff5522` / `rgba(255, 85, 34, 0.08)` | 警告、风险胶囊 |
+| 错误/阻塞 | `--status-error` / `--status-error-bg` | `#f12234` / `rgba(241, 34, 52, 0.08)` | 失败、阻塞胶囊 |
+| 中性 | `--status-neutral` / `--status-neutral-bg` | `rgba(0, 0, 0, 0.64)` / `rgba(0, 0, 0, 0.08)` | 默认/待开始胶囊 |
+
 ### 业务语义色
 
 以下令牌有固定业务含义，只在对应场景使用：
@@ -142,24 +233,33 @@ Lingee 是面向企业工作与 AI 开发协作的工作台：人和智能体在
 
 ### 间距
 
-新增间距从 `4`、`8`、`12`、`16`、`24px` 中取值，按钮和输入框内边距可用 `6`、`10`、`14px`，并与相邻区域密度一致。列表页标题区和视图栏左右内边距为 `24px`。
+| 令牌 | 当前值 | 用途 |
+| --- | --- | --- |
+| `--space-1` | `4px` | 图标与文字、紧密内边距 |
+| `--space-2` | `8px` | 行内元素间距、常规小间距 |
+| `--space-3` | `12px` | 工具栏/按钮组间距、中等内边距 |
+| `--space-4` | `16px` | 卡片内边距、区块常规间距 |
+| `--space-5` | `20px` | 弹窗内边距、卡片网格间距 |
+| `--space-6` | `24px` | 页面标题区与视图栏左右内边距 |
+
+新增间距优先用 `--space-1`..`--space-6`（4px 栅格）；`6px`、`10px` 仅限控件 `padding` 与行内紧凑 `gap`，区块 `margin` 严守 4px 栅格。
 
 ### 圆角刻度
 
-| 圆角 | 用途 |
-| --- | --- |
-| `4px` | 标签、kbd、小图标按钮 |
-| `6px` | 工具栏按钮、页签、行内操作按钮 |
-| `8px` | 标准按钮、输入框、导航项（`--tb-radius`） |
-| `10px` | 目标：主按钮、搜索框、选择芯片；存量：按钮组 |
-| `12px` | 菜单、下拉、消息气泡 |
-| `16px` | 存量弹窗与大卡片（`--r-xl`） |
-| `20px` | 目标：卡片（`--r-card`） |
-| `24px` | 目标：弹窗（`--r-modal`） |
-| `999px` | 胶囊控件、分段页签（`--asset-pill-radius`） |
-| `50%` | 头像、圆点 |
+| 令牌 | 当前值 | 用途 |
+| --- | --- | --- |
+| `--r-xs` | `4px` | 小标签、kbd、复选框、小图标按钮 |
+| `--r-sm` | `6px` | 紧凑按钮、内嵌小块、页签 |
+| `--r-md` / `--tb-radius` | `8px` / `8px` | 常规按钮、工具栏控件、输入框、导航项 |
+| `--r-control` | `10px` | 控件芯片、搜索框 |
+| `--r-lg` | `12px` | 品牌主按钮、列表容器、消息气泡 |
+| `--r-xl` | `16px` | 菜单、Toast、执行阶段卡、存量弹窗 |
+| `--r-panel` | `20px` | 分段控件外框、内容器 |
+| `--r-card` | `24px` | 目标：卡片（拍板由 20px 统一升级为 24px） |
+| `--r-modal` | `24px` | 目标：弹窗 |
+| `--r-pill` / `--asset-pill-radius` | `999px` / `999px` | 胶囊控件、分段页签、状态标签 |
 
-存量中的 `3`、`5`、`7`、`9`、`14px` 不再新增；`20px` 仅保留给 Composer 输入框。
+头像与圆点使用 `50%`。存量中的 `3`、`5`、`7`、`9`、`14px` 不再新增。
 
 ### 层级与阴影
 
@@ -169,9 +269,17 @@ Lingee 是面向企业工作与 AI 开发协作的工作台：人和智能体在
 | 1 卡片 | 白底 + `--card-shadow`，无边框（目标）；白底 + `--border`（存量） | 卡片、面板、表格容器 |
 | 1 轻浮起 | `--pill-shadow` | 胶囊控件、分段页签选中项、悬浮反馈 |
 | 2 浮层 | `--menu-shadow` | 菜单、下拉、气泡卡片 |
-| 3 弹窗 | 弹窗容器阴影 + `--overlay` 遮罩（抽屉用 `--tb-backdrop`） | 弹窗、抽屉 |
+| 3 弹窗 | `--modal-shadow` + `--overlay` 遮罩（抽屉用 `--tb-backdrop`） | 弹窗、抽屉 |
 
-弹窗阴影暂无令牌；新增弹窗复用现有弹窗容器，不自写阴影。白卡里的子卡片（如弹窗内的成员卡）用 `--border` 边框区分，不再叠阴影。z-index 先查同作用域已有值，不新造更大的数字压过其他浮层。
+| 层级令牌 | 当前值 | 说明 |
+| --- | --- | --- |
+| `--z-sticky` | `20` | 页内吸顶、局部工具栏 |
+| `--z-drawer` | `210` | 抽屉（高于存量任务抽屉 201） |
+| `--z-modal` | `450` | 弹窗遮罩（高于老侧栏 50 与存量弹窗 100–400） |
+| `--z-popover` | `500` | 全局下拉与 popover（高于 `--z-modal`） |
+| `--z-toast` | `1500` | 顶部轻提示（低于全局登录/删除确认 10000–10001） |
+
+白卡里的子卡片（如弹窗内的成员卡）用 `--border` 边框区分，不再叠阴影。禁止新造 `z-index >= 9000` 抢占全局确认层。
 
 ### 动效
 
@@ -190,6 +298,23 @@ Lingee 是面向企业工作与 AI 开发协作的工作台：人和智能体在
 
 ## 组件索引
 
+### Lingee UI 45 组件 → 原型复用映射表
+
+画任何新页面或新弹窗前，先按功能查下表选型，不要臆造未收录组件；完整 Props、状态与与 Ant Design 差异（如 Tooltip 用 `content`、Checkbox `onChange(checked)`、Button `variant` + `htmlType`、Dropdown/Popover 组合式 API）统一查 [`docs/design-system/lingee-ui/references/components/`](docs/design-system/lingee-ui/references/components/)。
+
+| 分类 | Lingee UI 组件 | 原型实现方式 |
+| --- | --- | --- |
+| 基础 | `Button` | `.ui-btn`（`--sm` 28 / `--std` 32 / `--lg` 36px+12px、`--primary` / `--brand` / `--filled` / `--secondary` / `--text` / `--link` / `--danger` / `--round` / `--icon`） |
+| 布局 | `Flex`、`Divider` | `.ui-row` / `.ui-between` / `.ui-stack` / `.ui-gap-1..6`；`.ui-divider`（`--vertical`） |
+| 导航 | `Tabs`、`Dropdown`、`Breadcrumb`、`Sidebar` | `.ui-tabs`（segmented / `--rounded` / `--underline` / `--sm`）；菜单复用 `.ctxmenu` / `.dropdown`；面包屑按 `breadcrumb.md`；侧栏沿用 `parts/sidebar.css` |
+| 数据录入 | `Input`、`Textarea`、`Form`、`Select`、`Checkbox`、`RadioGroup`、`Switch` | `.ui-input`（`--sm`/`--lg`/`--round`/`--error`）、`.ui-textarea` + `.ui-textarea__count`、`.ui-field`；下拉选择**必须**用 `.shared-select-host` + `initSelectDropdowns`；`.ui-checkbox`、`.ui-radio`、`.ui-switch`（`--sm`/`--lg`） |
+| 数据录入（按需） | `Cascader`、`ColorPicker`、`DatePicker`、`RangePicker`、`TimePicker`、`Slider`、`Upload`、`PersonPicker`、`TreeSelect` | 原型无通用原语，按 `references/components/<name>.md` 的结构、高度与圆角在所属页面 CSS 用令牌实现；选人优先复用 `.niu-person-popup` |
+| 数据展示 | `Tag`、`Avatar`、`Empty`、`Table`、`Progress`、`Steps`、`Skeleton` | `.ui-tag`（`--sm` 20 / `--md` 24 / `--lg` 32px、`--rounded`、`--line`/`--filled`/`--text`、6 档语义色）、`.ui-avatar`（`--xs`/`--sm`/`--lg`/`--xl`）、`.ui-empty`、`.ui-table-wrap` + `.ui-table`、`.ui-progress`、`.ui-steps`、`.ui-skeleton`；卡片容器用 `.ui-card`（`--bordered`） |
+| 数据展示（按需） | `Carousel`、`EllipsisTooltip`、`Image`、`InfiniteScroll`、`Pagination`、`ScrollArea`、`Timeline`、`Tree` | 单行省略用 `.ui-ellipsis`（截断悬停提示参考 `ellipsis-tooltip.md`）；其余按 `references/components/<name>.md` 在所属页面实现 |
+| 反馈 | `Alert`、`Dialog`、`toast`、`Drawer`、`Popover`、`Tooltip`、`Spin` | `.ui-alert`（`--info`/`--success`/`--warning`/`--error`）；`.ui-dialog`（`--xs` 460 / `--sm` 640 / 默认 720 / `--lg` 800 / `--xl` 960）；全局提示用 `toast()`；抽屉/气泡/提示/加载按对应 `.md` 与 `tokens.css` 实现 |
+
+> **图标**：1009 个 `lingee-icon` 名称与中文语义查 [`docs/design-system/lingee-ui/references/icons.md`](docs/design-system/lingee-ui/references/icons.md)，原型内以 `currentColor` 内联 SVG 使用（存量目录 `src/assets/icons/README.md`）。**禁止**凭猜测写图标名或混入 emoji 代替操作图标。
+
 ### 目标规格（设计稿）
 
 新页面和改版页面按下表实现，并在第一次实现时把类名登记到「现行实现」表。尺寸为截图测量值。
@@ -198,14 +323,14 @@ Lingee 是面向企业工作与 AI 开发协作的工作台：人和智能体在
 | --- | --- |
 | 页面标题 | 18px / 600，`--text-title` |
 | 分段页签 | 底槽 `--segment-track`，高 `--control-h-sm`（32px），胶囊圆角，内边距约 4px；选中项白底（`--bg`）+ `--pill-shadow`，文字 14px，选中 600、未选 `--text-secondary` |
-| 主按钮 | 高 `--control-h`（36px），圆角 10px，`--brand` 底白字 14px，可带 16px 前置图标 |
-| 次按钮 | 弹窗底部“取消”为无边框文字按钮，`--text`，与主按钮间距约 16px |
-| 搜索框 | 高 36px，圆角 10px，白底，`--border` 边框，右侧 16px 搜索图标，占位符 `--text-soft` |
-| 对象卡片 | 白底，`--r-card`，`--card-shadow`，无边框，内边距约 16px；头像 40px 圆形；标题 16px/600，描述 14px `--text-secondary` 两行截断；底部数字指标 20px + 12px 名称，三等分 |
+| 主按钮 | 品牌主按钮高 `--control-h`（36px），圆角 `--r-lg`（12px），`--brand` 底白字 14px；常规操作按钮圆角 `--r-md`（8px） |
+| 次按钮 | 弹窗底部“取消”为无边框文字按钮，`--text`，与主按钮间距 `--space-3`（12px） |
+| 搜索框 | 高 36px，圆角 `--r-control`（10px），白底，`--border` 边框，右侧 16px 搜索图标，占位符 `--text-soft` |
+| 对象卡片 | 白底，`--r-card`（24px），`--card-shadow`，无边框，内边距 16px；头像 40px 圆形；标题 16px/600，描述 14px `--text-secondary` 两行截断；底部数字指标 20px + 12px 名称，三等分 |
 | 新建卡片 | 与对象卡片同尺寸，白底，居中 `+` 图标和 14px 标题 |
-| 灰标签 | `--tag-bg` 底，高约 20px，圆角 4px，12px `--text-secondary` |
-| 选择芯片 | 高 36px，圆角 10px，`--border` 边框，14px；选中为 `--brand` 边框 + `--brand` 文字 |
-| 弹窗 | 宽 720px，`--r-modal`，内边距 20px，`--overlay` 遮罩；标题 18px/600 + 右上关闭；主体滚动；底部右对齐“取消 + 主按钮” |
+| 灰标签 | `--tag-bg` 底，高约 20px，圆角 `--r-xs`（4px），12px `--text-secondary` |
+| 选择芯片 | 高 36px，圆角 `--r-control`（10px），`--border` 边框，14px；选中为 `--brand` 边框 + `--brand` 文字 |
+| 弹窗 | 宽 720px（可选 640/800/960），`--r-modal`（24px），`--modal-shadow`，`--overlay` 遮罩，`--z-modal`；标题 18px/600 + 右上关闭；主体滚动；底部右对齐“取消 + 主按钮” |
 | 表单字段 | 标签 14px 在上，必填 `*` 用 `--danger`；单行输入框高 32px，多行带右下角字数统计；圆角 8px，`--border` 边框 |
 | 下拉选择 | 白底，圆角 12px，`--menu-shadow`；顶部搜索框，分组之间用 `--divider` 分隔，项高约 36px，项前 20px 头像 |
 | 首页输入框 | 白底大圆角输入区，下接灰色上下文栏（工作区、分支），下方一行胶囊快捷入口 |
@@ -220,7 +345,8 @@ Lingee 是面向企业工作与 AI 开发协作的工作台：人和智能体在
 
 | 组件 | 作用域 | 现行实现 | 位置 | 要点 |
 | --- | --- | --- | --- | --- |
-| 列表页标题区与视图页签 | 任务、项目等列表页（首选） | `.list-page-header` / `-heading` / `-count` / `-actions` / `-view-bar` / `-tab` | `parts/shared-list-page.css` | 标题 18px/600，页签 13px、圆角 6px，选中 `--fill-1` + `--border` |
+| 共享最小原语（对齐 Lingee UI） | 新页面与改版页（首选） | `.ui-row` / `.ui-between` / `.ui-stack` / `.ui-ellipsis` / `.ui-btn` / `.ui-tag` / `.ui-dialog` / `.ui-field` / `.ui-input` / `.ui-textarea` / `.ui-switch` / `.ui-checkbox` / `.ui-radio` / `.ui-tabs` / `.ui-alert` / `.ui-card` / `.ui-divider` / `.ui-avatar` / `.ui-empty` / `.ui-progress` / `.ui-table` / `.ui-steps` / `.ui-skeleton` | `parts/shared-primitives.css` | 低权重单类、仅走 `tokens.css` 变量、4px 栅格、无 `!important`；支持 `prefers-reduced-motion` |
+| 列表页标题区与视图页签 | 任务、项目等列表页（首选） | `.list-page-header` / `-heading` / `-count` / `-actions` / `-view-bar` / `-tab` | `parts/shared-list-page.css` | 标题 18px/600，页签 14px（`--font-size-14`）、圆角 6px，选中 `--fill-1` + `--border` |
 | 按钮 | 协作空间弹窗（首选） | `.sync-modal__btn` + `--primary` / `--ghost` | `parts/collab/07-workbench-chat-dialogs.css` | 13px/500，圆角 9px（存量值）；`--amber`、`--purple`、`--start` 为个别场景变体，不扩散 |
 | 按钮 | 列表行内操作（首选） | `.list-act-btn`，`.primary` / `.danger` | `parts/chat.css` | 高 28px，圆角 6px，13px |
 | 按钮 | 任务页工具栏 | `.tk-btn-primary` / `.tk-btn-ghost` | `parts/tasks/01-shell-toolbar.css` | 13px，圆角 6px |
@@ -295,6 +421,10 @@ Lingee 是面向企业工作与 AI 开发协作的工作台：人和智能体在
 - `npm run check` 会比对本文件色值表与 `tokens.css`，并检查本文件引用的令牌是否存在。
 - 组件索引在新增首选实现、统一某类组件或废弃存量实现时更新。
 
+## 附录：页面截图校准例外
+
+以下条目为各作用域根据历史 Figma 或用户截图留下的局部例外，**仅作用于对应页面，不作为全站新页面默认规格**；新页面请优先遵循顶部「新原型默认速查卡」与「标准骨架」。
+
 ### 新建主入口
 
 `.lingee-create`（`parts/shared-create-button.css`）复刻 devtest 应用开发按钮：36px 高、12px 圆角、14px / 500、10px 实心加号、4px 图文间距、无阴影；文案为「新建」。图标尺寸与圆角按用户指定参考覆盖原目标按钮规格；保留既有下拉入口。
@@ -321,7 +451,7 @@ Lingee 是面向企业工作与 AI 开发协作的工作台：人和智能体在
 
 ### 侧栏 Figma 样板
 
-页签、菜单和项目会话区参考 `482:47650`：侧栏用 `--nav-bg`，页签与菜单、会话均为 32px 高，文字 14px / 22px、默认 400、选中 500；项目标题 12px / 18px。页签胶囊圆角，菜单与会话 20px 圆角，选中使用 `--neutral-100`。正文用 `--neutral-700`，项目名用 `--text-muted`，分组与辅助说明用可读的 `--text-secondary`，作为设计稿弱文字颜色的可读性映射；选中页签白底与 `--pill-shadow` 映射设计稿半透明白底和轻阴影。会话前状态圆点保留现有样式与行为。规则归属 `parts/sidebar.css`，管理侧栏对应内容使用同一规格。
+页签、菜单和项目会话区参考 `482:47650`：侧栏用 `--nav-bg`，页签与菜单、会话均为 32px 高，文字 14px / 22px、默认 400、选中 500；项目标题 12px / 18px。页签胶囊圆角，菜单与会话使用 20px 圆角（侧栏截图局部例外，区别于通用导航项 8px `--r-md`），选中使用 `--neutral-100`。正文用 `--neutral-700`，项目名用 `--text-muted`，分组与辅助说明用可读的 `--text-secondary`，作为设计稿弱文字颜色的可读性映射；选中页签白底与 `--pill-shadow` 映射设计稿半透明白底和轻阴影。会话前状态圆点保留现有样式与行为。规则归属 `parts/sidebar.css`，管理侧栏对应内容使用同一规格。
 
 ### 开发菜单内容区对齐
 

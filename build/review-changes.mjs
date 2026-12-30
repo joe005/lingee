@@ -43,6 +43,86 @@ const SHARED_EXACT = new Set([
 const CHANGELOG_DIR = 'src/scripts/features/changelog-entries';
 const REQUIRED_CL_FIELDS = ['id', 'date', 'iconBg', 'iconColor', 'type', 'module', 'author', 'body'];
 
+/* 新增样式/控件规则的目录豁免白名单（仅跳过新规则，不跳过冲突标记/debugger等基础门禁） */
+const STYLE_RULE_EXEMPT_EXACT = new Set(['src/styles/tokens.css']);
+const STYLE_RULE_EXEMPT_PREFIXES = ['src/scripts/features/design/'];
+const VALID_FONT_SIZES = new Set([10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 72]);
+const BANNED_RADII = new Set([3, 5, 7, 9, 14]);
+
+function isStyleRuleExempt(file, status) {
+  return (
+    STYLE_RULE_EXEMPT_EXACT.has(file) ||
+    STYLE_RULE_EXEMPT_PREFIXES.some((p) => file.startsWith(p)) ||
+    file.includes('/backup/') ||
+    isDeprecated(file) ||
+    (status === '?' && /^[^/]+\.html$/.test(file))
+  );
+}
+
+function buildCommentLineMask(file, lines) {
+  const isHtml = file.endsWith('.html');
+  const open = isHtml ? '<!--' : '/*';
+  const close = isHtml ? '-->' : '*/';
+  const mask = new Array(lines.length).fill(false);
+  let inBlock = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) {
+      mask[i] = true;
+      continue;
+    }
+    if (inBlock) {
+      mask[i] = true;
+      if (line.includes(close)) {
+        const after = line.slice(line.indexOf(close) + close.length);
+        if (!after.trim() || after.trim().startsWith(open)) {
+          if (after.includes(open) && after.lastIndexOf(open) > after.lastIndexOf(close)) inBlock = true;
+          else inBlock = false;
+        } else {
+          inBlock = false;
+          mask[i] = false;
+        }
+      }
+      continue;
+    }
+    if (trimmed.startsWith(open) && !trimmed.includes(close)) {
+      mask[i] = true;
+      inBlock = true;
+    } else if (!isHtml && !file.endsWith('.css') && trimmed.startsWith('//')) {
+      mask[i] = true;
+    }
+  }
+  return mask;
+}
+
+function isCommentLine(file, text) {
+  const t = text.trim();
+  if (!t) return true;
+  if (file.endsWith('.css')) return t.startsWith('/*') || t.startsWith('*');
+  if (file.endsWith('.html')) return t.startsWith('<!--');
+  return t.startsWith('//') || t.startsWith('/*') || t.startsWith('*');
+}
+
+function parseProtoExempt(text) {
+  const m = text.match(/proto-exempt\s*:\s*([^*\n]*?)(?:\s*\*\/|\s*-->|$)/i);
+  if (!m) return { present: false, valid: false, reason: '' };
+  const reason = m[1].trim();
+  return { present: true, valid: reason.length >= 3, reason };
+}
+
+function stripInlineComment(file, text) {
+  if (file.endsWith('.css')) return text.replace(/\/\*[\s\S]*?\*\//g, '');
+  if (file.endsWith('.html')) return text.replace(/<!--[\s\S]*?-->/g, '');
+  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/, '$1');
+}
+
+function readFileLinesSafe(file) {
+  const full = path.join(ROOT, file);
+  if (!fs.existsSync(full) || fs.statSync(full).isDirectory()) return [];
+  return fs.readFileSync(full, 'utf8').split('\n');
+}
+
 function git(cmdArgs) {
   return execFileSync('git', cmdArgs, { cwd: ROOT, encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 });
 }
@@ -160,6 +240,13 @@ for (const file of files) {
   if (!/\.(js|mjs|cjs|css|html)$/.test(file)) continue;
   if (file.startsWith('build/')) continue;
   const added = getAddedLines(file, changed.get(file));
+  const styleExemptFile = isStyleRuleExempt(file, changed.get(file));
+  const fileLines = !styleExemptFile && added.length > 0 ? readFileLinesSafe(file) : [];
+  const commentMask = fileLines.length ? buildCommentLineMask(file, fileLines) : [];
+  const fileText = fileLines.join('\n');
+  const hasSelectInit = /\binitSelectDropdowns\b/.test(fileText);
+  const warnedInvalidExempt = new Set();
+
   for (const { line, text } of added) {
     if (/^(<<<<<<<|>>>>>>>|=======\s*$)/.test(text)) {
       errors.push(`[冲突标记] ${file}:${line} 含 Git 合并冲突标记`);
@@ -170,17 +257,105 @@ for (const file of files) {
     if (/\.(js|mjs|cjs)$/.test(file) && /\bconsole\.log\s*\(/.test(text)) {
       warnings.push(`[调试日志] ${file}:${line} 新增 console.log，确认发布前是否需要清理`);
     }
-    if (
-      file.endsWith('.css') &&
-      file !== 'src/styles/tokens.css' &&
-      !text.trim().startsWith('/*') &&
-      !text.trim().startsWith('*') &&
-      /:\s*[^;]*#[0-9a-fA-F]{3,8}\b/.test(text)
-    ) {
-      warnings.push(`[硬编码色值] ${file}:${line} 新增 #hex 色值，优先改用 tokens.css 变量`);
-    }
     if (/\b(?:TODO|FIXME|HACK)\b|临时(?:修复|兼容|补丁)/.test(text)) {
       warnings.push(`[可疑补丁] ${file}:${line} 含 TODO/FIXME/HACK/临时标记，请确认是否应修根因`);
+    }
+
+    if (styleExemptFile) continue;
+
+    const ownEx = parseProtoExempt(text);
+    const prevLineText = line >= 2 && fileLines[line - 2] !== undefined ? fileLines[line - 2] : '';
+    const prevEx = parseProtoExempt(prevLineText);
+    const isExempt = ownEx.valid || prevEx.valid;
+
+    if (ownEx.present && !ownEx.valid && !warnedInvalidExempt.has(line)) {
+      warnedInvalidExempt.add(line);
+      warnings.push(`[无效豁免] ${file}:${line} 的 proto-exempt 原因少于 3 个字，豁免未生效`);
+    }
+    if (prevEx.present && !prevEx.valid && !warnedInvalidExempt.has(line - 1)) {
+      warnedInvalidExempt.add(line - 1);
+      warnings.push(`[无效豁免] ${file}:${line - 1} 的 proto-exempt 原因少于 3 个字，豁免未生效`);
+    }
+
+    if (isExempt || commentMask[line - 1] || isCommentLine(file, text)) continue;
+    const code = stripInlineComment(file, text);
+
+    if (file.endsWith('.css')) {
+      /* 阻断项：!important、z-index >= 9000 */
+      if (/!important\b/.test(code)) {
+        errors.push(`[禁止!important] ${file}:${line} 新增 !important，请改用作用域或共享原语（确需例外请加 /* proto-exempt: 原因 */）`);
+      }
+      for (const zm of code.matchAll(/z-index\s*:\s*(\d+)\b/g)) {
+        if (Number(zm[1]) >= 9000) {
+          errors.push(`[层级越界] ${file}:${line} 新增 z-index: ${zm[1]}（>= 9000），请改用 --z-* 阶梯变量（确需例外请加 /* proto-exempt: 原因 */）`);
+        }
+      }
+
+      /* 提醒项：硬编码色值(#hex / rgb / rgba)、字面阴影、禁用圆角、非标字号、偏离 4px 栅格间距 */
+      if (/:\s*[^;]*#[0-9a-fA-F]{3,8}\b/.test(code)) {
+        warnings.push(`[硬编码色值] ${file}:${line} 新增 #hex 色值，优先改用 tokens.css 变量`);
+      }
+      if (/:\s*[^;]*\brgba?\s*\(/.test(code)) {
+        warnings.push(`[硬编码色值] ${file}:${line} 新增 rgb()/rgba() 色值，优先改用 tokens.css 变量`);
+      }
+      for (const sm of code.matchAll(/box-shadow\s*:\s*([^;}{]+)/g)) {
+        const val = sm[1].trim();
+        if (!/^(none|inherit|initial|unset)$/i.test(val) && !val.includes('var(--')) {
+          warnings.push(`[字面阴影] ${file}:${line} 新增字面 box-shadow，优先改用 --card-shadow/--pill-shadow/--menu-shadow/--modal-shadow`);
+        }
+      }
+      for (const rm of code.matchAll(/border(?:-(?:top|bottom)-(?:left|right))?-radius\s*:\s*([^;}{]+)/g)) {
+        const val = rm[1].trim();
+        if (val.includes('var(--')) continue;
+        for (const px of val.matchAll(/(\d+(?:\.\d+)?)px/g)) {
+          if (BANNED_RADII.has(Number(px[1]))) {
+            warnings.push(`[禁用圆角] ${file}:${line} 新增圆角 ${px[1]}px，请改用 --r-xs/sm/md/control/lg/xl/panel/card/modal`);
+          }
+        }
+      }
+      for (const fm of code.matchAll(/font-size\s*:\s*([^;}{]+)/g)) {
+        const val = fm[1].trim();
+        if (val.includes('var(--') || /^(inherit|initial|unset|0)$/i.test(val)) continue;
+        for (const px of val.matchAll(/(\d+(?:\.\d+)?)px/g)) {
+          if (!VALID_FONT_SIZES.has(Number(px[1]))) {
+            warnings.push(`[非标字号] ${file}:${line} 新增字号 ${px[1]}px，请改用 tokens.css --font-size-* 刻度`);
+          }
+        }
+      }
+      for (const spm of code.matchAll(/\b(padding|margin|gap|row-gap|column-gap)(?:-(?:top|right|bottom|left))?\s*:\s*([^;}{]+)/g)) {
+        const prop = spm[1];
+        const allowControlPad = prop === 'padding' || prop === 'gap' || prop === 'row-gap' || prop === 'column-gap';
+        const val = spm[2].trim();
+        for (const px of val.matchAll(/(-?\d+(?:\.\d+)?)px/g)) {
+          const n = Math.abs(Number(px[1]));
+          if (n === 0 || n % 4 === 0) continue;
+          if (allowControlPad && (n === 6 || n === 10)) continue;
+          warnings.push(`[非标间距] ${file}:${line} ${prop} 含 ${px[1]}px（偏离 4px 栅格且不在 6/10px 控件白名单），优先改用 --space-*`);
+        }
+      }
+    }
+
+    if (/\.(html|js|mjs|cjs)$/.test(file)) {
+      /* 阻断项：新增 <select 且同文件未调用 initSelectDropdowns */
+      if (/<select(?=[\s>/])/i.test(code) && !hasSelectInit) {
+        errors.push(`[裸写下拉] ${file}:${line} 新增 <select> 但同文件未调用 initSelectDropdowns（确需例外请加 proto-exempt: 原因）`);
+      }
+
+      /* 提醒项：纯静态字面量 style=（放行含 ${...} 或字符串拼接的动态样式） */
+      for (const stm of code.matchAll(/\bstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+        const val = stm[1] !== undefined ? stm[1] : stm[2];
+        const after = code.slice(stm.index + stm[0].length);
+        if (!val.includes('${') && !/\+\s*['"]|['"]\s*\+/.test(val) && !/^\s*\+/.test(after)) {
+          warnings.push(`[静态内联样式] ${file}:${line} 新增静态 style="..."，优先改用 CSS 类或 .ui-* 原语`);
+        }
+      }
+    }
+
+    if (/\.(js|mjs|cjs)$/.test(file)) {
+      /* 提醒项：新增原生 confirm( */
+      if (/(?<![\w.$])confirm\s*\(|\bwindow\.confirm\s*\(/.test(code)) {
+        warnings.push(`[原生确认框] ${file}:${line} 新增 confirm()，优先改用 requestDeleteConfirmation`);
+      }
     }
   }
 }
