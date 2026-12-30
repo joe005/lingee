@@ -187,6 +187,8 @@ export function showCardMenu(taskId, anchorEl, detailOnly) {
     chat: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
     subtask: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
     transfer: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>',
+    info: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v4.5M10 6.2v.1"/></svg>',
+    sliders: '<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg>',
     delete: DELETE_ICON
   };
   menu.innerHTML = ''
@@ -194,6 +196,10 @@ export function showCardMenu(taskId, anchorEl, detailOnly) {
     + (task?.freeFlow || detailOnly || anchorEl.hasAttribute('data-delete-only-menu') || anchorEl.closest('.tk-card') || anchorEl.closest('.tk-list-card')?.querySelector('[data-list-task-action="start"]') || !tkCanStartTask(tkGetTasks().find(function (task) { return task.id === Number(taskId); })) ? '' : '<div class="tk-card-menu-item" data-card-task="' + taskId + '" data-card-action="chat">' + (pageState.taskStartLegacy ? TASK_START_CHAT_ICON : TASK_START_PLAY_ICON) + '<span>' + (pageState.taskStartLegacy ? '发起会话' : '开始执行') + '</span></div>')
     + (!task?.freeFlow && !detailOnly && transferTargets(task).length
       ? '<button type="button" role="menuitem" class="tk-card-menu-item" data-card-task="' + taskId + '" data-card-action="transfer">' + itemSvg.transfer + '<span>转交</span></button>' : '')
+    + (!task?.freeFlow && task?.status === 'blocked'
+      ? '<button type="button" role="menuitem" class="tk-card-menu-item" data-card-task="' + taskId + '" data-card-action="viewReason">' + itemSvg.info + '<span>查看原因</span></button>'
+        + '<button type="button" role="menuitem" class="tk-card-menu-item" data-card-task="' + taskId + '" data-card-action="recovery">' + itemSvg.sliders + '<span>更多恢复操作</span></button>'
+      : '')
     + (tkCanDeleteTask(tkGetTasks().find(function (task) { return task.id === Number(taskId); }))
       ? '<button type="button" role="menuitem" class="tk-card-menu-item danger" data-card-task="' + taskId + '" data-card-action="delete">' + itemSvg.delete + '<span>删除</span></button>'
       : '<button type="button" role="menuitem" class="tk-card-menu-item danger is-disabled" aria-disabled="true" title="' + TK_DELETE_BLOCKED_REASON + '" data-card-task="' + taskId + '" data-card-action="delete">' + itemSvg.delete + '<span>删除</span></button>');
@@ -207,7 +213,7 @@ export function showCardMenu(taskId, anchorEl, detailOnly) {
       if (item.getAttribute('aria-disabled') === 'true') { toast(TK_DELETE_BLOCKED_REASON, 'warning'); return; }
       var act = item.getAttribute('data-card-action');
       var aid = parseInt(item.getAttribute('data-card-task'), 10);
-      handleCardAction(act, aid);
+      handleCardAction(act, aid, anchorEl);
       document.querySelectorAll('.tk-card-menu').forEach(function(m){m.remove();});
       if (detailOnly) els.tkDrawerMore.setAttribute('aria-expanded', 'false');
     });
@@ -245,13 +251,15 @@ export function confirmDeleteTask(taskId) {
     toast('删除成功', 'success');
   });
 }
-function handleCardAction(act, aid) {
+function handleCardAction(act, aid, trigger) {
   if (act === 'edit') openNewIssueEdit(aid);
   else if (act === 'chat') startTaskExecution(aid);
   else if (act === 'delete') confirmDeleteTask(aid);
   else if (act === 'copy') openNewIssueCopy(aid);
   else if (act === 'subtask') openTaskModal(null, aid);
   else if (act === 'transfer') document.dispatchEvent(new CustomEvent('lingee:task-transfer', {detail:{taskId:aid}}));
+  else if (act === 'viewReason') document.dispatchEvent(new CustomEvent('lingee:task-blocked-recovery', {detail:{taskId:aid,mode:'reason',trigger}}));
+  else if (act === 'recovery') document.dispatchEvent(new CustomEvent('lingee:task-blocked-recovery', {detail:{taskId:aid,mode:'menu',trigger}}));
 }
 
 export function priClass(p) { return 'tk-pri-' + (p || 'low'); }

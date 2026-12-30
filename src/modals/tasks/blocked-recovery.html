@@ -1,0 +1,173 @@
+<dialog id="tkRecoveryMenuDialog" class="tk-recovery-dialog tk-recovery-dialog--menu" role="dialog" aria-labelledby="tkRecoveryMenuTitle">
+  <div class="tk-recovery-head">
+    <div class="tk-recovery-head-text">
+      <h2 id="tkRecoveryMenuTitle" class="tk-recovery-title">更多恢复操作</h2>
+      <p class="tk-recovery-subtitle" data-recovery-subtitle></p>
+    </div>
+    <button type="button" class="tk-recovery-close" data-recovery-close aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+    </button>
+  </div>
+  <div class="tk-recovery-menu-body">
+    <div class="tk-recovery-group-card">
+      <button type="button" class="tk-recovery-row" data-recovery-action="reset">
+        <span class="tk-recovery-icon-box" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h7a5 5 0 0 1 0 10H8"/><path d="M7.5 4L4 7l3.5 3"/></svg>
+        </span>
+        <span class="tk-recovery-row-title">重置本阶段</span>
+        <span class="tk-recovery-row-hint">不自动重跑</span>
+        <span class="tk-recovery-row-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg></span>
+      </button>
+      <div class="tk-recovery-sep"></div>
+      <button type="button" class="tk-recovery-row" data-recovery-action="forceRetry">
+        <span class="tk-recovery-icon-box" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16.2 10a6.2 6.2 0 1 1-1.8-4.4"/><path d="M16.2 3.5v3.2H13"/></svg>
+        </span>
+        <span class="tk-recovery-row-title">强制重试</span>
+        <span class="tk-recovery-row-hint" data-force-retry-hint>中止旧会话</span>
+        <span class="tk-recovery-row-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg></span>
+      </button>
+      <div class="tk-recovery-sep"></div>
+      <button type="button" class="tk-recovery-row" data-recovery-action="return">
+        <span class="tk-recovery-icon-box" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 4.5v5a3.5 3.5 0 0 1-3.5 3.5H4.5"/><path d="M7.5 10L4.5 13l3 3"/></svg>
+        </span>
+        <span class="tk-recovery-row-title">退回</span>
+        <span class="tk-recovery-row-hint" data-return-hint hidden>无已完成上游</span>
+        <span class="tk-recovery-row-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg></span>
+      </button>
+    </div>
+    <div class="tk-recovery-group-card tk-recovery-group-card--danger" data-cancel-card>
+      <button type="button" class="tk-recovery-row tk-recovery-row--danger" data-recovery-action="cancel">
+        <span class="tk-recovery-icon-box tk-recovery-icon-box--danger" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="7.2"/><path d="M5 15L15 5"/></svg>
+        </span>
+        <span class="tk-recovery-row-title">取消任务</span>
+        <span class="tk-recovery-row-hint tk-recovery-row-hint--danger" data-cancel-hint>不可撤销</span>
+        <span class="tk-recovery-row-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5l5 5-5 5"/></svg></span>
+      </button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="tkRecoveryCancelDialog" class="tk-recovery-dialog tk-recovery-dialog--confirm" role="alertdialog" aria-labelledby="tkRecoveryCancelTitle">
+  <div class="tk-recovery-head tk-recovery-head--center">
+    <div class="tk-recovery-title-row">
+      <span class="tk-recovery-title-icon tk-recovery-title-icon--danger" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 6.5v4.2M10 13.7v.1"/></svg>
+      </span>
+      <h2 id="tkRecoveryCancelTitle" class="tk-recovery-title">取消任务</h2>
+    </div>
+    <button type="button" class="tk-recovery-close" data-recovery-close aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+    </button>
+  </div>
+  <div class="tk-recovery-confirm-body">
+    <p class="tk-recovery-lead" data-cancel-lead></p>
+    <p class="tk-recovery-desc" data-cancel-desc></p>
+  </div>
+  <div class="tk-recovery-footer">
+    <button type="button" class="tk-recovery-btn tk-recovery-btn--ghost" data-recovery-close data-recovery-default-focus>取消</button>
+    <button type="button" class="tk-recovery-btn tk-recovery-btn--danger" data-recovery-confirm-cancel>确认取消</button>
+  </div>
+</dialog>
+
+<dialog id="tkRecoveryForceRetryDialog" class="tk-recovery-dialog tk-recovery-dialog--confirm" role="alertdialog" aria-labelledby="tkRecoveryForceTitle">
+  <div class="tk-recovery-head tk-recovery-head--center">
+    <div class="tk-recovery-title-row">
+      <span class="tk-recovery-title-icon tk-recovery-title-icon--warning" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"><path d="M10 3.2L17.6 16.5H2.4L10 3.2z"/><path d="M10 8.2v3.8M10 14.2v.1"/></svg>
+      </span>
+      <h2 id="tkRecoveryForceTitle" class="tk-recovery-title">强制重试</h2>
+    </div>
+    <button type="button" class="tk-recovery-close" data-recovery-close aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+    </button>
+  </div>
+  <div class="tk-recovery-confirm-body">
+    <p class="tk-recovery-lead" data-force-lead></p>
+    <p class="tk-recovery-desc" data-force-desc></p>
+  </div>
+  <div class="tk-recovery-footer">
+    <button type="button" class="tk-recovery-btn tk-recovery-btn--ghost" data-recovery-close data-recovery-default-focus>取消</button>
+    <button type="button" class="tk-recovery-btn tk-recovery-btn--danger" data-recovery-confirm-force>强制重试</button>
+  </div>
+</dialog>
+
+<dialog id="tkRecoveryResetDialog" class="tk-recovery-dialog tk-recovery-dialog--form" role="dialog" aria-labelledby="tkRecoveryResetTitle">
+  <form data-reset-form novalidate>
+    <div class="tk-recovery-head">
+      <div class="tk-recovery-head-text">
+        <h2 id="tkRecoveryResetTitle" class="tk-recovery-title">重置本阶段</h2>
+        <p class="tk-recovery-subtitle" data-reset-subtitle></p>
+      </div>
+      <button type="button" class="tk-recovery-close" data-recovery-close aria-label="关闭">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+      </button>
+    </div>
+    <div class="tk-recovery-body">
+      <p class="tk-recovery-desc">重置后本阶段回到「待开始」，已完成的上游阶段保持不变，不会自动重新执行。</p>
+      <div class="tk-recovery-field">
+        <div class="tk-recovery-field-head">
+          <label for="tkRecoveryResetReason" class="tk-recovery-label">重置原因 <span class="tk-recovery-label-opt">（选填）</span></label>
+          <span class="tk-recovery-counter" data-reset-count>0/500</span>
+        </div>
+        <textarea id="tkRecoveryResetReason" class="tk-recovery-textarea" rows="4" placeholder="说明为什么要重置本阶段"></textarea>
+        <p class="tk-recovery-field-error" data-reset-error role="alert" hidden>重置原因不能超过 500 个字符</p>
+      </div>
+    </div>
+    <div class="tk-recovery-footer">
+      <button type="button" class="tk-recovery-btn tk-recovery-btn--ghost" data-recovery-close>取消</button>
+      <button type="submit" class="tk-recovery-btn tk-recovery-btn--primary" data-reset-submit>重置本阶段</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="tkRecoveryReasonDialog" class="tk-recovery-dialog tk-recovery-dialog--form" role="dialog" aria-labelledby="tkRecoveryReasonTitle">
+  <div class="tk-recovery-head tk-recovery-head--center">
+    <h2 id="tkRecoveryReasonTitle" class="tk-recovery-title">阻塞原因</h2>
+    <button type="button" class="tk-recovery-close" data-recovery-close aria-label="关闭">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+    </button>
+  </div>
+  <div class="tk-recovery-body">
+    <div class="tk-recovery-reason-banner">
+      <span class="tk-recovery-title-icon tk-recovery-title-icon--danger" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 6.5v4.2M10 13.7v.1"/></svg>
+      </span>
+      <div class="tk-recovery-reason-banner-text">
+        <div class="tk-recovery-reason-stage" data-reason-stage></div>
+        <div class="tk-recovery-reason-text" data-reason-text></div>
+      </div>
+    </div>
+    <div class="tk-recovery-kv-card">
+      <div class="tk-recovery-kv-row"><span class="tk-recovery-kv-label">当前处理人</span><span class="tk-recovery-kv-val" data-reason-handler></span></div>
+      <div class="tk-recovery-kv-row"><span class="tk-recovery-kv-label">执行状态</span><span class="tk-recovery-kv-val"><span class="tk-recovery-tag-error">已失败</span></span></div>
+      <div class="tk-recovery-kv-row">
+        <span class="tk-recovery-kv-label">涉及仓库</span>
+        <div class="tk-recovery-kv-copy">
+          <span class="tk-recovery-kv-mono" data-reason-repo></span>
+          <button type="button" class="tk-recovery-copy-btn" data-copy-field="repo" aria-label="复制完整仓库地址" title="复制完整仓库地址">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="tk-recovery-kv-row">
+        <span class="tk-recovery-kv-label">本机目录</span>
+        <div class="tk-recovery-kv-copy">
+          <span class="tk-recovery-kv-mono" data-reason-path></span>
+          <button type="button" class="tk-recovery-copy-btn" data-copy-field="path" aria-label="复制完整目录路径" title="复制完整目录路径">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V4a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 4v5A1.5 1.5 0 0 0 4 10.5h1.5"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="tk-recovery-footer tk-recovery-footer--split">
+    <button type="button" class="tk-recovery-btn tk-recovery-btn--ghost-muted" data-reason-open-menu>更多恢复操作</button>
+    <div class="tk-recovery-footer-group">
+      <button type="button" class="tk-recovery-btn tk-recovery-btn--ghost" data-recovery-close>关闭</button>
+      <button type="button" class="tk-recovery-btn tk-recovery-btn--primary" data-reason-retry>重试</button>
+    </div>
+  </div>
+</dialog>

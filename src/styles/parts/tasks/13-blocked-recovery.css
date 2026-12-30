@@ -1,0 +1,586 @@
+/* ============================================================
+   阻塞恢复弹窗（对齐 BG-2026-247775 / BG-2026-247776 定稿）
+   - 精简 4 项（重置本阶段 / 强制重试 / 退回 / 取消任务）
+   - 纯白轻描边分组卡片 + 28×28 图标底盒；确认弹窗正文 48px 缩进对齐标题
+   - 仅使用 tokens.css 变量，严守 12/14/18px 字号刻度与 4px 栅格
+   ============================================================ */
+.tk-recovery-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-modal);
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: var(--modal-shadow);
+  font: inherit;
+}
+
+.tk-recovery-dialog::backdrop {
+  background: var(--overlay);
+}
+
+.tk-recovery-dialog--menu {
+  width: min(400px, calc(100vw - 32px));
+}
+
+.tk-recovery-dialog--confirm {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.tk-recovery-dialog--form {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.tk-recovery-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5) 10px;
+}
+
+.tk-recovery-head--center {
+  align-items: center;
+}
+
+.tk-recovery-head-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.tk-recovery-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tk-recovery-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-title);
+  font-size: var(--font-size-18);
+  font-weight: 500;
+  line-height: var(--line-height-18);
+}
+
+.tk-recovery-subtitle {
+  margin: var(--space-1) 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-recovery-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.tk-recovery-title-icon--danger {
+  color: var(--danger);
+}
+
+.tk-recovery-title-icon--warning {
+  color: var(--status-review);
+}
+
+.tk-recovery-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.tk-recovery-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tk-recovery-menu-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-5) var(--space-5);
+}
+
+.tk-recovery-group-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+}
+
+.tk-recovery-group-card--danger {
+  border-color: var(--danger-bg);
+  background: var(--bg);
+}
+
+.tk-recovery-group-card--danger.is-disabled {
+  border-color: var(--border);
+}
+
+.tk-recovery-sep {
+  height: 1px;
+  margin: 0 var(--space-3);
+  background: var(--divider);
+}
+
+.tk-recovery-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 44px;
+  padding: 0 var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.tk-recovery-row:hover:not(:disabled) {
+  background: var(--fill-1);
+}
+
+.tk-recovery-row--danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+}
+
+.tk-recovery-row:disabled {
+  cursor: not-allowed;
+}
+
+.tk-recovery-icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--fill-1);
+  color: var(--text-muted);
+}
+
+.tk-recovery-icon-box--danger {
+  border-color: var(--danger-bg);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.tk-recovery-row:disabled .tk-recovery-icon-box {
+  border-color: var(--border);
+  background: var(--fill-1);
+  color: var(--text-soft);
+}
+
+.tk-recovery-row-title {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--font-size-14);
+  font-weight: 400;
+  line-height: var(--line-height-14);
+  color: var(--text);
+}
+
+.tk-recovery-row--danger .tk-recovery-row-title {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.tk-recovery-row:disabled .tk-recovery-row-title {
+  color: var(--text-secondary);
+}
+
+.tk-recovery-row-hint {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-left: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+}
+
+.tk-recovery-row-hint--danger {
+  color: var(--danger);
+}
+
+.tk-recovery-row:disabled .tk-recovery-row-hint {
+  color: var(--text-secondary);
+}
+
+.tk-recovery-row-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin-left: var(--space-1);
+  color: var(--text-soft);
+}
+
+.tk-recovery-row-chev.is-pushed {
+  margin-left: auto;
+}
+
+.tk-recovery-row--danger .tk-recovery-row-chev {
+  color: var(--danger);
+}
+
+.tk-recovery-row:disabled .tk-recovery-row-chev {
+  color: var(--text-soft);
+}
+
+.tk-recovery-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-5) var(--space-3);
+}
+
+.tk-recovery-confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-5) var(--space-3) 48px;
+}
+
+.tk-recovery-lead {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+  overflow-wrap: anywhere;
+}
+
+.tk-recovery-desc {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+  overflow-wrap: anywhere;
+}
+
+.tk-recovery-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.tk-recovery-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.tk-recovery-label {
+  color: var(--text);
+  font-size: var(--font-size-14);
+  font-weight: 500;
+  line-height: var(--line-height-14);
+}
+
+.tk-recovery-label-opt {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.tk-recovery-counter {
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.tk-recovery-counter.is-over {
+  color: var(--status-error);
+}
+
+.tk-recovery-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 92px;
+  padding: 10px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+  resize: vertical;
+  transition: border-color 0.15s;
+}
+
+.tk-recovery-textarea:hover {
+  border-color: var(--border-hover);
+}
+
+.tk-recovery-textarea:focus {
+  border-color: var(--border-focus);
+  outline: none;
+}
+
+.tk-recovery-textarea.is-error {
+  border-color: var(--status-error);
+}
+
+.tk-recovery-textarea::placeholder {
+  color: var(--text-soft);
+}
+
+.tk-recovery-field-error {
+  margin: 0;
+  color: var(--status-error);
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+}
+
+.tk-recovery-reason-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--space-3);
+  border: 1px solid var(--danger-bg);
+  border-radius: var(--r-lg);
+  background: var(--tb-blocked-bg);
+}
+
+.tk-recovery-reason-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.tk-recovery-reason-stage {
+  color: var(--status-error);
+  font-size: var(--font-size-12);
+  font-weight: 500;
+  line-height: var(--line-height-12);
+}
+
+.tk-recovery-reason-text {
+  color: var(--text);
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+}
+
+.tk-recovery-kv-card {
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+}
+
+.tk-recovery-kv-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 0;
+}
+
+.tk-recovery-kv-row + .tk-recovery-kv-row {
+  border-top: 1px solid var(--divider);
+}
+
+.tk-recovery-kv-label {
+  flex: none;
+  width: 84px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+}
+
+.tk-recovery-kv-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text);
+  font-size: var(--font-size-14);
+  line-height: var(--line-height-14);
+}
+
+.tk-recovery-kv-copy {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tk-recovery-kv-mono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-family: Monaco, Menlo, monospace;
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+}
+
+.tk-recovery-tag-error {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--space-2);
+  border-radius: var(--r-pill);
+  background: var(--status-error-bg);
+  color: var(--status-error);
+  font-size: var(--font-size-12);
+  font-weight: 500;
+  line-height: var(--line-height-12);
+}
+
+.tk-recovery-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.tk-recovery-copy-btn:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tk-recovery-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5) var(--space-5);
+}
+
+.tk-recovery-footer--split {
+  justify-content: space-between;
+}
+
+.tk-recovery-footer-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.tk-recovery-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-h);
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--r-lg);
+  font: inherit;
+  font-size: var(--font-size-14);
+  font-weight: 500;
+  line-height: var(--line-height-14);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
+}
+
+.tk-recovery-btn--primary {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--bg);
+}
+
+.tk-recovery-btn--primary:hover:not(:disabled) {
+  border-color: var(--brand-hover);
+  background: var(--brand-hover);
+}
+
+.tk-recovery-btn--danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--bg);
+}
+
+.tk-recovery-btn--danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.tk-recovery-btn--ghost {
+  background: transparent;
+  color: var(--text);
+  font-weight: 400;
+}
+
+.tk-recovery-btn--ghost:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.tk-recovery-btn--ghost-muted {
+  padding: 0 var(--space-2);
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+
+.tk-recovery-btn--ghost-muted:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.tk-recovery-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tk-recovery-dialog :is(button, textarea):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tk-recovery-close,
+  .tk-recovery-row,
+  .tk-recovery-textarea,
+  .tk-recovery-copy-btn,
+  .tk-recovery-btn {
+    transition: none;
+  }
+}
