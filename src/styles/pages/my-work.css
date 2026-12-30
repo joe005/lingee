@@ -1477,6 +1477,14 @@
   & .mw-create textarea {
     min-height: 96px;
   }
+  & .mw-create textarea[name='text'] {
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--border-hover);
+    border-radius: var(--r-md);
+  }
+  & .mw-create textarea[name='text']:focus {
+    border-color: var(--brand);
+  }
   & .mw-fields {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
