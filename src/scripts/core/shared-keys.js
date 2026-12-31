@@ -1,4 +1,15 @@
 /* 仅业务数据进入局域网共享库；登录凭据、当前工作区和界面偏好留在各浏览器。 */
+export const MY_WORK_KEY = 'lingee-my-work-preview-v2';
+
+export const myWorkChatKey = work => 'lingee-my-work-chat:' + work.assignedBy + ':' + work.localWorkId;
+
+export function shareMyWork(tasks) {
+  return tasks.map(task => ({
+    ...task,
+    items: task.items.map(({ chat, history, ...work }) => ({ ...work, history: [] })),
+  }));
+}
+
 export const SHARED_STORAGE_KEYS = [
   'lingee-collab-workspaces-v1',
   'lingee-collab-deleted-workspaces-v1',
@@ -25,4 +36,5 @@ export const SHARED_STORAGE_KEYS = [
   'lingee.knowledge-overlay.seeded.v1',
   'lingee-issue-model-v1',
   'build_tasks',
+  MY_WORK_KEY,
 ];

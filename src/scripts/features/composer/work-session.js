@@ -1,5 +1,5 @@
+import { simulateWorkReply } from '../../pages/my-work/simulation.js';
 import { isLocal, account } from '../../pages/my-work/assignment.js';
-import { buildWorkMrUrl } from '../../pages/my-work/space-context.js';
 // 工作分工只保存关联标识，智能体的对话统一走现有会话存储与输入区。
 import { showView, setNavActiveByView } from '../../core/view.js';
 import { toast } from '../../core/toast.js';
@@ -46,7 +46,7 @@ function ensureWorkSession(task, work, space = null, branch = '') {
     session.exchanges.push({ prompt, done: true });
     const history = work.history.map((text, k) => [k % 2 ? '我' : work.who, text]);
     for (const [sender, text] of history.concat(work.chat || [])) {
-      if (sender === '我') session.exchanges.push({ prompt: text, done: true });
+      if (sender === '我') session.exchanges.push({ prompt: text, done: true, workFollowUp: true });
       else if (session.exchanges.length) session.exchanges.at(-1).response = text;
     }
     session.work.syncedChatLen = (work.chat || []).length;
@@ -56,7 +56,7 @@ function ensureWorkSession(task, work, space = null, branch = '') {
     const synced = session.work.syncedChatLen ?? chat.length;
     if (chat.length > synced) {
       for (const [sender, text] of chat.slice(synced)) {
-        if (sender === '我') session.exchanges.push({ prompt: text, done: true });
+        if (sender === '我') session.exchanges.push({ prompt: text, done: true, workFollowUp: true });
         else if (session.exchanges.length) session.exchanges.at(-1).response = text;
       }
       session.work.syncedChatLen = chat.length;
@@ -88,6 +88,8 @@ function update(session, task, work) {
     });
   }
   Object.assign(session.work, {
+    taskTitle: task.title,
+    taskCode: task.code,
     assignedBy: work.assignedBy,
     queued: notes.filter((x) => x.status === '已排队').length,
     held: notes.filter((x) => x.status === '暂不执行').length,
@@ -132,23 +134,17 @@ function openWorkMergeConfirm(session) {
   if (!m || m.done) return;
   const overlay = ensureWorkMergeModal();
   const isDirect = m.mergeMode === 'direct';
-  overlay.querySelector('#mwMergeTitle').textContent = isDirect ? '确认合并到目标分支' : '确认 MR/PR 合并';
+  overlay.querySelector('#mwMergeTitle').textContent = isDirect ? '模拟合并到目标分支' : '模拟 MR/PR 合并';
   overlay.querySelector('#mwMergeSub').textContent = m.spaceName + ' · ' + (isDirect ? '直接合并' : '代码平台 MR/PR');
-  overlay.querySelector('#mwMergeRepo').innerHTML =
-    '<div class="tk-merge-confirm-repo"><div class="tk-merge-confirm-repo-top"><strong>' +
-    m.repo +
-    '</strong></div><code>' +
-    m.branch +
-    ' → ' +
-    m.target +
-    '</code></div>';
-  overlay.querySelector('#mwMergeDesc').textContent = isDirect
-    ? 'AI 已拉取最新目标分支并完成合并预检（无冲突，不使用 --force）。确认后将直接合入目标分支并推送。'
-    : 'AI 已推送最新任务分支并生成预填 MR/PR 链接，请在代码平台完成合并后点击确认。';
+  const repo = overlay.querySelector('#mwMergeRepo');
+  repo.innerHTML = '<div class="tk-merge-confirm-repo"><div class="tk-merge-confirm-repo-top"><strong></strong></div><code></code></div>';
+  repo.querySelector('strong').textContent = m.repo;
+  repo.querySelector('code').textContent = m.branch + ' → ' + m.target;
+  overlay.querySelector('#mwMergeDesc').textContent = '仅更新原型中的合并状态，不会推送代码、创建 MR/PR 或修改远端仓库。';
   overlay.querySelector('#mwMergeExtra').innerHTML = isDirect
     ? ''
-    : '<button type="button" class="tk-merge-confirm-mr-btn" data-mwm-mr>去平台建 MR/PR（' + m.repo + '）↗</button>';
-  overlay.querySelector('[data-mwm-ok]').textContent = isDirect ? '确认合并' : '确认已合并';
+    : '<button type="button" class="tk-merge-confirm-mr-btn" data-mwm-mr>模拟创建 MR/PR</button>';
+  overlay.querySelector('[data-mwm-ok]').textContent = '确认模拟合并';
   overlay.hidden = false;
 
   const close = () => {
@@ -160,7 +156,7 @@ function openWorkMergeConfirm(session) {
       return;
     }
     if (event.target.closest('[data-mwm-mr]')) {
-      toast('原型模拟：已打开预填 MR/PR 页面（' + m.branch + ' → ' + m.target + '）', 'info');
+      toast('已模拟创建 MR/PR（' + m.branch + ' → ' + m.target + '）', 'info');
       return;
     }
     if (event.target.closest('[data-mwm-ok]')) {
@@ -168,8 +164,8 @@ function openWorkMergeConfirm(session) {
       m.done = true;
       session.work.locked = true;
       session.exchanges.push({
-        prompt: isDirect ? '确认合并' : '确认已完成平台合并',
-        response: '已将 ' + m.branch + ' 合入 ' + m.target + '，并按空间设置完成收口。',
+        prompt: '确认模拟合并',
+        response: '已模拟将 ' + m.branch + ' 合入 ' + m.target + '。',
         done: true,
       });
       saveChatSessions();
@@ -180,7 +176,7 @@ function openWorkMergeConfirm(session) {
       );
       showView('my-work');
       setNavActiveByView('my-work');
-      toast('代码已合并到 ' + m.target, 'success');
+      toast('已模拟合并到 ' + m.target, 'success');
     }
   };
 }
@@ -195,7 +191,7 @@ export function initWorkSessions() {
     if (!session) {
       session = {
         id: mergeId,
-        title: task.title + ' · 代码合并',
+        title: task.title + ' · 模拟代码合并',
         ownerId: account(),
         exchanges: [],
         taskId: null,
@@ -207,7 +203,6 @@ export function initWorkSessions() {
       chatSessions.unshift(session);
     }
     const isDirect = space.mergeMode === 'direct';
-    const mrUrl = buildWorkMrUrl(task, space);
     session.work.spaceName = space.name;
     session.work.repo = space.repo;
     session.work.branch = space.branch;
@@ -220,15 +215,11 @@ export function initWorkSessions() {
       branch: space.branch,
       target: space.target,
       mergeMode: space.mergeMode,
-      mrUrl,
       done: false,
     };
-    const prompt = isDirect
-      ? '请将任务分支 ' + space.branch + ' 合并到目标分支 ' + space.target + '（空间策略：直接合并）。先拉取最新目标分支预检，无冲突后确认推送（禁止 --force）。'
-      : '请推送任务分支 ' + space.branch + ' 并生成合入 ' + space.target + ' 的预填 MR/PR 链接（空间策略：代码平台 MR/PR，严禁直推目标分支）。';
-    const response = isDirect
-      ? '1. 已静默拉取最新目标分支 ' + space.target + '… 完成\n2. 正在执行合并预检（' + space.repo + '：' + space.branch + ' → ' + space.target + '）… 无冲突\n3. 已准备就绪，请在弹窗中确认是否合入并推送。'
-      : '1. 已推送最新任务分支 ' + space.branch + '（按护栏未直推目标分支）… 完成\n2. 已拉取目标分支 ' + space.target + ' 检查冲突… 无冲突\n3. 已生成预填 MR/PR 链接，请在弹窗中前往平台合并并确认。';
+    const prompt = '模拟将 ' + space.branch + ' 合入 ' + space.target;
+    const response = '模拟合并 · ' + space.repo + ' · ' + (isDirect ? '直接合并' : 'MR/PR') +
+      '。仅演示操作流程，未连接远端仓库。';
     session.exchanges.push({ prompt, response, done: true, streamingMerge: true });
     saveChatSessions();
     openChatSession(session.id);
@@ -249,7 +240,7 @@ export function initWorkSessions() {
         done: true,
       });
     if (prompt) {
-      session.exchanges.push({ prompt, response: response || '', done: true });
+      session.exchanges.push({ prompt, response: response || '', done: true, workFollowUp: true });
       session.work.syncedChatLen = (work.chat || []).length;
     }
     update(session, task, work);
@@ -284,17 +275,46 @@ export function renderWorkSession(session) {
     actions.append(button);
   }
   action('← 我的工作', 'return');
+  const header = document.querySelector('#view-chat .chat-header-info');
+  if (header) {
+    header.querySelector('.work-task-link')?.remove();
+    const link = document.createElement('a');
+    link.className = 'work-task-link';
+    link.href = new URL('my-work', location.href).href;
+    link.textContent = [
+      session.work.taskCode,
+      session.work.taskTitle || session.work.merge?.taskTitle || '我的工作',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    link.title = '返回任务详情 · ' + link.textContent;
+    link.onclick = (event) => {
+      event.preventDefault();
+      showView('my-work');
+      setNavActiveByView('my-work');
+      document.dispatchEvent(new CustomEvent('lingee:resume-work', { detail: { id, op: 'return' } }));
+    };
+    header.append(link);
+  }
   actions.append(
     who + ' · ' + (result ? '已交付' : session.work.waiting ? '等待上游交付' : locked ? '只读' : question ? '等我回答' : '执行中'),
   );
+  if (!session.work.merge) {
+    const tag = document.createElement('span');
+    tag.className = 'ui-tag ui-tag--sm ui-tag--filled ui-tag--processing';
+    tag.textContent = '模拟执行 · 未连接真实模型';
+    actions.append(tag);
+  }
   if (!locked && session.work.queued)
     action('结束本轮并处理排队补充 (' + session.work.queued + ')', 'queue');
   if (!locked && session.work.held) action('带入暂存补充 (' + session.work.held + ')', 'held');
-  if (!locked && !question && !session.work.queued && !session.work.merge) action('完成工作', 'deliver');
+  const hasDialogue = session.exchanges.some(exchange => exchange.workFollowUp);
+  if (!locked && !question && !session.work.queued && !session.work.merge && hasDialogue)
+    action('准备交付', 'deliver');
   if (session.work.merge && !session.work.merge.done) {
     const confirmBtn = document.createElement('button');
     confirmBtn.type = 'button';
-    confirmBtn.textContent = session.work.merge.mergeMode === 'direct' ? '确认合并' : '确认已合并';
+    confirmBtn.textContent = '确认模拟合并';
     confirmBtn.onclick = () => openWorkMergeConfirm(session);
     actions.append(confirmBtn);
   }
@@ -303,10 +323,7 @@ export function renderWorkSession(session) {
     const envNote = document.createElement('div');
     envNote.className = 'work-session-env';
     envNote.textContent =
-      '✓ 本机环境已静默就绪 · ' +
-      (session.work.spaceName ? session.work.spaceName + ' · ' : '') +
-      session.work.branch +
-      '（已复用空间凭据）';
+      '模拟分支 · ' + (session.work.spaceName ? session.work.spaceName + ' · ' : '') + session.work.branch;
     messagesList.append(envNote);
   }
   for (const ex of session.exchanges) {
@@ -338,7 +355,7 @@ export function renderWorkSession(session) {
     }
   }
   if (result) reply(result);
-  else if (!session.exchanges.at(-1)?.response) reply(who + '正在处理「' + session.title + '」');
+  else if (!session.exchanges.at(-1)?.response) reply('可发送工作要求，体验原型预设回复。');
   chatInput.contentEditable = String(!locked);
   chatInput.dataset.placeholder = locked
     ? '会话只读'
@@ -362,8 +379,9 @@ export function sendWorkSession(session, text, skill) {
       new CustomEvent('lingee:work-answer', { detail: { id: session.work.id, text } }),
     );
     session.work.question = '';
-    ex.response = '已记录确认的规则，继续处理「' + session.title + '」。';
-  } else ex.response = '已收到补充要求，继续处理「' + session.title + '」。';
+  }
+  ex.workFollowUp = true;
+  ex.response = simulateWorkReply(text, session.title);
   ex.done = true;
   document.dispatchEvent(
     new CustomEvent('lingee:work-session-msg', {

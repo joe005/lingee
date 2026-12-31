@@ -3,16 +3,14 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { SHARED_STORAGE_KEYS } from '../src/scripts/core/shared-keys.js';
 
-const allowed = new Set(SHARED_STORAGE_KEYS);
 const maxValueBytes = 10 * 1024 * 1024;
-const maxRequestBytes = allowed.size * maxValueBytes + 64 * 1024;
 
 function send(res, status, payload) {
   res.writeHead(status, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' });
   res.end(JSON.stringify(payload));
 }
 
-async function readJson(req) {
+async function readJson(req, maxRequestBytes) {
   let chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -27,7 +25,9 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-export function createSharedStorage(dbPath) {
+export function createSharedStorage(dbPath, { keys = SHARED_STORAGE_KEYS, loopbackOnly = false } = {}) {
+  const allowed = new Set(keys);
+  const maxRequestBytes = allowed.size * maxValueBytes + 64 * 1024;
   mkdirSync(dirname(dbPath), { recursive:true });
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS storage (key TEXT PRIMARY KEY, value TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL) STRICT; CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;');
@@ -54,6 +54,9 @@ export function createSharedStorage(dbPath) {
   async function middleware(req, res, next) {
     const path = new URL(req.url, 'http://localhost').pathname;
     if (path !== '/lingee/api/storage') return next();
+    if (loopbackOnly && !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) {
+      send(res, 403, { error:'local_only' }); return;
+    }
     if (req.method === 'POST' && req.headers?.origin && new URL(req.headers.origin).host !== req.headers.host) {
       send(res, 403, { error:'cross_origin_denied' }); return;
     }
@@ -63,7 +66,7 @@ export function createSharedStorage(dbPath) {
     }
     if (req.method !== 'POST') { send(res, 405, { error:'method_not_allowed' }); return; }
     try {
-      const body = await readJson(req);
+      const body = await readJson(req, maxRequestBytes);
       if (body?.action === 'initialize') {
         const entries = body.entries;
         if (!Array.isArray(entries) || entries.some(row => !allowed.has(row?.key) || typeof row.value !== 'string' || Buffer.byteLength(row.value) > maxValueBytes)) {

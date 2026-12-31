@@ -1,0 +1,1 @@
+export default {"id":"150","date":"2026-12-31","iconBg":"var(--brand-fill)","iconColor":"var(--brand)","type":"新增","module":"我的工作","author":"wuhc2023","body":"新增·我的工作：新增已阻塞任务恢复弹窗与执行阶段多轮历史切换并统一默认仓库口径，同时融合「我的工作」本机 SQLite 共享、模拟执行与合并、原位编辑、任务附件、Markdown 讨论与对话引用、独立会话返回链接、产物侧栏预览批注及悬浮验收栏。"};

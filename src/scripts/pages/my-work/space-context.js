@@ -16,7 +16,6 @@ export function myWorkSpaces() {
       const ws = row.ws;
       const list = buildRepoList(host, ws.id);
       const repos = list.repositories || [];
-      if (!repos.length) continue;
       const policy = buildSpaceMergePolicy(host, ws.id);
       const primary = repos.find((r) => r.key === list.defaultRepo) || repos[0];
       spaces.push({
@@ -25,8 +24,8 @@ export function myWorkSpaces() {
         workspaceId: ws.id,
         name: ws.name,
         repo: repoShortName(primary),
-        repoUrl: primary.repo || '',
-        target: primary.baseBranch || 'main',
+        repoUrl: primary?.repo || '',
+        target: primary?.baseBranch || 'main',
         mergeMode: policy.mergeMode,
         autoDeleteBranch: policy.autoDeleteBranch,
       });
@@ -36,14 +35,13 @@ export function myWorkSpaces() {
     const list = buildRepoList(project, '');
     const repos = list.repositories || [];
     const primary = repos.find((r) => r.key === list.defaultRepo) || repos[0];
-    if (!primary && !project.repo) continue;
     const policy = buildSpaceMergePolicy(project, '');
     spaces.push({
       key: 'pj:' + project.id,
       projectId: project.id,
       workspaceId: '',
       name: project.name,
-      repo: primary ? repoShortName(primary) : String(project.repo).split('/').pop()?.replace(/\.git$/, '') || project.name,
+      repo: primary ? repoShortName(primary) : String(project.repo || '').split('/').pop()?.replace(/\.git$/, '') || '',
       repoUrl: primary?.repo || project.repo || '',
       target: primary?.baseBranch || project.baseBranch || 'develop',
       mergeMode: policy.mergeMode,
@@ -57,7 +55,7 @@ export function myWorkSpaces() {
 export function resolveTaskSpace(task) {
   if (!task?.spaceKey) return null;
   const live = myWorkSpaces().find((s) => s.key === task.spaceKey);
-  if (!live) return null;
+  if (!live?.repo) return null;
   const code = task.code || 'MW-' + String(task.id || 101);
   return {
     ...live,
@@ -67,7 +65,7 @@ export function resolveTaskSpace(task) {
 }
 
 export function defaultSpaceKey() {
-  return myWorkSpaces()[0]?.key || '';
+  return myWorkSpaces().find(space => space.repo)?.key || '';
 }
 
 export function workItemBranch(task, work) {

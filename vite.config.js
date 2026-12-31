@@ -4,15 +4,21 @@ import htmlInclude from './build/vite-plugin-html-include.js';
 import spaFallback from './build/vite-plugin-spa-fallback.js';
 import pages404 from './build/vite-plugin-pages-404.js';
 import { resolve } from 'node:path';
+import { MY_WORK_KEY } from './src/scripts/core/shared-keys.js';
 
-function localSqlite() {
+function localSqlite(fullSharing) {
   return {
     name:'lingee-local-sqlite',
     apply:'serve',
     async configureServer(server) {
       const { createSharedStorage } = await import('./server/shared-storage.mjs');
       // .nosync 后缀让 iCloud Drive 跳过该目录，避免同步干扰 SQLite 的 WAL 写入
-      const storage = createSharedStorage(resolve(process.env.LINGEE_SQLITE_PATH || 'data.nosync/lingee.sqlite'));
+      const storage = fullSharing
+        ? createSharedStorage(resolve(process.env.LINGEE_SQLITE_PATH || 'data.nosync/lingee.sqlite'))
+        : createSharedStorage(resolve(process.env.LINGEE_MY_WORK_SQLITE_PATH || 'data.nosync/my-work.sqlite'), {
+            keys: [MY_WORK_KEY],
+            loopbackOnly: true,
+          });
       server.middlewares.use(storage.middleware);
       server.httpServer?.on('close',storage.close);
     },
@@ -27,7 +33,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: livePreview ? '/' : '/lingee/',
     plugins: [
-      ...(sharedStorageEnabled ? [localSqlite()] : []),
+      ...(!livePreview || sharedStorageEnabled ? [localSqlite(sharedStorageEnabled)] : []),
       spaFallback(),
       htmlInclude(),
       viteSingleFile(),

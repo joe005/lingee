@@ -1,8 +1,10 @@
-import { SHARED_STORAGE_KEYS } from './core/shared-keys.js';
+import { MY_WORK_KEY, SHARED_STORAGE_KEYS, shareMyWork, myWorkChatKey } from './core/shared-keys.js';
 
 const api = '/lingee/api/storage';
 const sharedStorageEnabled = import.meta.env.DEV && import.meta.env.VITE_SHARED_STORAGE === '1';
-const shared = new Set(SHARED_STORAGE_KEYS);
+const localMyWork = import.meta.env.DEV && import.meta.env.MODE !== 'preview-live'
+  && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const shared = new Set(sharedStorageEnabled ? SHARED_STORAGE_KEYS : [MY_WORK_KEY]);
 const nativeGet = Storage.prototype.getItem;
 const nativeSet = Storage.prototype.setItem;
 const nativeRemove = Storage.prototype.removeItem;
@@ -32,10 +34,51 @@ async function request(body) {
   return { status:response.status, result };
 }
 
+async function importMyWork(snapshot) {
+  const marker = 'lingee-my-work-shared-import:' + (sharedStorageEnabled ? 'lan' : 'localhost');
+  if (nativeGet.call(localStorage, marker)) return snapshot;
+  const raw = nativeGet.call(localStorage, MY_WORK_KEY);
+  if (!raw) return snapshot;
+  let local;
+  try { local = JSON.parse(raw); } catch { return snapshot; }
+  if (!Array.isArray(local)) return snapshot;
+  // 补入原浏览器创建的任务，已有共享任务以服务器版本为准。
+  const owned = local.filter(task => task.ownerId && task.code && Array.isArray(task.items));
+  if (!owned.length) return snapshot;
+  for (const task of owned) {
+    for (const work of task.items) {
+      if (!work.localWorkId || !work.assignedBy || !work.chat?.length) continue;
+      const key = myWorkChatKey(work);
+      if (nativeGet.call(localStorage, key) === null)
+        nativeSet.call(localStorage, key, JSON.stringify({ chat: work.chat, history: work.history }));
+    }
+  }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const row = snapshot.entries.find(row => row.key === MY_WORK_KEY);
+    const remote = row ? JSON.parse(row.value) : [];
+    const identities = new Set(remote.map(task => task.code + ':' + task.ownerId));
+    const missing = owned.filter(task => !identities.has(task.code + ':' + task.ownerId));
+    if (!missing.length) break;
+    const value = JSON.stringify([...remote, ...shareMyWork(missing)]);
+    const {status, result} = await request({action:'batch',operations:[
+      {action:'set',key:MY_WORK_KEY,value,expectedRevision:row?.revision || 0},
+    ]});
+    if (status === 200) {
+      snapshot.entries = [...snapshot.entries.filter(entry => entry.key !== MY_WORK_KEY),
+        {key:MY_WORK_KEY,value,revision:result.revisions[MY_WORK_KEY]}];
+      break;
+    }
+    if (status !== 409 || attempt === 2) throw new Error('我的工作数据导入失败');
+    snapshot = await (await fetch(api, {cache:'no-store'})).json();
+  }
+  nativeSet.call(localStorage, marker, '1');
+  return snapshot;
+}
+
 async function startSharedStorage(snapshot) {
   window.lingeeStorageMode = 'sqlite';
   if (snapshot.empty) {
-    const existing = SHARED_STORAGE_KEYS.flatMap(key => {
+    const existing = [...shared].filter(key => key !== MY_WORK_KEY).flatMap(key => {
       const value = nativeGet.call(localStorage, key);
       return value === null ? [] : [{key,value}];
     });
@@ -45,6 +88,7 @@ async function startSharedStorage(snapshot) {
     snapshot = {entries:initialized.result.entries};
   }
 
+  snapshot = await importMyWork(snapshot);
   const values = new Map(snapshot.entries.map(row => [row.key,row.value]));
   const revisions = new Map(snapshot.entries.map(row => [row.key,row.revision]));
   const dirty = new Set();
@@ -130,24 +174,41 @@ async function startSharedStorage(snapshot) {
     event.preventDefault();
     event.returnValue = '';
   });
-  setInterval(async () => {
-    if (remoteChanged || conflicts.size) return;
+  let checking = false;
+  async function checkRemote() {
+    if (checking || sending || conflicts.size || document.hidden) return;
+    checking = true;
     try {
-      const response = await fetch(api,{cache:'no-store'});
+      const response = await fetch(api, {cache:'no-store'});
       if (!response.ok) return;
       const latest = await response.json();
-      if (latest.entries.some(row => !dirty.has(row.key) && !sending && row.revision !== (revisions.get(row.key) || 0))
-        || !sending && [...revisions.keys()].some(key => !latest.entries.some(row => row.key === key))) {
+      if (sending || conflicts.size) return;
+      const row = latest.entries.find(row => row.key === MY_WORK_KEY);
+      if (row && !dirty.has(MY_WORK_KEY) && row.revision > (revisions.get(MY_WORK_KEY) || 0)) {
+        const update = new Event('lingee:my-work-before-sync', {cancelable:true});
+        if (document.dispatchEvent(update)) {
+          values.set(MY_WORK_KEY, row.value);
+          revisions.set(MY_WORK_KEY, row.revision);
+          window.dispatchEvent(new StorageEvent('storage', {key: MY_WORK_KEY, newValue: row.value}));
+        }
+      }
+      const otherUpdates = latest.entries.some(row => row.key !== MY_WORK_KEY && !dirty.has(row.key)
+          && row.revision !== (revisions.get(row.key) || 0))
+        || [...revisions.keys()].some(key => key !== MY_WORK_KEY && !latest.entries.some(row => row.key === key));
+      if (!remoteChanged && otherUpdates) {
         remoteChanged = true;
         notice('共享数据已有更新，请刷新页面查看。',{label:'刷新',click:() => location.reload()});
       }
     } catch (_) { /* 下一轮继续检查 */ }
-  },10000);
+    finally { checking = false; }
+  }
+  setInterval(checkRemote, 1500);
+  document.addEventListener('visibilitychange', checkRemote);
 }
 
 async function boot() {
   window.lingeeStorageMode = 'local';
-  if (sharedStorageEnabled && location.protocol !== 'file:') {
+  if ((sharedStorageEnabled || localMyWork) && location.protocol !== 'file:') {
     try {
       const response = await fetch(api,{cache:'no-store'});
       if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
@@ -155,7 +216,7 @@ async function boot() {
       }
       await startSharedStorage(await response.json());
     } catch (error) {
-      notice('无法连接本地 SQLite 服务：' + error.message + '。请检查 npm run dev:shared 的终端输出并刷新。');
+      notice('无法连接本地 SQLite 服务：' + error.message + '。请检查开发服务的终端输出并刷新。');
       throw error;
     }
   }

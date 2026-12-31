@@ -58,14 +58,14 @@ function isTableSep(line){
   var cells=splitTableRow(line);
   return cells.length>=2&&cells.every(function(c){return c.length>=2&&c.indexOf('-')>=0&&c.replace(/[-:]/g,'')==='';});
 }
-function renderMarkdown(text){
+function renderMarkdown(text, {fileLinks=true}={}){
   var html=escapeHtml(text);
   html=html.replace(/^### (.+)$/gm,'<h3>$1</h3>');
   html=html.replace(/^## (.+)$/gm,'<h2>$1</h2>');
   html=html.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
   html=html.replace(/`([^`]+)`/g,function(_,code){
     var isFilePath=code.indexOf(' ')===-1&&(code.indexOf('/')>-1||/\.(java|ts|tsx|js|jsx|json|xml|html|css|md|yml|yaml)$/i.test(code))&&!code.startsWith('http');
-    if(isFilePath) return '<a class="file-link" href="javascript:void(0)" data-file-path="'+code+'">'+code+'</a>';
+    if(fileLinks && isFilePath) return '<a class="file-link" href="javascript:void(0)" data-file-path="'+code+'">'+code+'</a>';
     return '<code>'+code+'</code>';
   });
   var lines=html.split('\n');
