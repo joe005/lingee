@@ -1,6 +1,10 @@
 import purchasePreviewTemplate from '../../../artifacts/cosmic-team-purchase-preview.html?raw';
 import tokensCss from '../../../styles/tokens.css?raw';
 import { $, $$, focusAtEnd } from '../../core/dom.js';
+import { ensureBuilderSkill, formEditPrompt } from './cosmic-skill-picker.js';
+import { composerText } from './messages.js';
+import { activeSessionId, chatSessions } from './sessions.js';
+import { clearPredictedPrompt } from './predicted-prompt.js';
 import { renderMcpList } from './mcp-list.js';
 import { syncTogglePreviewBtn } from '../chat.js';
 /* 对话：产物预览页签、MCP 列表、预览视口（拆自 composer.js） */
@@ -97,16 +101,16 @@ export function closePurchaseDevelopmentPreview(){
 }
 const capabilityEmptyCopy = new Map([
   ['api', {
-    title: '暂无开放 API',
-    description: '创建开放 API，供外部系统查询、新增或更新表单数据。',
-    label: '创建开放 API',
-    prompt: '为当前表单创建开放 API，先确认使用场景、请求参数和访问权限。',
+    title: '暂无 API',
+    description: '通过标准化接口开放业务数据和功能，供其他应用集成与调用',
+    label: '创建 API',
+    hint: '描述需要开放的接口能力',
   }],
   ['mcp', {
     title: '暂无 MCP 工具',
-    description: '将查询、提交等操作封装为工具，供授权的 MCP 客户端调用。',
+    description: '将业务功能封装为标准化工具，供支持 MCP 协议的应用调用',
     label: '创建 MCP 工具',
-    prompt: '为当前表单创建 MCP 工具，先确认工具用途、输入参数和访问权限。',
+    hint: '描述希望技能或智能体调用的能力',
   }],
 ]);
 
@@ -127,20 +131,53 @@ function updateCapabilityEmptyState(tab) {
   $('[data-capability-description]', panel).textContent = copy.description;
   const action = $('[data-capability-create]', panel);
   $('span', action).textContent = copy.label;
-  action.dataset.prompt = copy.prompt;
+  action.dataset.capability = tab;
 }
 
 export function initCapabilityEmptyState() {
   renderMcpList();
+  const editor = $('#chatInput');
+  let preset;
+  function dismissHint() {
+    delete editor.dataset.capabilityHint;
+    preset = null;
+  }
+  editor.addEventListener('compositionstart', dismissHint);
+  editor.addEventListener('input', dismissHint);
+  new MutationObserver(() => {
+    if (preset && (!editor.contains(preset.node) || preset.node.data !== preset.text)) dismissHint();
+  }).observe(editor, { childList: true, characterData: true, subtree: true });
+
   $('[data-capability-create]')?.addEventListener('click', function () {
-    const editor = $('#chatInput');
-    if (!editor?.isContentEditable) return;
-    const prompt = this.dataset.prompt;
-    const draft = editor.innerText.trim();
-    if (prompt && !draft.split('\n').includes(prompt)) {
-      editor.append(draft ? '\n' + prompt : prompt);
-      editor.dispatchEvent(new Event('input', { bubbles: true }));
-    }
+    if (!editor.isContentEditable) return;
+    const session = chatSessions.find(row => row.id === activeSessionId);
+    const edit = session?.cosmicFormEdit;
+    const address = $('#previewUrlText');
+    const url = new URL(address.dataset.formUrl || address.value, location.href);
+    const code = $('#chatPreviewSide').hasAttribute('data-purchase-preview')
+      ? 'kdtest_po_apply' : edit?.code || url.searchParams.get('billFormId') || url.searchParams.get('formId');
+    const copy = capabilityEmptyCopy.get(this.dataset.capability);
+    const text = '为' + (code ? '【' + code + '】' : '当前表单') + copy.label + '：';
+    const draft = composerText(editor);
+    clearPredictedPrompt(editor);
+    ensureBuilderSkill(editor, edit?.env, session?.cosmicAppName);
+    editor.querySelector('[data-cosmic-skill]').classList.add('capability-skill');
+    let node = preset?.node;
+    if (!node && (!draft || draft === formEditPrompt(code) || draft === text)) {
+      for (const child of [...editor.childNodes]) {
+        if (!child.matches?.('[data-skill-mention]')) child.remove();
+      }
+    } else if (!node && editor.innerText.split('\n').some(line => line.includes(text))) {
+      focusAtEnd(editor);
+      return;
+    } else if (!node) editor.append('\n');
+    if (!node) {
+      node = document.createTextNode(text);
+      editor.append(node);
+    } else node.data = text;
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    preset = { node, text };
+    editor.dataset.capabilityHint = copy.hint;
     if (getComputedStyle(editor).visibility === 'hidden') chatPreviewCloseBtn?.click();
     focusAtEnd(editor);
   });

@@ -1,3 +1,4 @@
+import { showTaskConfirm } from './tasks-v2/confirm.js';
 import { openAssetPreview } from './cosmic-asset-preview.js';
 import { initCosmicDirectory, initObjectActions, groupOf } from './cosmic-directory.js';
 import { $, $$, focusAtEnd } from '../core/dom.js';
@@ -18,6 +19,40 @@ import { tkAddTask, tkCanViewTask, tkGetTasks } from './tasks-v2/data.js';
 /* 苍穹开发资产（以业务对象为单位的列表视图）+ 聚合文档弹窗 + 会话顶部轻量流程条 */
 
 const COSMIC_OBJECTS = [
+  {
+    id: 'obj-kwc-receiving',
+    createdAt: Date.parse('2026-12-10T02:00:00Z'),
+    name: '采购收货工作台',
+    code: 'kdtest_kwc_receiving',
+    kind: 'KWC',
+    app: '采购管理',
+    env: 'scm-dev',
+    createdByMe: true,
+    recent: true,
+    updatedAt: '今天 14:30',
+    tier: 'small',
+    evidence: { config: true, smoke: true, uat: false, released: false },
+    docs: [
+      { id: 'd-kwc-receiving', title: '采购收货工作台-需求文档-v1.0.md', type: '需求文档', source: '本地会话', scope: 'local', updatedAt: '12-10 14:30', version: 'v1.0', canContinue: true, content: '# 采购收货工作台\n\n按供应商、仓库和预计到货日期筛选待收货订单。点击订单查看物料明细，勾选到货行生成收料单。部分收货后仅保留未收数量。' }
+    ]
+  },
+  {
+    id: 'obj-bd-unit',
+    createdAt: Date.parse('2026-12-09T05:00:00Z'),
+    name: '计量单位',
+    code: 'kdtest_bd_unit',
+    kind: '基础资料',
+    app: '基础数据',
+    env: 'scm-dev',
+    createdByMe: true,
+    recent: true,
+    updatedAt: '今天 10:15',
+    tier: 'small',
+    evidence: { config: true, smoke: true, uat: true, released: false },
+    docs: [
+      { id: 'd-bd-unit', title: '计量单位-需求文档-v1.0.md', type: '需求文档', source: '本地会话', scope: 'local', updatedAt: '12-09 10:15', version: 'v1.0', canContinue: true, content: '# 计量单位\n\n维护单位编码、名称、单位组和换算率。每组仅允许一个基准单位，换算率必须大于零。停用后保留历史单据中的单位名称。' }
+    ]
+  },
   {
     id: 'obj-po',
     createdAt: Date.parse('2026-12-07'),
@@ -293,7 +328,7 @@ const TIER_META = {
 };
 
 let currentMainTab = 'cosmic';
-let currentFilter = 'all';
+const unknownEnv = '未知';
 let selectedEnvName = '';
 let activeWorkItem = null;
 let modeMenuDismissBound = false;
@@ -684,16 +719,17 @@ function objectRelatedTasks(obj) {
       : codes.includes(t.code) || matchesCollabTaskId(t, obj.collab?.taskId) || titleMatchesObject(t.title, obj)));
 }
 
-const objectCardIcons = new Map([
-  ['单据', '<path d="M4 2h8l4 4v12H4zM12 2v5h4M7 10h6m-6 4h4"/>'],
-  ['动态表单', '<rect x="2" y="3" width="16" height="14" rx="2"/><path d="M5 7h10M5 11h4m3 0 1.5 1.5L15 11"/>'],
-  ['基础资料', '<ellipse cx="10" cy="5" rx="7" ry="3"/><path d="M3 5v10a7 3 0 0 0 14 0V5M3 10a7 3 0 0 0 14 0"/>'],
-  ['报表', '<path d="M3 2v15h15M7 13V9m4 4V4m4 9V7"/>']
+const objectIcons = new Map([
+  ['单据', '<path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM14 2v6h6M8 12h8m-8 4h5"/>'],
+  ['动态表单', '<rect x="2" y="3" width="20" height="18" rx="2"/><path d="M2 8h20M7 8v13m4-9h7m-7 4h4"/>'],
+  ['报表', '<path d="M3 3v16q0 2 2 2h17M8 16v-5m6 5V4m6 12V8"/>'],
+  ['基础资料', '<ellipse cx="12" cy="6" rx="9" ry="3.5"/><path d="M3 6v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0"/>'],
+  ['KWC', '<path d="M4 6h4a3 3 0 0 1 6 0h3q1 0 1 1v4a3 3 0 0 1 0 6v3q0 1-1 1H4q-1 0-1-1V7q0-1 1-1Z"/>']
 ]);
 
-function objectCardIcon(kind) {
-  const shape = objectCardIcons.get(kind) || objectCardIcons.get('单据');
-  return `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
+function objectIcon(kind) {
+  const shape = objectIcons.get(kind) || objectIcons.get('单据');
+  return `<svg class="ca-object-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shape}</svg>`;
 }
 
 function docFileIcon(title) {
@@ -1052,6 +1088,9 @@ export function initCosmicAssets() {
   const searchInput = $('#view-apps .apps-search input');
 
   function isInActiveEnv(o, envName) {
+    if (envName === unknownEnv) {
+      return !o.env || !resolveEnvList().some(env => env.name === o.env);
+    }
     if (o.isDraft || !envName) return true;
     const envs = resolveEnvList();
     const primaryName = envs[0] ? envs[0].name : 'scm-dev';
@@ -1064,18 +1103,19 @@ export function initCosmicAssets() {
   function renderEnvSelector() {
     const envs = resolveEnvList();
     const active = getActiveEnv();
-    const isWarn = !active || !!active.pending;
+    const selectedName = selectedEnvName === unknownEnv ? unknownEnv : active?.name;
+    const isWarn = selectedName !== unknownEnv && (!active || !!active.pending);
 
     if (envBtn) {
       envBtn.classList.toggle('is-warn', isWarn);
-      $('#caEnvLabel').textContent = active ? active.name : '未配置环境';
+      $('#caEnvLabel').textContent = selectedName || '未配置环境';
     }
     if (envAlert) {
       envAlert.hidden = !isWarn;
     }
     if (envMenu) {
-      envMenu.innerHTML = envs.map(function (e) {
-        const isActive = active && e.name === active.name;
+      envMenu.innerHTML = [...envs, { name:unknownEnv }].map(function (e) {
+        const isActive = e.name === selectedName;
         const meta = e.pending ? '<span class="ca-env-opt-meta">需重新授权</span>' : '';
         return '<button type="button" class="ca-env-opt' + (isActive ? ' active' : '') + '" data-ca-env="' + esc(e.name) + '">'
           + '<span>' + esc(e.name) + '</span>' + meta + '</button>';
@@ -1092,7 +1132,7 @@ export function initCosmicAssets() {
           setEnvMenuOpen(false);
           renderEnvSelector();
           renderTable();
-          toast('已切换开发环境：' + selectedEnvName);
+          toast('已筛选环境：' + selectedEnvName);
         });
       });
       const manageBtn = $('[data-ca-env-manage]', envMenu);
@@ -1128,7 +1168,7 @@ export function initCosmicAssets() {
 
   function getObjectSort() {
     if (objSortKey) return { key:objSortKey, direction:objSortDir };
-    return { key:currentFilter === 'recent' ? 'updatedAt' : '', direction:'desc' };
+    return { key:'updatedAt', direction:'desc' };
   }
 
   function updateObjSortArrows() {
@@ -1144,6 +1184,19 @@ export function initCosmicAssets() {
   const objectGrid = $('.ca-object-grid', panel);
   const closeCardActions = initObjectActions(objectGrid);
   panel.addEventListener('click', function (event) {
+    const remove = event.target.closest('[data-obj-delete]');
+    if (remove) {
+      const object = COSMIC_OBJECTS.find(item => item.id === remove.dataset.objDelete);
+      if (!object) return;
+      showTaskConfirm('确定删除「' + object.name + '」吗？删除后无法恢复该开发资产，关联会话和任务仍会保留。', () => {
+        const index = COSMIC_OBJECTS.indexOf(object);
+        if (index < 0) return;
+        COSMIC_OBJECTS.splice(index, 1);
+        renderTable();
+        toast('删除成功', 'success');
+      }, '删除开发资产');
+      return;
+    }
     const edit = event.target.closest('[data-obj-edit]');
     if (edit) {
       closeCardActions();
@@ -1158,7 +1211,8 @@ export function initCosmicAssets() {
     $('[data-obj-detail]', card).click();
   });
   const tableCard = $('.ca-table-card', panel);
-  const viewButtons = $$('[data-ca-view]', panel);
+  const cosmicSwitch = $('.ca-layout-switch', viewApps);
+  const viewButtons = $$('[data-ca-view]', cosmicSwitch);
   viewButtons.forEach(function (button) {
     button.addEventListener('click', function () {
       const cards = button.dataset.caView === 'cards';
@@ -1174,12 +1228,9 @@ export function initCosmicAssets() {
   });
 
   // 通用应用复用视图控件，独立保留当前布局和搜索结果。
-  const generalSwitch = $('[data-ca-view]', panel).parentElement.cloneNode(true);
+  const generalSwitch = cosmicSwitch.cloneNode(true);
   generalSwitch.setAttribute('aria-label', '通用应用视图');
-  const searchTools = $('.ca-search-tools', viewApps);
-  const resultsTools = $('.ca-results-tools', panel);
-  const headerTools = $('.apps-head-right', viewApps);
-  headerTools.prepend(generalSwitch);
+  cosmicSwitch.after(generalSwitch);
   const generalButtons = $$('[data-ca-view]', generalSwitch);
   function setGeneralView(mode) {
     grid.classList.toggle('is-list', mode === 'list');
@@ -1217,15 +1268,13 @@ export function initCosmicAssets() {
     if (!tbody) return;
     const q = (searchInput ? searchInput.value.trim().toLowerCase() : '');
     const activeEnv = getActiveEnv();
-    const envName = activeEnv ? activeEnv.name : '';
+    const envName = selectedEnvName === unknownEnv ? unknownEnv : activeEnv?.name || '';
     const scope = renderDirectory(COSMIC_OBJECTS.filter(o => !o.isDraft && isInActiveEnv(o, envName)), envName);
     const scopedApp = !scope.all;
     $('.ca-table th[data-sort="app"]', panel).hidden = !!scopedApp;
     const sort = getObjectSort();
 
     const rows = COSMIC_OBJECTS.filter(function (o) {
-      if (currentFilter === 'recent' && !o.recent) return false;
-      if (currentFilter === 'mine' && !o.createdByMe) return false;
       if (!scope.matches(o)) return false;
       if (!isInActiveEnv(o, envName)) return false;
       if (q) {
@@ -1234,7 +1283,6 @@ export function initCosmicAssets() {
       }
       return true;
     }).sort(function (a, b) {
-      if (!sort.key) return (b.createdAt || 0) - (a.createdAt || 0);
       const av = sort.key === 'updatedAt' ? updatedRank(a) : String(a[sort.key] || '');
       const bv = sort.key === 'updatedAt' ? updatedRank(b) : String(b[sort.key] || '');
       const cmp = typeof av === 'number' ? av - bv : av.localeCompare(bv, 'zh');
@@ -1255,7 +1303,7 @@ export function initCosmicAssets() {
     function renderObject(o) {
       if (cards) {
         return '<article class="ca-object-card">'
-          + `<header><button type="button" class="ca-card-title" data-obj-detail="${esc(o.id)}" aria-label="查看详情 · ${esc(o.name)}">${objectCardIcon(o.kind)}<span>${esc(o.name)}</span></button><span class="ca-tag ca-tag-gray">${esc(o.kind)}</span>
+          + `<header><button type="button" class="ca-card-title" data-obj-detail="${esc(o.id)}" aria-label="查看详情 · ${esc(o.name)}">${objectIcon(o.kind)}<span>${esc(o.name)}</span></button><span class="ca-tag ca-tag-gray">${esc(o.kind)}</span>
               <button type="button" class="ca-card-more" popovertarget="caEdit-${esc(o.id)}" aria-label="${esc(o.name)}更多操作" title="更多操作">
                 <svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>
               </button>
@@ -1273,13 +1321,16 @@ export function initCosmicAssets() {
       }
       const code = '<button type="button" class="ca-obj-code-btn" data-obj-detail="' + esc(o.id) + '">' + esc(o.code) + '</button>';
       return '<tr>'
-        + '<td><button type="button" class="ca-obj-name" data-obj-detail="' + esc(o.id) + '" aria-label="查看详情 · ' + esc(o.name) + '">' + esc(o.name) + '</button></td>'
+        + '<td><button type="button" class="ca-obj-name" data-obj-detail="' + esc(o.id) + '" aria-label="查看详情 · ' + esc(o.name) + '">' + objectIcon(o.kind) + '<span>' + esc(o.name) + '</span></button></td>'
         + '<td>' + code + '</td>'
         + '<td class="ca-obj-meta">' + esc(o.kind) + '</td>'
         + (scopedApp ? '' : '<td>' + esc(o.app) + '</td>')
         + '<td class="ca-obj-meta ca-obj-time">' + esc(o.updatedAt) + '</td>'
         + '<td><div class="ca-actions">'
-        + '<button type="button" class="ca-act-btn" data-obj-edit="' + esc(o.id) + '" aria-label="编辑 · ' + esc(o.name) + '">编辑</button>'
+        + '<button type="button" class="ca-row-action" data-obj-edit="' + esc(o.id) + '" data-tooltip="编辑" aria-label="编辑 · ' + esc(o.name) + '">'
+        + '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l1-5L15 2a3 3 0 0 1 4 4L9 16zM4 21h16"/></svg></button>'
+        + '<button type="button" class="ca-row-action" data-obj-delete="' + esc(o.id) + '" data-tooltip="删除" aria-label="删除 · ' + esc(o.name) + '">'
+        + '<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6.66667 6.66667C7.03486 6.66667 7.33333 6.96514 7.33333 7.33333V11C7.33333 11.3682 7.03486 11.6667 6.66667 11.6667C6.29848 11.6667 6 11.3682 6 11V7.33333C6 6.96514 6.29848 6.66667 6.66667 6.66667Z"/><path d="M9.33333 6.66667C9.70152 6.66667 10 6.96514 10 7.33333V11C10 11.3682 9.70152 11.6667 9.33333 11.6667C8.96514 11.6667 8.66667 11.3682 8.66667 11V7.33333C8.66667 6.96514 8.96514 6.66667 9.33333 6.66667Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M8.43815 0.666667C9.6618 0.666667 10.7286 1.49974 11.0254 2.68685L11.1868 3.33333H14C14.3682 3.33333 14.6667 3.63181 14.6667 4C14.6667 4.36819 14.3682 4.66667 14 4.66667H13.5885L12.5469 12.9974C12.3801 14.3319 11.2459 15.3333 9.90104 15.3333H6.09896C4.7541 15.3333 3.61994 14.3319 3.45312 12.9974L2.41146 4.66667H2C1.63181 4.66667 1.33333 4.36819 1.33333 4C1.33333 3.63181 1.63181 3.33333 2 3.33333H4.81315L4.97461 2.68685C5.27139 1.49974 6.3382 0.666667 7.56185 0.666667H8.43815ZM4.77604 12.832C4.85945 13.4993 5.42653 14 6.09896 14H9.90104C10.5735 14 11.1405 13.4993 11.224 12.832L12.2448 4.66667H3.75521L4.77604 12.832ZM7.56185 2C6.9501 2 6.4167 2.41633 6.26823 3.00977L6.1875 3.33333H9.8125L9.73177 3.00977C9.5833 2.41633 9.0499 2 8.43815 2H7.56185Z"/></svg></button>'
         + '</div></td>'
         + '</tr>';
     }
@@ -1321,8 +1372,7 @@ export function initCosmicAssets() {
     generalSwitch.hidden = grid.hidden;
     envBtn.parentElement.hidden = tab !== 'cosmic';
     if (tab !== 'cosmic') setEnvMenuOpen(false);
-    if (grid.hidden) resultsTools.prepend(searchTools);
-    else generalSwitch.after(searchTools);
+    cosmicSwitch.hidden = panel.hidden;
     searchInput.placeholder = grid.hidden ? '搜索表单名称或编码' : '搜索';
     if (grid.hidden) renderTable();
   }
@@ -1330,20 +1380,6 @@ export function initCosmicAssets() {
   $$('.apps-segment-btn', viewApps).forEach(function (btn) {
     btn.addEventListener('click', function () {
       applyMainTab(btn.getAttribute('data-apps-seg'));
-    });
-  });
-
-  $$('.ca-filter-pill', panel).forEach(function (pill) {
-    pill.addEventListener('click', function () {
-      $$('.ca-filter-pill', panel).forEach(function (p) {
-        const on = p === pill;
-        p.classList.toggle('active', on);
-        p.setAttribute('aria-selected', on ? 'true' : 'false');
-      });
-      const nextFilter = pill.getAttribute('data-ca-filter') || 'all';
-      if (nextFilter !== currentFilter && (nextFilter === 'recent' || currentFilter === 'recent')) objSortKey = '';
-      currentFilter = nextFilter;
-      renderTable();
     });
   });
 
@@ -1637,7 +1673,7 @@ export function initCosmicAssets() {
   document.addEventListener('lingee:envs-changed', function () {
     const envs = resolveEnvList();
     const enabled = envs.find(e => e.enabled);
-    if (enabled) selectedEnvName = enabled.name;
+    if (enabled && selectedEnvName !== unknownEnv) selectedEnvName = enabled.name;
     renderEnvSelector();
     renderTable();
     if (activeWorkItem && enabled) {

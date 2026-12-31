@@ -183,7 +183,6 @@
 #view-apps > .apps-head,
 #view-apps > .apps-toolbar{flex:none}
 #view-apps > .ca-panel{flex:1 1 auto;min-height:0}
-#view-apps > .ca-panel > .ca-bar,
 #view-apps > .ca-panel > .ca-env-alert{flex:none}
 #view-apps > .ca-panel > .ca-table-card{flex:1 1 auto;min-height:0;overflow:auto}
 #view-apps > .apps-grid{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:start;padding-bottom:24px}

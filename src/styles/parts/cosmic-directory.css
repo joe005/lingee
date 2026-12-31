@@ -31,16 +31,15 @@
 #cosmicAssetsPanel.is-directory:not([hidden]) {
   display: grid;
   grid-template-columns: var(--cad-width, 23%) 20px minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 0;
 }
-#cosmicAssetsPanel.is-directory .ca-bar,
 #cosmicAssetsPanel.is-directory .ca-env-alert {
   grid-column: 1 / -1;
   margin-bottom: 12px;
 }
 #cosmicAssetsPanel.is-directory > :is(.ca-directory,.ca-table-card,.ca-object-grid) {
-  grid-row: 3;
+  grid-row: 2;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -52,7 +51,7 @@
 /* 列表共享一层底板，卡片视图保留独立卡片。 */
 #cosmicAssetsPanel.is-directory:has(> .ca-table-card:not([hidden]))::before {
   content: "";
-  grid-area: 3 / 1 / 4 / -1;
+  grid-area: 2 / 1 / 3 / -1;
   background: var(--bg);
   border-radius: var(--r-card);
   box-shadow: var(--card-shadow);
@@ -80,7 +79,19 @@
   line-height: var(--line-height-14);
   box-shadow: var(--card-shadow);
 }
-.ca-directory { grid-column: 1; }
+#cosmicAssetsPanel.is-directory > .ca-directory {
+  grid-column: 1;
+  overflow: visible;
+}
+.ca-directory .ca-env-wrap {
+  flex: none;
+  margin: 12px 8px 4px 12px;
+}
+.ca-directory .ca-env-btn { width: 100%; }
+.ca-directory .ca-env-menu {
+  max-height: min(50vh, 320px);
+  overflow-y: auto;
+}
 .cad-cloud + .cad-cloud { margin-top: 8px; }
 .cad-tree .cad-chevron {
   width: 12px;
@@ -221,7 +232,7 @@
 
 .cad-divider { display: none; }
 #cosmicAssetsPanel.is-directory .cad-divider {
-  grid-area: 3 / 2;
+  grid-area: 2 / 2;
   display: grid;
   place-items: center;
   position: relative;

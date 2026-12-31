@@ -5,20 +5,9 @@ import { initNewtaskCosmicCapabilities } from '../features/newtask-cosmic-capabi
 import { focusAtEnd } from '../core/dom.js';
 import { setNavActive, showView } from '../core/view.js';
 
-/* 场景模板：模式按钮下方三张模板卡，右上「换一换」按批循环展示本模式的模板；
-   选中某个模式时只出该模式的模板，没选模式时从全部模板里取；点卡片切到对应模式并把提示词填进输入框。 */
-var COUNT = 3;
-var MODE_ICON = {
-  '技能开发': '<path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 8a4 4 0 1 0 4 4"/><path d="M21 3 12 12"/>',
-  '智能体开发': '<rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4"/><path d="M9 13h.01M15 13h.01"/>',
-  '原型探索': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M9 9v11"/>',
-  '通用应用': '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5"/><path d="M12 12v9"/>',
-  '苍穹应用': '<path d="m9 8-4 4 4 4"/><path d="m15 8 4 4-4 4"/><path d="m13 6-2 12"/>',
-  '业务组件': '<path d="M6 4h7a3 3 0 0 1 0 6H9a3 3 0 0 0 0 6h9"/><circle cx="6" cy="4" r="1.5"/><circle cx="18" cy="16" r="1.5"/>'
-};
+const COUNT = 3;
 const templatePages = new Map();
 
-function esc(text) { return String(text).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function currentMode() {
   var checked = document.querySelector('#view-newtask .mode-item.checked');
   return checked ? checked.getAttribute('data-val') : '';
@@ -44,18 +33,23 @@ function render(refresh) {
       prompts.add(row.prompt);
       return true;
     });
-    page = { rows:shuffle(unique), offset:0 };
+    // 原型探索按每组三种风格的编排轮换，避免随机出现同一风格。
+    page = { rows:mode === '原型探索' ? unique : shuffle(unique), offset:0 };
     templatePages.set(mode, page);
   }
   if (refresh && page.rows.length > COUNT) page.offset = (page.offset + COUNT) % page.rows.length;
   const picked = Array.from({ length:Math.min(COUNT, page.rows.length) },
     (_, index) => page.rows[(page.offset + index) % page.rows.length]);
-  grid.innerHTML = picked.map(function (row) {
-    var index = templates.indexOf(row);
-    return '<button type="button" class="nt-template-card" data-template="' + index + '" data-template-prompt="' + esc(row.prompt) + '">'
-      + '<span class="nt-template-type"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (MODE_ICON[row.mode] || '') + '</svg>' + esc(row.mode) + '</span>'
-      + '<span class="nt-template-title">' + esc(row.title) + '</span></button>';
-  }).join('');
+  grid.replaceChildren(...picked.map(row => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'nt-template-card';
+    button.dataset.template = templates.indexOf(row);
+    button.dataset.templatePrompt = row.prompt;
+    button.textContent = row.title;
+    button.setAttribute('aria-label', row.title + '，' + row.mode);
+    return button;
+  }));
 }
 function applyTemplate(row) {
   var pill = document.querySelector('#view-newtask .mode-item[data-val="' + row.mode + '"]');

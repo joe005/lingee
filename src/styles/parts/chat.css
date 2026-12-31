@@ -462,19 +462,19 @@
   }
   .preview-capability-method{
     position:relative;display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;
-    min-height:40px;padding:0 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);box-shadow:var(--card-shadow);
-    font-size:var(--font-size-10);font-weight:600;color:var(--success);
+    min-height:40px;padding:0 8px;border-radius:8px;background:var(--bg);box-shadow:var(--card-shadow);
+    font-size:var(--font-size-10);color:var(--success);
   }
   .preview-capability-method::before{
     content:"";position:absolute;right:100%;width:18px;border-top:1px solid var(--brand);opacity:.3;
   }
   .preview-capability-method:nth-child(2){color:var(--brand)}
   .preview-capability-method:nth-child(2)::before{width:36px}
-  .preview-capability-method:nth-child(3){color:var(--warning)}
+  .preview-capability-method:nth-child(3){color:var(--danger)}
   .preview-capability-method i,.preview-capability-method i::after{
     display:block;height:6px;border-radius:4px;background:var(--fill-1);
   }
-  .preview-capability-method i{position:relative;width:34%;margin-bottom:12px}
+  .preview-capability-method i{position:relative;width:34%;margin-bottom:10px}
   .preview-capability-method i::after{content:"";position:absolute;top:12px;width:240%}
   .preview-mcp-illustration{position:relative;display:block;width:min(288px,100%);aspect-ratio:9/5;padding:0}
   .preview-mcp-rays{position:absolute;inset:0;width:100%;height:100%;color:var(--brand);opacity:.28}
@@ -672,6 +672,14 @@
   #view-chat .chat-next-prompt:hover{background:var(--hover);border-color:var(--border-hover);color:var(--text)}
   #view-chat .chat-next-prompt:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
   #view-chat .composer{position:relative;max-width:900px;box-shadow:0 4px 24px rgba(0,0,0,.05)}
+  #view-chat #chatInput[data-capability-hint]::after {
+    content: attr(data-capability-hint);
+    margin-inline-start: 0.5em;
+    color: var(--text-soft);
+    pointer-events: none;
+    user-select: none;
+    overflow-wrap: anywhere;
+  }
   #view-chat #chatInput:empty[data-predicted-prompt]::before {
     content: attr(data-predicted-prompt);
     color: var(--text-secondary);
@@ -952,6 +960,18 @@
   }
   #view-chat.cosmic-form-edit.preview-open .chat-messages {
     padding-block: 8px;
+  }
+}
+
+@container chat-pane (width <= 600px) {
+  #view-chat #chatInput .capability-skill {
+    display: flex;
+    width: fit-content;
+    margin-bottom: 4px;
+  }
+  #view-chat #chatInput[data-capability-hint]::after {
+    display: block;
+    margin-inline-start: 0;
   }
 }
 

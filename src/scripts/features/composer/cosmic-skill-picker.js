@@ -41,10 +41,20 @@ function insertSkillTag(editor, skill) {
 
 // 环境、应用属于技能上下文，composerText 会把整个标签排除在消息正文之外。
 export function presetFormEdit(editor, edit, app) {
-  editor.textContent = '编辑【' + edit.code + '】表单：';
+  editor.textContent = formEditPrompt(edit.code);
+  ensureBuilderSkill(editor, edit.env, app);
+}
+
+export function formEditPrompt(code) {
+  return '编辑【' + code + '】表单：';
+}
+
+export function ensureBuilderSkill(editor, env, app) {
+  if (selectedCosmicSkill(editor) === cosmicSkills[0].label) return;
   const tag = insertSkillTag(editor, cosmicSkills[0]);
+  if (!env || !app) return;
   tag.classList.add('cosmic-form-context');
-  for (const value of [edit.env, app]) {
+  for (const value of [env, app]) {
     const label = document.createElement('span');
     label.className = 'ctag-label';
     label.textContent = value;
