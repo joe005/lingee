@@ -68,7 +68,6 @@ const icon = (name) => {
     ask: 'M4 4h16v14H9l-5 3z M10 9a2 2 0 1 1 3 2l-1 1 M12 15h.1',
     bot: 'M4 7h16v13H4z M12 3v4 M9 12v2 M15 12v2 M2 12v3 M22 12v3',
     plus: 'M12 5v14 M5 12h14',
-    back: 'M20 12H4m7-7-7 7 7 7',
     chevron: 'M15 6l-6 6 6 6',
     paperclip:
       'M20 11l-8.5 8.5a4 4 0 0 1-5.7-5.7l9.2-9.2a2.5 2.5 0 0 1 3.5 3.5L9.3 17a1 1 0 0 1-1.4-1.4l8-8',
@@ -391,7 +390,7 @@ export function init() {
     query = demoQuery,
     scope = '',
     focusWork = -1,
-    showRail = true,
+    showRail = false,
     quickPanel = '',
     drawerWork = -1,
     filePreview = null,
@@ -527,6 +526,17 @@ export function init() {
     'toggle',
     (event) => {
       const fold = event.target;
+      if (fold.matches?.('.mw-message-menu:popover-open')) {
+        const trigger = root.querySelector('[popovertarget="' + fold.id + '"]');
+        if (!trigger) return;
+        const rect = trigger.getBoundingClientRect();
+        const gap = 4;
+        const fitsBelow = rect.bottom + fold.offsetHeight + gap <= window.innerHeight;
+        fold.style.left = Math.max(gap, rect.right - fold.offsetWidth) + 'px';
+        fold.style.top =
+          (fitsBelow ? rect.bottom + gap : Math.max(gap, rect.top - fold.offsetHeight - gap)) + 'px';
+        return;
+      }
       if (!fold.matches?.('.mw-message-fold') || !fold.isConnected || !current) return;
       const message = Number(fold.closest('[data-message]').dataset.message);
       const expanded = expandedMessages.get(current) || new Set();
@@ -534,7 +544,10 @@ export function init() {
       else expanded.delete(message);
       expandedMessages.set(current, expanded);
       const label = fold.querySelector('.mw-fold-label');
-      if (label) label.textContent = fold.open ? '收起' : '展开全文';
+      if (label)
+        label.textContent = fold.matches('.mw-agent-conversation')
+          ? (fold.open ? '收起会话' : '查看会话')
+          : (fold.open ? '收起' : '展开全文');
     },
     true,
   );
@@ -690,7 +703,7 @@ export function init() {
       '<textarea name="text" maxlength="1200" rows="2" aria-label="讨论内容" placeholder="' +
       (target
         ? isMachine(target)
-          ? '给本机' + target + '留言，回答将自动回发到讨论…'
+          ? '给本机' + target + '留言…'
           : '提及' + target + '…'
         : '讨论当前任务，输入 @ 提及成员或本机智能体…') +
       '">' +
@@ -933,7 +946,6 @@ export function init() {
       )
       .join('');
   const taskOwners = () => [...new Set([currentName(), ...workMembers, PERSON_NAME_BY_ID.p22])];
-  const participantAction = (task) => (task.items.length ? '指定后续参与人' : '指定首位处理人');
 
   function shortcut(t) {
     const action = (label, op, work) => ({ label, op, work });
@@ -949,7 +961,7 @@ export function init() {
       if (!editable(t)) return action('查看详情', 'open');
       if (t.spec?.final) return action('确认完成', 'finish');
       if (t.spec && !t.spec.final) return action('定稿需求', 'compose');
-      return action(participantAction(t), 'add');
+      return action('查看详情', 'open');
     }
     if (state(t) === '待验收')
       return editable(t) ? action('去验收', 'review') : action('查看详情', 'open');
@@ -1151,8 +1163,7 @@ export function init() {
   const canReplyQuestion = (t, w) =>
     Boolean(w?.question) && !t.done && !w.waiting && (isWorkMine(w) || editable(t));
 
-  let jumpMessage = null,
-    sourceMessage = null;
+  let jumpMessage = null;
   const unresolved = (n) => ['待同步至本机', '待成员确认', '暂不执行', '已排队'].includes(n.status);
   function stageRows(t, compact = false) {
     const groups = new Map();
@@ -1268,23 +1279,39 @@ export function init() {
   function taskDescription(t) {
     return (t.description != null ? t.description : t.goal) || '';
   }
+  function productBadge(label) {
+    const tone =
+      label === '已验收' || label === '已交付'
+        ? 'success'
+        : ['待验收', '待重交'].includes(label)
+          ? 'review'
+          : 'neutral';
+    return '<span class="ui-tag ui-tag--sm ui-tag--' + tone + '">' + esc(label) + '</span>';
+  }
+  function deliveryStatus(t) {
+    if (t.done) return '已验收';
+    return state(t) === '待验收' ? '待验收' : '已交付';
+  }
+  function productEntry(action, name, badge = '') {
+    return btn(
+      action,
+      icon('file') +
+        '<span class="mw-delivery-info"><span class="mw-delivery-title" title="' +
+        esc(name) + '"><span>' + esc(name) + '</span></span></span>' +
+        (badge ? productBadge(badge) : '') +
+        '<span class="mw-product-chevron">' + icon('chevron') + '</span>',
+      'mw-delivery-trigger mw-product-entry',
+    );
+  }
+  const canPreviewAttachment = (name) => /\.(md|txt|csv|json|png|jpe?g|gif|webp)$/i.test(name);
   function taskAttachments(t) {
     return (t.attachments || [])
-      .map((file, k) => {
-        const previewable = /\.(md|txt|csv|json|png|jpe?g|gif|webp)$/i.test(file.name);
-        return (
-          '<div class="mw-attachment-row">' +
-          icon('file') +
-          '<span title="' +
-          esc(file.name) +
-          '">' +
-          esc(file.name) +
-          '</span>' +
-          (previewable ? btn('attachmentPreview:' + k, '预览', 'link') : '') +
-          btn('attachmentDownload:' + k, '下载', 'link') +
-          '</div>'
-        );
-      })
+      .map(
+        (file, k) =>
+          '<div class="mw-delivery-row">' +
+          productEntry('attachmentPreview:' + k, file.name, '附件') +
+          '</div>',
+      )
       .join('');
   }
   function workEditor(t, w, k) {
@@ -1311,7 +1338,6 @@ export function init() {
     const spaceName = myWorkSpaces().find((space) => space.key === t.spaceKey)?.name || t.spaceName;
     const ownerName = taskOwnerName(t);
     const rawDesc = taskDescription(t);
-    const attachments = taskAttachments(t);
     const participants = [
       ...new Set([...(t.members || []), ...t.items.map((w) => workOwnerName(w))]),
     ].filter(
@@ -1326,8 +1352,9 @@ export function init() {
       '<span class="mw-badge ' + statusTone(statusLabel) + '">' + esc(statusLabel) + '</span>';
     const statusEl =
       editable(t) && !t.items.length ? btn('editStatus', statusBadge, 'mw-inline') : statusBadge;
-    const memberText = esc(participants.join('、') || '暂无');
-    const participantEl = editable(t) ? btn('invite', memberText, 'mw-meta-btn') : memberText;
+    const participantEl =
+      participants.map((name) => '<span class="ui-tag ui-tag--sm">' + esc(name) + '</span>').join('') +
+      (editable(t) ? btn('invite', icon('plus') + '邀请', 'mw-meta-btn mw-invite') : '');
     return (
       '<section class="mw-meta" aria-label="任务信息">' +
       '<dl class="mw-meta-grid">' +
@@ -1336,9 +1363,10 @@ export function init() {
       '</dd></div>' +
       '<div><dt>负责人</dt><dd>' +
       ownerEl +
-      '</dd></div><div><dt>参与人</dt><dd>' +
-      participantEl +
       '</dd></div>' +
+      (participantEl
+        ? '<div><dt>参与人</dt><dd class="mw-participants">' + participantEl + '</dd></div>'
+        : '') +
       (spaceName
         ? '<div><dt>所属空间</dt><dd><span class="mw-tag">' + esc(spaceName) + '</span></dd></div>'
         : '') +
@@ -1359,27 +1387,20 @@ export function init() {
       '>' +
       (rawDesc.trim() ? markdownHtml(rawDesc) : '暂无描述') +
       '</div>' +
-      (attachments
-        ? '<div class="mw-attachment-list" aria-label="任务附件">' + attachments + '</div>'
-        : '') +
       '</div>' +
       '</section>'
     );
   }
   function productsSection(t) {
-    if (!t.spec && !t.items.some((w) => w.result || deliveries(w).length)) return '';
-    const listHtml = documentPreview(t) + outputs();
+    const listHtml = documentPreview(t) + outputs() + taskAttachments(t);
     return (
-      '<section class="mw-products"><div class="mw-line"><b>产物</b>' +
-      (editable(t) && t.spec
-        ? btn('compose', version(t) ? '变更需求' : '编辑需求文档', 'link end')
-        : '') +
-      '</div>' +
+      '<section class="mw-products" aria-label="产物"><div class="mw-line"><b>产物</b></div>' +
       (listHtml ? '<div class="mw-file-list">' + listHtml + '</div>' : '<p>暂无产物</p>') +
       '</section>'
     );
   }
   function rail(t) {
+    const products = productsSection(t);
     const rows = t.items.map((w, k) => ({ w, k })).sort((a, b) => stage(a.w) - stage(b.w));
     function rank(w) {
       return w.result
@@ -1391,13 +1412,13 @@ export function init() {
             : 1;
     }
     return (
-      '<section class="mw-rail">' +
-      '<div class="mw-rail-section">' +
-      '<div class="mw-line"><b>工作分工</b>' +
-      (editable(t) ? btn('add', icon('plus') + participantAction(t), 'link end') : '') +
-      '</div>' +
+      '<section id="mw-detail-rail" class="mw-rail' + (showRail ? ' is-open' : '') + '">' +
+      '<button type="button" data-do="rail" class="mw-rail-close" aria-label="关闭产物栏">' +
+      icon('close') + '</button>' +
+      products +
       (rows.length
-        ? rows
+        ? '<div class="mw-rail-section"><div class="mw-line"><b>工作分工</b></div>' +
+          rows
             .map(({ w, k }, pos) => {
               const s = status(t, w);
               const parallel = t.items.filter((x) => stage(x) === stage(w)).length > 1;
@@ -1458,11 +1479,10 @@ export function init() {
                 '</div>'
               );
             })
-            .join('')
-        : '<p>暂无分工</p>') +
-      (t.items.some((w) => w.supplements?.length) ? followups(t) : '') +
-      '</div>' +
-      productsSection(t) +
+            .join('') +
+          (t.items.some((w) => w.supplements?.length) ? followups(t) : '') +
+          '</div>'
+        : '') +
       '</section>'
     );
   }
@@ -1490,6 +1510,19 @@ export function init() {
       })
       .join('');
     return links ? '<div class="mw-links">' + links + '</div>' : '';
+  }
+  function agentConversation(who, reply, result, expanded) {
+    return (
+      '<details class="mw-reply-quote mw-agent-conversation mw-message-fold"' +
+      (expanded ? ' open' : '') +
+      '><summary><span class="mw-fold-label">' +
+      (expanded ? '收起会话' : '查看会话') +
+      '</span>' + icon('chevron') + '</summary>' +
+      '<b>' + esc(reply.author) + '</b><div class="mw-markdown">' +
+      markdownHtml(reply.text) + '</div>' +
+      '<b>' + esc(who) + '</b><div class="mw-markdown">' +
+      markdownHtml(result) + '</div></details>'
+    );
   }
   function chatLine(t, [who, msg, meta = {}], j) {
     if (meta.event || (/^(已交付「|安排.+处理「|邀请了|验收通过$)/.test(msg) && !meta.time)) {
@@ -1521,9 +1554,14 @@ export function init() {
     const brief = heading.length > 64 ? heading.slice(0, 64) + '…' : heading;
     const expanded = expandedMessages.get(t)?.has(j);
     const reply = quotedReply(meta.reply);
+    const agentReply = meta.localAgentBy && reply;
     const markdown = msg ? '<div class="mw-markdown">' + markdownHtml(msg) + '</div>' : '';
-    const canSupplementAny =
-      editable(t) || t.items.some((w) => active(w) && isWorkMine(w) && !linked(w, j));
+    const canSupplement = t.items.some(
+      (w) => active(w) && !linked(w, j) && (editable(t) || isWorkMine(w)),
+    );
+    const replyLabel = reply?.author
+      ? '<span class="mw-reply-to">回复<b>@' + esc(reply.author) + '</b>：</span>'
+      : '';
     const metaTag = meta.localAgentBy
       ? '　' + esc(meta.time || '') + ' · 由 ' + esc(meta.localAgentBy) + ' 本机自动回发'
       : meta.time
@@ -1533,6 +1571,7 @@ export function init() {
       '<div data-message="' +
       j +
       '" class="mw-bubble ' +
+      (reply ? 'has-reply ' : '') +
       (mine ? 'mine' : '') +
       '">' +
       face(who) +
@@ -1542,17 +1581,14 @@ export function init() {
       metaTag +
       (t.context.includes(msg) ? '　已确认结论' : '') +
       '</small><div class="mw-body">' +
-      (reply
+      (reply && !agentReply
         ? '<details class="mw-reply-quote"><summary><span>' +
           esc(quoteText(reply).split('\n')[0]) +
           '</span>' +
           icon('chevron') +
           '</summary><div class="mw-markdown">' +
           markdownHtml(reply.text) +
-          '</div></details>' +
-          (reply.author
-            ? '<span class="mw-reply-to">回复 <b>@' + esc(reply.author) + '</b></span>'
-            : '')
+          '</div></details>'
         : '') +
       (meta.reference
         ? '<blockquote><b>' +
@@ -1561,30 +1597,35 @@ export function init() {
           esc(meta.reference.excerpt) +
           '</p></blockquote>'
         : '') +
-      (long
-        ? '<details class="mw-message-fold" ' +
-          (expanded ? 'open' : '') +
-          '><summary>' +
-          '<span class="mw-fold-title">' +
-          esc(brief) +
-          '</span><span class="mw-fold-label">' +
-          (expanded ? '收起' : '展开全文') +
-          '</span></summary>' +
-          markdown +
-          '</details>'
-        : markdown) +
+      replyLabel +
+      (agentReply
+        ? markdown + agentConversation(who, reply, msg, expanded)
+        : long
+          ? '<details class="mw-message-fold" ' +
+            (expanded ? 'open' : '') +
+            '><summary>' +
+            '<span class="mw-fold-title">' +
+            esc(brief) +
+            '</span><span class="mw-fold-label">' +
+            (expanded ? '收起' : '展开全文') +
+            '</span></summary>' +
+            markdown +
+            '</details>'
+          : markdown) +
       '</div>' +
       receipt(t, j) +
       (t.done
         ? ''
         : '<div class="mw-actions">' +
-          btn('reply:' + j, '回复') +
-          (editable(t)
-            ? (t.context.includes(msg) ? '' : btn('confirm:' + j, '确认结论')) +
-              btn('delegate:' + j, participantAction(t))
-            : '') +
-          (canSupplementAny && t.items.some((w) => active(w) && !linked(w, j))
-            ? btn('supplement:' + j, '补充到工作', 'link')
+          '<button type="button" data-do="reply:' + j + '" aria-label="回复" title="回复">' +
+          icon('talk') + '</button>' +
+          (canSupplement
+            ? '<button type="button" popovertarget="mw-message-menu-' + j +
+              '" aria-label="消息操作" title="消息操作">•••</button>' +
+              '<div class="mw-message-menu" id="mw-message-menu-' + j + '" popover aria-label="消息操作">' +
+              btn('reply:' + j, '回复') +
+              btn('supplement:' + j, '补充到工作') +
+              '</div>'
             : '') +
           '</div>') +
       '</div></div>'
@@ -1604,12 +1645,16 @@ export function init() {
   }
   function headMore(t) {
     if (!editable(t)) return '';
+    const requirementAction = !t.spec
+      ? '整理需求文档'
+      : t.spec.final
+        ? '变更需求'
+        : t.items.length
+          ? '定稿需求'
+          : '';
     const moreItems =
-      btn('rename', '修改标题') +
-      btn('invite', '添加讨论成员') +
       btn('plan', '使用流程模板') +
-      (!t.spec ? btn('compose', '整理需求文档') : '') +
-      btn('transfer', '变更负责人') +
+      (requirementAction ? btn('compose', requirementAction) : '') +
       (!t.items.length && t.requirement ? btn('finish', '结束任务') : '');
     if (!moreItems) return '';
     return (
@@ -2096,6 +2141,14 @@ export function init() {
     }
   }
   async function previewAttachment(t, attachment) {
+    if (!canPreviewAttachment(attachment.name)) {
+      preview({
+        name: attachment.name,
+        attachment: t.attachments.indexOf(attachment),
+        downloadOnly: true,
+      });
+      return;
+    }
     const dialog = root.querySelector('dialog');
     try {
       const file = await readTaskAttachment(attachment);
@@ -2137,7 +2190,12 @@ export function init() {
     const from = root.querySelector('.mw-thread')?.scrollTop;
     const trigger = document.activeElement?.dataset?.do;
     clearFilePreview();
-    filePreview = { task: current, file, trigger };
+    filePreview = {
+      task: current,
+      file,
+      trigger,
+      railTop: root.querySelector('.mw-rail')?.scrollTop,
+    };
     render();
     if (from != null) {
       const thread = root.querySelector('.mw-thread');
@@ -2148,10 +2206,12 @@ export function init() {
       ?.focus({ preventScroll: true });
   }
   function closeFilePreview() {
-    const trigger = filePreview?.trigger;
+    const { trigger, railTop } = filePreview || {};
     const from = root.querySelector('.mw-thread')?.scrollTop;
     clearFilePreview();
     render();
+    const railEl = root.querySelector('.mw-rail');
+    if (railEl && railTop != null) railEl.scrollTop = railTop;
     if (from != null) {
       const thread = root.querySelector('.mw-thread');
       if (thread) thread.scrollTop = from;
@@ -2184,8 +2244,12 @@ export function init() {
       .map((j) => btn('origin:' + j, '讨论 #' + (j + 1), 'link'))
       .join('');
     const markdown = file.markdown ?? /\.md$/i.test(file.name);
+    const work = current.items[file.work];
+    const canRevise = work?.result && file.body === work.result && editable(current);
     return (
-      '<section class="mw-file-preview" aria-label="产物预览"><header><h2 title="' +
+      '<section class="mw-file-preview" aria-label="产物详情"><header>' +
+      '<button type="button" data-do="closeFilePreview" class="ui-btn ui-btn--text ui-btn--icon" aria-label="返回产物列表" title="返回产物列表">' +
+      icon('chevron') + '</button><h2 title="' +
       esc(file.name) +
       '">' +
       esc(file.name) +
@@ -2193,20 +2257,18 @@ export function init() {
       (file.attachment == null
         ? download(file.name, file.body)
         : btn('attachmentDownload:' + file.attachment, '下载', 'link')) +
-      (!current.done ? btn('annotate', '评论', 'link') : '') +
-      btn('closeFilePreview', '关闭', 'link') +
+      (!current.done && !file.downloadOnly ? btn('annotate', '评论', 'link') : '') +
       '</header><div class="mw-file-preview-content">' +
-      (file.imageUrl
-        ? '<img class="mw-attachment-image" alt="' +
-          esc(file.name) +
-          '" src="' +
-          esc(file.imageUrl) +
-          '">'
-        : '<div class="mw-preview' +
-          (markdown ? ' mw-markdown' : '') +
-          '">' +
-          (markdown ? markdownHtml(file.body) : esc(file.body)) +
-          '</div>') +
+      (file.downloadOnly
+        ? '<p>此格式仅支持下载</p>'
+        : file.imageUrl
+          ? '<img class="mw-attachment-image" alt="' + esc(file.name) + '" src="' +
+            esc(file.imageUrl) + '">'
+          : '<div class="mw-preview' + (markdown ? ' mw-markdown' : '') + '">' +
+            (markdown ? markdownHtml(file.body) : esc(file.body)) + '</div>') +
+      (canRevise
+        ? '<div class="mw-preview-sources">' + btn('revise:' + file.work, '批注并退回', 'link') + '</div>'
+        : '') +
       (sources
         ? '<div class="mw-preview-sources"><small>来源讨论</small>' + sources + '</div>'
         : '') +
@@ -2228,7 +2290,6 @@ export function init() {
         v: version(t),
         key: 0,
         badge: t.spec.final ? 'V' + version(t) + ' 已定稿' : '草稿',
-        meta: '需求文档',
         history: false,
       },
       ...(t.versions || []).map((x, idx) => ({
@@ -2236,32 +2297,16 @@ export function init() {
         v: x.version,
         key: idx + 1,
         badge: '历史版 V' + x.version,
-        meta: '需求文档',
         history: true,
       })),
     ];
     return rows
-      .map(({ x, v, key, badge, meta, history }) => {
+      .map(({ x, v, key, badge, history }) => {
         const file = specFile(t, x, v);
         return (
-          '<div class="mw-delivery-row' +
-          (history ? ' is-history' : '') +
-          '"><div class="mw-delivery-main">' +
-          btn(
-            'spec:' + key,
-            icon('file') +
-              '<span class="mw-delivery-info"><span class="mw-delivery-title" title="' +
-              esc(file.name) +
-              '"><span>' +
-              esc(file.name) +
-              '</span><span class="mw-tag">' +
-              esc(badge) +
-              '</span></span></span>',
-            'mw-delivery-trigger',
-          ) +
-          '<details class="mw-output-more"><summary aria-label="更多产物操作" title="更多操作">•••</summary><div class="mw-row-actions">' +
-          download(file.name, file.body) +
-          '</div></details></div></div>'
+          '<div class="mw-delivery-row' + (history ? ' is-history' : '') + '">' +
+          productEntry('spec:' + key, file.name, badge) +
+          '</div>'
         );
       })
       .join('');
@@ -2394,7 +2439,7 @@ export function init() {
       '<div class="mw-brief">' +
         (choices ? '<b>纳入需求的讨论</b>' + choices : '') +
         (questions.length
-          ? '<details open><summary class="wait">待确认 · 不自动写入正文</summary>' +
+          ? '<details open><summary class="wait">待确认问题</summary>' +
             questions.map((x) => '<p>' + esc(x.msg) + '</p>').join('') +
             '</details>'
           : '') +
@@ -2407,7 +2452,7 @@ export function init() {
           ? '<details><summary>定稿后安排分工</summary><label><input type="checkbox" name="start">同时启动所选分工</label><b>开发与用例并行</b>' +
             plan +
             '<label>联调依赖<select aria-label="联调依赖" name="deps"><option value="both">全部已选前置工作</option><option value="0">仅开发实现</option><option value="1">仅测试用例</option></select></label></details>'
-          : '<b>受影响的工作 · 勾选后重新核对</b>' +
+          : '<b>受影响的工作</b>' +
             t.items
               .map(
                 (w, k) =>
@@ -2642,9 +2687,11 @@ export function init() {
             .join('');
           if (!i.result)
             return (
-              '<div class="mw-delivery-row"><b>' +
+              '<div class="mw-delivery-row"><div class="ui-between"><b>' +
               esc(i.title) +
-              ' · 历史产物</b>' +
+              '</b>' +
+              productBadge('待重交') +
+              '</div>' +
               historyHtml +
               '</div>'
             );
@@ -2673,19 +2720,8 @@ export function init() {
             );
           }
           return (
-            '<div class="mw-delivery-row"><div class="mw-delivery-main">' +
-            btn(
-              'output:' + j,
-              icon('file') +
-                '<span class="mw-delivery-info"><span class="mw-delivery-title"><span>' +
-                esc(fname) +
-                '</span></span></span>',
-              'mw-delivery-trigger',
-            ) +
-            '<details class="mw-output-more"><summary aria-label="更多产物操作" title="更多操作">•••</summary><div class="mw-row-actions">' +
-            download(fname, i.result) +
-            (editable(current) ? btn('revise:' + j, '批注并退回', 'link') : '') +
-            '</div></details></div>' +
+            '<div class="mw-delivery-row">' +
+            productEntry('output:' + j, fname, deliveryStatus(current)) +
             historyHtml +
             '</div>'
           );
@@ -3022,7 +3058,7 @@ export function init() {
       btn('closeDrawer', '✕', 'mw-drawer-close') +
       '</div></header>' +
       '<div class="mw-drawer-body">' +
-      '<div class="mw-drawer-context"><p>原型未连接真实模型。对话示例仅供参考。</p>' +
+      '<div class="mw-drawer-context">' +
       '<b>执行依据</b><p>' +
       esc(w.brief || t.goal) +
       '</p>' +
@@ -3186,22 +3222,26 @@ export function init() {
       '</div>' +
       '</header>';
     const opened = detail && t;
+    const sidePanel = opened && (filePreview ? filePreviewPanel() : rail(t));
     root.innerHTML =
       '<div class="mw-shell ' +
       (opened ? 'mw-full show-detail' : '') +
       '">' +
       (opened
         ? '<div class="mw-crumb">' +
-          btn(
-            'back',
-            icon('back') + (layout === 'list' ? '返回列表' : '返回看板'),
-            'mw-back-link',
-          ) +
+          '<button type="button" class="mw-back-link" data-do="back" aria-label="' +
+          (layout === 'list' ? '返回列表' : '返回看板') +
+          '">' + icon('chevron') + '我的工作</button>' +
           (t.code ? '<small>' + esc(t.code) + '</small>' : '') +
           '<div class="mw-header-actions end">' +
+          (!filePreview
+            ? '<button type="button" data-do="rail" class="mw-rail-toggle" aria-controls="mw-detail-rail" aria-expanded="' +
+              showRail + '">产物</button>'
+            : '') +
           mentionCenter() +
           '</div></div>' +
-          '<div class="mw-columns with-rail' +
+          '<div class="mw-columns' +
+          (sidePanel ? ' with-rail' : '') +
           (filePreview ? ' has-file-preview' : '') +
           '"><article>' +
           '<div class="mw-line mw-detail-head"><h2>' +
@@ -3212,7 +3252,7 @@ export function init() {
           taskMeta(t) +
           panel() +
           '</article>' +
-          (filePreview ? filePreviewPanel() : rail(t)) +
+          (sidePanel || '') +
           '</div>'
         : header +
           '<div class="mw-board' +
@@ -3429,7 +3469,7 @@ export function init() {
           ? '<p>等待交付 · ' + esc(others.map((x) => x.title).join('、')) + '</p>'
           : '') +
         (later
-          ? '<p>后续工作已启动，保留现有分工。</p>'
+          ? ''
           : '<details class="mw-next"><summary>下一步<span data-destination>' +
             esc(plan || (others.length ? '全部交付后验收' : '提交负责人验收')) +
             '</span><span class="end">调整</span></summary><fieldset>' +
@@ -3491,26 +3531,9 @@ export function init() {
       notifyWork(t, work, work.sourceMessage ?? t.messages.length - 1, work.title);
     }
   }
-  function arrange(source = '') {
-    const t = current;
-    const message = source ? t.messages[sourceMessage][1] : '';
-    const target = people.find((name) => message.startsWith('@' + name + ' '));
-    const description = message.slice(target ? target.length + 2 : 0).trim();
-    modal(
-      participantAction(t),
-      '<label class="shared-select-host">处理人<select name="who" aria-label="处理人">' +
-        assigneeOptions() +
-        '</select></label>' +
-        workInput(description),
-      '确认指定',
-    );
-    const who = root.querySelector('dialog select[name=who]');
-    who.value = target && !isSelfName(target) ? target : '我';
-    who.dispatchEvent(new Event('change', { bubbles: true }));
-  }
   function inviteFields(members = []) {
     return (
-      '<fieldset class="mw-checks"><legend>讨论成员</legend><div class="mw-check-row">' +
+      '<fieldset class="mw-checks" aria-label="可邀请的成员"><div class="mw-check-row">' +
       otherMembers()
         .map(
           (a) =>
@@ -3529,14 +3552,6 @@ export function init() {
   root.addEventListener('change', (event) => {
     if (mode === 'create' && event.target.name === 'space') {
       event.target.form.querySelector('#mw-create-space-error').textContent = '';
-      return;
-    }
-    if (mode === 'create' && event.target.name === 'who' && event.target.closest('dialog')) {
-      const simulate = isMachine(event.target.value);
-      event.target.form.querySelector('[data-create-simulation]').hidden = !simulate;
-      event.target.form.querySelector('footer .primary').textContent = simulate
-        ? '创建并打开模拟会话'
-        : '创建并进入讨论';
       return;
     }
     if (event.target.closest('dialog') && mode === 'review') {
@@ -3629,9 +3644,12 @@ export function init() {
       return;
     }
     button.closest('.mw-more')?.removeAttribute('open');
+    const messageMenu = button.closest('.mw-message-menu');
+    if (messageMenu?.matches(':popover-open')) messageMenu.hidePopover();
     if (op === 'rail') {
       showRail = !showRail;
       render();
+      root.querySelector(showRail ? '.mw-rail-close' : '.mw-rail-toggle')?.focus();
       return;
     }
     if (op === 'origin') {
@@ -3807,6 +3825,7 @@ export function init() {
       return;
     }
     if (op === 'back') {
+      showRail = false;
       detail = false;
       drawerWork = -1;
       editingWork = -1;
@@ -4163,28 +4182,17 @@ export function init() {
                 .join('') +
               '</fieldset>'
             : '') +
-          '<small>补充内容同步到讨论，成员自行确认，定稿保持不变。</small><p role="alert"></p>',
+          '<p role="alert"></p>',
         '确认补充',
       );
       const delivery = root.querySelector('[data-local-delivery]');
       if (direct && delivery && isLocal(i)) delivery.hidden = false;
       return;
     }
-    if (op === 'add') sourceMessage = null;
-    if (op === 'delegate') {
-      sourceMessage = index;
-      mode = 'add';
-      return arrange(t.messages[index].slice(0, 2).join(' · '));
-    }
     if (op === 'transfer')
       return modal(
         '变更负责人',
-        '<b>' +
-          esc(t.title) +
-          '</b>' +
-          choose(otherMembers(), '新负责人') +
-          field('交接说明', t.goal) +
-          '<p>对方接手后负责整项任务及验收，已有分工不变。</p>',
+        choose(otherMembers(), '新负责人') + field('交接说明', t.goal),
         '发起转交',
       );
     if (op === 'withdraw' && t.transfer && isTaskOwner(t)) {
@@ -4194,22 +4202,13 @@ export function init() {
       save();
       return;
     }
-    if (op === 'add') arrange();
-    if (op === 'rename' && editable(t))
-      return modal(
-        '修改标题',
-        '<label>标题<input required name="name" maxlength="64" value="' +
-          esc(t.title) +
-          '"></label>',
-        '保存',
-      );
     if (op === 'create') {
       const spaces = myWorkSpaces();
       modal(
         '新建任务',
         '<div class="mw-create ui-stack ui-gap-4">' +
-          '<div class="ui-field"><label class="ui-field__label" for="mw-goal-input">你想完成什么？</label>' +
-          '<textarea id="mw-goal-input" class="ui-textarea" name="text" maxlength="1200" aria-describedby="mw-create-error" placeholder="帮我把项目进展整理成一份简报，列出已完成事项和下一步。"></textarea>' +
+          '<div class="ui-field">' +
+          '<textarea id="mw-goal-input" class="ui-textarea" name="text" maxlength="1200" aria-label="任务描述" aria-describedby="mw-create-error" placeholder="描述要完成的工作"></textarea>' +
           '<p id="mw-create-error" role="alert" class="ui-field__error"></p></div>' +
           '<div class="mw-create-settings"><div class="mw-fields">' +
           '<label class="shared-select-host"><span>负责人</span><select name="owner" aria-label="负责人">' +
@@ -4219,14 +4218,10 @@ export function init() {
                 '<option value="' +
                 esc(name) +
                 '">' +
-                esc(isSelfName(name) ? '我 · ' + name : name) +
+                esc(name) +
                 '</option>',
             )
             .join('') +
-          '</select></label>' +
-          '<label class="shared-select-host"><span>开始方式</span><select aria-label="开始方式" name="who">' +
-          '<option value="">先讨论</option><option value="我">本人处理</option>' +
-          localAIOptions() +
           '</select></label>' +
           '<label class="shared-select-host"><span>所属空间 <span aria-hidden="true" class="ui-field__required">*</span></span>' +
           '<select aria-label="所属空间" aria-required="true" name="space"><option value="">' +
@@ -4249,12 +4244,12 @@ export function init() {
             .join('') +
           '</select></label>' +
           '<p id="mw-create-space-error" role="alert" class="ui-field__error"></p>' +
-          '</div><p data-create-simulation hidden>原型未连接真实模型，所选智能体提供模拟回复。</p></div></div>',
-        '创建并进入讨论',
+          '</div></div></div>',
+        '创建任务',
         true,
       );
     }
-    if (op === 'invite' && editable(t)) modal('管理参与人', inviteFields(t.members), '保存');
+    if (op === 'invite' && editable(t)) modal('邀请参与人', inviteFields(t.members), '保存');
     if (op === 'plan' && editable(t)) return planDialog();
     if (op === 'finish') modal('完成任务', '<p>' + esc(t.title) + '</p>', '确认完成');
     if ((op === 'assign' || op === 'inspect') && i.waiting && editable(t)) {
@@ -4297,7 +4292,7 @@ export function init() {
         (affected.length
           ? '<p class="wait">「' +
             esc(affected.map((w) => w.title).join('、')) +
-            '」将等待上游重新交付，已有产物保留为历史版。</p>'
+            '」将等待上游重新交付。</p>'
           : '') +
         '<details><summary>引用部分原文</summary><label>引用原文<input name="excerpt" maxlength="300"></label></details>' +
         field('修改意见') +
@@ -4363,7 +4358,6 @@ export function init() {
       );
       return;
     }
-    if (op === 'confirm') modal('确认结论', field('加入共享上下文', t.messages[index][1]), '确认');
     if (op === 'import') {
       const form = button.closest('.mw-discussion');
       if (!form) return;
@@ -4603,13 +4597,13 @@ export function init() {
       ]);
       if (text && (agents.includes(target) || teams.includes(target))) {
         const advice = {
-          开发专家: '我会先核对现有接口和校验位置，再补充异常处理。可以从这条消息新增分工。',
-          测试专家: '建议覆盖正常提交、边界值、重复提交和失败回滚。哪一种情况需要优先验证？',
+          开发专家: '建议先确认现有接口的校验位置，再补齐异常处理。',
+          测试专家: '建议优先验证重复提交和失败回滚，再覆盖正常提交与边界值。',
           架构专家: '建议先确认数据归属和写入边界，再检查并发更新时是否会重复处理。',
           苍穹应用开发团队:
-            '收到。建议先明确单据字段、业务规则和验收口径，确认后我们按「需求分析 → 开发实现 → 测试验证」推进，可直接从这里新增分工或交给团队执行。',
+            '建议先明确单据字段、业务规则和验收口径，再安排开发实现与测试验证。',
           通用应用开发团队:
-            '收到。我们可以先梳理接口与页面交互方案，确认范围后按分工并行开发与验证，需要的话可直接分配给我们。',
+            '建议先确认接口和页面交互方案，再并行开发与验证。',
         };
         t.messages.push([
           target,
@@ -4835,6 +4829,7 @@ export function init() {
       }
       i.update = '';
       i.result = '';
+      if (filePreview?.file.work === index) clearFilePreview();
       delete i.simulatedCodeBranch;
       syncAssignedSession(t, i);
       const reset = invalidate(t, new Set([i]));
@@ -4882,7 +4877,6 @@ export function init() {
       t.started = get('status') === '进行中';
       t.done = get('status') === '已完成';
     }
-    if (mode === 'rename' && editable(t)) t.title = get('name');
     if (mode === 'create') {
       const space = myWorkSpaces().find((space) => space.key === get('space'));
       if (!text) {
@@ -4922,17 +4916,6 @@ export function init() {
       tab = 1;
       current.requirement = true;
       scope = query = relation = listStatus = '';
-      if (who) {
-        current.items.push({
-          ...item(current.title, normalizeAssignee(who)),
-          brief: current.goal,
-          waiting: true,
-        });
-        advance(current);
-        index = 0;
-        tab = 1;
-        if (isLocal(current.items[0]) && active(current.items[0])) drawerWork = 0;
-      }
     }
     if (mode === 'invite') {
       if (!editable(t)) return;
@@ -4993,38 +4976,9 @@ export function init() {
       });
       tab = 0;
     }
-    if (mode === 'add') {
-      if (!editable(t)) return;
-      t.requirement = true;
-      const targetWho = normalizeAssignee(who);
-      if (targetWho && !isMachine(targetWho) && !isSelfName(targetWho)) ensureTaskOwner(t);
-      const step = t.items.length ? Math.max(...t.items.map(stage)) + 1 : 0;
-      const depends = t.items.filter((w) => !w.result).map((w) => workId(t, w));
-      const description = get('work');
-      index = t.items.length;
-      t.items.splice(index, 0, {
-        ...item(stepTitle(description, step ? '后续处理' : t.title), targetWho),
-        description,
-        depends,
-        baseBody: t.spec?.body || t.goal,
-        instructions: [
-          ...new Set(
-            [
-              sourceMessage != null ? t.messages[sourceMessage][1] : '',
-              ...t.context,
-              ...(t.materials || []),
-            ].filter(Boolean),
-          ),
-        ].join('\n'),
-        sourceMessage,
-        stage: step,
-        waiting: true,
-      });
-      tab = 0;
-    }
-    if (['add', 'assign', 'deliver'].includes(mode)) {
+    if (['assign', 'deliver'].includes(mode)) {
       advance(t);
-      const work = mode === 'add' ? t.items[index] : i;
+      const work = i;
       if (work.waiting)
         t.messages.push([
           currentName(),
@@ -5032,7 +4986,6 @@ export function init() {
           { event: true, time: stamp() },
         ]);
     }
-    if (mode === 'confirm' && !t.context.includes(text)) t.context.push(text);
     if (mode === 'import') {
       const picks = data.getAll('quote');
       if (!picks.length) {
@@ -5058,7 +5011,6 @@ export function init() {
     if (!detail) {
       const message = {
         assign: '已指定处理人',
-        add: '已添加分工',
         deliver: '已提交成果',
         review: '验收通过',
         revise: '已退回修改',
