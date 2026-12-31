@@ -213,19 +213,19 @@ function renderWorkspaceRepoHint(preferred, preserveInvalid = false) {
   const selected = preserveInvalid && previous && !list.repositories.some(r => r.key === previous) ? previous : frozen ? buildRepoIdentity(frozen.repo) : list.repositories.some(r => r.key === previous) ? previous : list.defaultRepo || (list.repositories.length === 1 ? list.repositories[0].key : '');
   const options = list.repositories.slice();
   if (frozen && !options.some(r => r.key === selected)) options.push({key:selected,name:'已启动任务的仓库',repo:frozen.repo,baseBranch:frozen.baseBranch});
-  select.innerHTML = '<option value="">' + (list.repositories.length ? '请选择代码仓库' : '当前范围暂无仓库') + '</option>' + options.map(item => '<option value="' + escapeHtml(item.key) + '">' + escapeHtml(item.name + (item.key === list.defaultRepo ? '（默认）' : '')) + '</option>').join('');
+  select.innerHTML = '<option value="">' + (list.repositories.length ? '请选择代码仓库' : '当前范围暂无仓库') + '</option>' + options.map(item => '<option value="' + escapeHtml(item.key) + '">' + escapeHtml(item.name + (list.repositories.length > 1 && item.key === list.defaultRepo ? '（默认）' : '')) + '</option>').join('');
   if (!frozen && selected && !options.some(r => r.key === selected)) select.innerHTML += '<option value="' + escapeHtml(selected) + '">仓库关联已移除，请重新选择</option>';
   select.value = selected;
   select.disabled = !p || !!frozen;
   /* 没有仓库时不再出一行说明，代码仓库字段直接换成提示 +「去设置仓库」（renderRepoPicker） */
   byId('niuRepoHint').hidden = true;
-  /* 默认选中主仓库；切换空间后原选择不在新列表里时，也回到主仓库 */
+  /* 默认选中默认仓库；切换空间后原选择不在新列表里时，也回到默认仓库 */
   if (list.repositories.length > 1 && !frozen) setRepoKeys(selectedRepoKeys.some(key => list.repositories.some(r => r.key === key)) ? selectedRepoKeys : [list.defaultRepo || list.repositories[0].key]);
   else { selectedRepoKeys = list.repositories.length === 1 ? [list.repositories[0].key] : []; renderRepoPicker(); }
 }
-/* 代码仓库下拉：单仓自动选中；多仓默认选中主仓库，主仓库置顶并标记，可逐个勾选，保存时至少选一个。
+/* 代码仓库下拉：单仓自动选中；多仓默认选中默认仓库并置顶，不显示「主仓 / 主仓库」标签，可逐个勾选，也可不选（纯文档任务，US-2026-027753）。
    新任务默认沿用空间仓库的基准分支，首次执行前可按任务需要按仓覆盖（如 sit、release/*）。
-   默认仓库（会话打开、文档落点）= 选中了主仓库就是主仓库，否则按列表顺序取第一个；写回隐藏的 #niuRepository，单仓逻辑沿用它。
+   默认仓库（会话打开、文档落点）= 选中了默认仓库就是它，否则按列表顺序取第一个；写回隐藏的 #niuRepository，单仓逻辑沿用它。
    首次执行后仓库范围与基准分支锁定，编辑时只读。 */
 let selectedRepoKeys = [];
 let draftRepoBranches = {};
@@ -302,7 +302,7 @@ function renderRepoPopup() {
     const branch = (draftRepoBranches[r.key] || '').trim() || r.baseBranch;
     return '<li><div class="niu-repos-option">'
       + '<label class="niu-repos-option-main"><input type="checkbox" data-niu-repo-key="' + escapeHtml(r.key) + '"' + (single ? ' checked disabled' : selectedRepoKeys.includes(r.key) ? ' checked' : '') + '>'
-      + '<span class="niu-repos-option-name" title="' + escapeHtml(r.repo) + '">' + escapeHtml(r.repo) + '</span>' + (r.key === list.defaultRepo ? '<span class="niu-repos-tag">主仓库</span>' : '') + '</label>'
+      + '<span class="niu-repos-option-name" title="' + escapeHtml(r.repo) + '">' + escapeHtml(r.repo) + '</span></label>'
       + '<input type="text" class="niu-repos-branch-input" data-niu-repo-branch="' + escapeHtml(r.key) + '" list="niuRepoBranchOptions" value="' + escapeHtml(branch) + '" placeholder="' + escapeHtml(r.baseBranch) + '" aria-label="' + escapeHtml(r.name || r.repo) + ' 基准分支" title="默认沿用空间基准分支，首次执行前可按任务需要修改">'
       + '</div></li>';
   }).join('') + '</ul><datalist id="niuRepoBranchOptions">' + presets.map(b => '<option value="' + escapeHtml(b) + '"></option>').join('') + '</datalist>';
@@ -727,7 +727,6 @@ async function createTask(startNow) {
   const workspaceId = byId('niuWorkspace').value;
   const repoList = buildRepoList(tkProjectById(project), workspaceId);
   const multiRepo = repoList.repositories.length > 1 && !reposLocked(editingTask());
-  if (!ownLocked && multiRepo && !selectedRepoKeys.length) { toast('请选择代码仓库', 'warning'); selectCreateTab('info'); openRepoPopup(); return; }
   const repositoryKeys = multiRepo ? selectedRepoKeys.slice() : undefined;
   const repositoryKey = multiRepo ? buildDefaultRepoKey(repositoryKeys, repoList) : byId('niuRepository').value;
   const activeKeys = multiRepo ? repositoryKeys : (repositoryKey ? [repositoryKey] : []);

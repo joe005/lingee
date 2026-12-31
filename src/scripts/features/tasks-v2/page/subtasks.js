@@ -180,14 +180,23 @@ function renderTaskDeliveryOverview(task, activity, artifacts, stageHistoryHtml,
       var expert = (entry && EXPERTS.find(function (item) { return item.id === entry.expertId; }))
         || Object.values(EX).find(function (item) { return item.name === agentName; });
       var plan = task.executionPlan?.find(function (item) { return item.id === stage.id; });
-      var selectedDelivery = latestLayout ? stageCardDelivery(task, stage.id) : null;
-      var stageArtifacts = ['done', 'review'].includes(state) || selectedDelivery?.status === 'failed'
-        ? selectedDelivery?.artifacts || [] : [];
+      var savedRounds = latestLayout && Array.isArray(task.stageRounds?.[stage.id]) ? task.stageRounds[stage.id] : [];
+      var currentRoundNum = savedRounds.length + 1;
+      var roundKey = task.id + ':' + stage.id;
+      var viewedRoundNum = savedRounds.length ? (Number(pageState.stageRoundView?.[roundKey]) || currentRoundNum) : currentRoundNum;
+      var activeHistoryRound = savedRounds.find(function (item) { return item.round === viewedRoundNum; }) || null;
+      var isHistoryRound = !!activeHistoryRound;
+      var roundMenuOpen = savedRounds.length > 0 && pageState.stageRoundMenuKey === roundKey;
+      var selectedDelivery = latestLayout && !isHistoryRound ? stageCardDelivery(task, stage.id) : null;
+      var stageArtifacts = isHistoryRound
+        ? (activeHistoryRound.artifacts || [])
+        : (['done', 'review'].includes(state) || selectedDelivery?.status === 'failed'
+          ? selectedDelivery?.artifacts || [] : []);
       var detailId = 'tkStageDetail' + index;
-      var pullFail = latestLayout && task.upstreamPullFailure && !task.upstreamPullFailure.resolved && task.upstreamPullFailure.stageId === stage.id;
-      var upstreamNotice = latestLayout && plan?.upstreamUpdated ? plan.upstreamUpdated : null;
+      var pullFail = latestLayout && !isHistoryRound && task.upstreamPullFailure && !task.upstreamPullFailure.resolved && task.upstreamPullFailure.stageId === stage.id;
+      var upstreamNotice = latestLayout && !isHistoryRound && plan?.upstreamUpdated ? plan.upstreamUpdated : null;
       var handoff = '';
-      if (task.demoRepoStep && stage.id === 'requirements') {
+      if (task.demoRepoStep && stage.id === 'requirements' && !isHistoryRound) {
         var step = task.demoRepoStep;
         var summary = step === 'none' ? '未关联仓库 · 本机任务目录'
           : step === 'partial' ? '前端仓已就绪 · 后端仓无访问权限'
@@ -207,17 +216,79 @@ function renderTaskDeliveryOverview(task, activity, artifacts, stageHistoryHtml,
         : '';
       var detailHtml = hasDetail
         ? '<div class="tk-feed-stage-detail" id="' + detailId + '">' + handoff + upstreamNoticeHtml + pullFailHtml
-          + (stageArtifacts.length ? renderStageArtifactGroups(task, stageArtifacts, selectedDelivery?.deliveryId, isCurrent) : '') + '</div>'
+          + (stageArtifacts.length ? renderStageArtifactGroups(task, stageArtifacts, isHistoryRound ? activeHistoryRound.deliveryId : selectedDelivery?.deliveryId, isCurrent && !isHistoryRound) : '') + '</div>'
         : '';
-      return '<tbody><tr class="tk-feed-stage-row is-' + state + (isCurrent ? ' is-current' : '') + '"' + (isCurrent ? ' aria-current="step"' : '') + '>'
+      var currentStageSession = state !== 'pending'
+        ? mySessions.find(function (session) { return session.stageId === stage.id; }) || null
+        : null;
+      var viewedSession = isHistoryRound
+        ? (activeHistoryRound.sessionId != null ? mySessions.find(function (session) { return session.id === activeHistoryRound.sessionId; }) || null : null)
+        : currentStageSession;
+      var isSharedHistorySession = isHistoryRound && viewedSession && currentStageSession && viewedSession.id === currentStageSession.id;
+      var stageSessionAttr = viewedSession
+        ? ' data-stage-session-open="' + viewedSession.id + '"'
+        : !isHistoryRound && state === 'blocked' && isCurrent
+        ? ' data-stage-view-session'
+        : '';
+      var sessionLabel = isHistoryRound ? (isSharedHistorySession ? '查看会话（共用）' : '查看该轮会话') : '查看会话';
+      var sessionTitle = isSharedHistorySession ? ' title="与当前轮共用同一会话"' : '';
+      var chevronDownSvg = '<svg class="tk-stage-round-chevron" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      var chevronRightSvg = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      var checkSvg = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m3.5 8 3 3 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      var displayLabel = isHistoryRound ? (activeHistoryRound.label || '已退回') : label;
+      var stateTooltipParts = isHistoryRound
+        ? [activeHistoryRound.time ? formatTaskOverviewTime(activeHistoryRound.time) : '', activeHistoryRound.deviceName ? '设备：' + activeHistoryRound.deviceName : '', '历史只读']
+        : [entry?.time ? formatTaskOverviewTime(entry.time) : '', savedRounds.length ? '第 ' + currentRoundNum + ' 轮' : ''];
+      var stateTooltip = stateTooltipParts.filter(Boolean).join(' · ');
+      var roundMenuHtml = '';
+      if (roundMenuOpen) {
+        var menuRounds = [{ round: currentRoundNum, current: true, sub: '当前 · ' + label }].concat(
+          savedRounds.slice().sort(function (a, b) { return b.round - a.round; }).map(function (item) {
+            var itemTime = item.time ? activityDisplayTime(formatTaskOverviewTime(item.time)).split(' ').pop() : '';
+            return { round: item.round, current: false, sub: (item.label || '已退回') + (itemTime ? ' · ' + itemTime : '') };
+          })
+        );
+        roundMenuHtml = '<div class="tk-stage-round-menu" role="menu" aria-label="切换阶段轮次">' + menuRounds.map(function (opt) {
+          var selected = opt.round === viewedRoundNum;
+          return '<button type="button" role="menuitem" class="tk-stage-round-option' + (selected ? ' is-selected' : '') + '" data-stage-round-select="' + escapeHtml(roundKey) + '" data-round="' + opt.round + '">'
+            + '<span class="tk-stage-round-check">' + (selected ? checkSvg : '') + '</span>'
+            + '<span class="tk-stage-round-opt-label">第 ' + opt.round + ' 轮</span>'
+            + '<span class="tk-stage-round-opt-sub">' + escapeHtml(opt.sub) + '</span></button>';
+        }).join('') + '</div>';
+      }
+      var stageLineHtml;
+      if (savedRounds.length) {
+        stageLineHtml = '<div class="tk-feed-stage-line tk-feed-stage-line--multi">'
+          + '<div class="tk-feed-stage-line-left">'
+          + '<span class="tk-feed-stage-name">' + escapeHtml(stage.name) + '</span>'
+          + '<div class="tk-stage-round-wrap">'
+          + '<button type="button" class="tk-stage-round-trigger' + (isHistoryRound ? ' is-history' : '') + '" data-stage-round-toggle="' + escapeHtml(roundKey) + '" aria-expanded="' + roundMenuOpen + '" aria-haspopup="menu">'
+          + '<span>第 ' + viewedRoundNum + ' 轮</span>' + chevronDownSvg + '</button>'
+          + roundMenuHtml + '</div>'
+          + (isHistoryRound ? '<button type="button" class="tk-stage-round-back" data-stage-round-reset="' + escapeHtml(roundKey) + '">回到当前</button>' : '')
+          + '</div>'
+          + (stageSessionAttr ? '<button type="button" class="tk-feed-stage-session-btn"' + stageSessionAttr + sessionTitle + '><span>' + sessionLabel + '</span>' + chevronRightSvg + '</button>' : '')
+          + '</div>';
+      } else {
+        stageLineHtml = stageSessionAttr
+          ? '<button type="button" class="tk-feed-stage-line tk-feed-stage-line--clickable"' + stageSessionAttr + '>'
+            + '<span class="tk-feed-stage-name">' + escapeHtml(stage.name) + '</span>'
+            + '<span class="tk-feed-stage-session-link">查看会话' + chevronRightSvg + '</span></button>'
+          : '<div class="tk-feed-stage-line"><span class="tk-feed-stage-name">' + escapeHtml(stage.name) + '</span></div>';
+      }
+      var reasonLineHtml = isHistoryRound && activeHistoryRound.reason
+        ? '<p class="tk-feed-stage-reason">' + escapeHtml(activeHistoryRound.reason) + '</p>'
+        : '';
+      var rowClass = 'tk-feed-stage-row is-' + (isHistoryRound ? 'history' : state) + (isCurrent && !isHistoryRound ? ' is-current' : '');
+      return '<tbody><tr class="' + rowClass + '"' + (isCurrent && !isHistoryRound ? ' aria-current="step"' : '') + '>'
         + '<td class="tk-stage-cell-mark"><span class="tk-feed-stage-mark" aria-hidden="true"></span></td>'
         + '<th scope="row" class="tk-feed-stage-main" colspan="5"><div class="tk-feed-stage-meta"><span class="tk-feed-stage-expert-content">'
           + (expert ? '<img src="' + escapeHtml(xav(expert.k)) + '" alt="">' : '<span class="tk-figma-person-avatar" aria-hidden="true">' + escapeHtml(agentName.slice(0, 1)) + '</span>')
           + '<strong>' + escapeHtml(expert?.name || agentName) + '</strong>'
           + '</span>'
-          + '<span class="tk-feed-stage-state">' + label + '</span>'
+          + '<span class="tk-feed-stage-state"' + (stateTooltip ? ' title="' + escapeHtml(stateTooltip) + '"' : '') + '>' + displayLabel + '</span>'
           + '<span class="tk-feed-stage-reviewer">' + (plan?.requiresConfirmation === false ? '自动流转' : '评审人：' + escapeHtml(assignee)) + '</span></div>'
-        + '<div class="tk-feed-stage-line"><span class="tk-feed-stage-name">' + escapeHtml(stage.name) + '</span></div>' + renderStageRepoHandoff(task, stage, isCurrent) + detailHtml + '</th>'
+        + stageLineHtml + reasonLineHtml + (isHistoryRound ? '' : renderStageRepoHandoff(task, stage, isCurrent)) + detailHtml + '</th>'
         + '</tr>'
         + '</tbody>';
     }).join('') + (latestLayout ? '</table></div>' : '</ol>')
@@ -549,7 +620,7 @@ var ACTIVITY_COLLAPSED_STORAGE_KEY = 'lingee_tasks_activity_collapsed';
 var ACTIVITY_PREFERENCE_STORAGE_KEY = 'lingee_tasks_activity_collapsed_preference';
 var activityCollapsedPreference = null;
 /* 任务所属工作区（只读）：空间根下的任务属于与空间同名的工作区，显示空间名 */
-/* 任务概览「代码仓库」（US-2026-114447）：仅无关联仓库时隐藏；单仓与多仓均只读展示，主仓在前并标记「主仓」，附加仓按选择顺序排列；待合并态由 US-2026-027754 mergeRow 承接 */
+/* 任务概览「代码仓库」（US-2026-114447，2026-12-28 方案 2 口径）：仅无关联仓库时隐藏；单仓与多仓均只读展示，默认工作仓排第一行，单仓与多仓均不显示「主仓 / 默认仓库」标签，附加仓按选择顺序排列；待合并态由 US-2026-027754 mergeRow 承接 */
 var REPO_HANDOFF_LABELS = { committed:'已提交', unchanged:'未改动', failed:'待补齐' };
 var REPO_BRANCH_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10"/><path d="M18 10c0 4-6 3-12 7"/></svg>';
 function formatTaskOverviewTime(value) {
@@ -596,12 +667,10 @@ function taskReposRow(t) {
       : '<strong title="' + escapeHtml(address || label) + '">' + escapeHtml(label) + '</strong>';
     var baseBranch = (!t.reposSnapshot?.length && t.repoSnapshot?.repoKey === (repo.repoKey || repo.key) && t.repoSnapshot.baseBranch) || repo.baseBranch;
     var detail = started ? branch + ' → ' + baseBranch : baseBranch;
-    var isPrimary = !!repo.primary;
     var branchHtml = detail
       ? '<span class="tk-task-repo-branch" title="' + escapeHtml(detail) + '">' + REPO_BRANCH_ICON + '<span class="tk-task-repo-branch-text">' + escapeHtml(detail) + '</span></span>'
       : '';
     return '<li class="tk-task-repo">' + nameHtml
-      + (isPrimary ? '<span class="tk-task-repo-tag">主仓</span>' : '')
       + branchHtml + '</li>';
   }).join('') + '</ul></div>';
 }

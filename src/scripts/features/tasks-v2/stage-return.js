@@ -1,4 +1,6 @@
+import { stageCardDelivery } from './file-service-handoff.js';
 import { taskExecutionStages } from './task-execution.js';
+import { tkGetMySessions } from './task-sessions.js';
 import { tkCanViewTask, tkCurrentStageHandlerId, tkCurrentUserId, tkGetTasks, tkUpdateTask } from './data.js';
 
 /* 旧任务的计划来自团队模板，与详情页一致：当前节点之前已完成，人员沿用任务处理人。
@@ -34,12 +36,38 @@ export function returnTaskStage(taskId, targetId, reason) {
   const from = plan.find(stage => stage.id === task.executionStageId);
   const index = plan.findIndex(stage => stage.id === targetId);
   const time = new Date().toISOString();
-  const message = '「' + (from.title || from.workType) + '」退回至「' + (target.title || target.workType) + '」：' + reason.trim();
+  const trimmedReason = reason.trim();
+  const mySessions = tkGetMySessions(task);
+  const nextStageRounds = Object.assign({}, task.stageRounds || {});
+  /* 退回前为受影响区间每个阶段留存本轮只读快照，供详情「第 N 轮」切换器回看。 */
+  plan.forEach((stage, i) => {
+    if (i < index) return;
+    const prevList = Array.isArray(nextStageRounds[stage.id]) ? nextStageRounds[stage.id].slice() : [];
+    const prevStatus = stage.status || 'pending';
+    const isCompleted = prevStatus === 'done' || prevStatus === 'review';
+    const delivery = stageCardDelivery(task, stage.id);
+    const stageSession = prevStatus !== 'pending'
+      ? mySessions.find(session => session.stageId === stage.id) || null
+      : null;
+    prevList.push({
+      round: prevList.length + 1,
+      status: isCompleted ? 'returned' : 'reset',
+      label: isCompleted ? '已退回' : '已重置',
+      time,
+      reason: isCompleted ? '退回原因：' + trimmedReason : '未开始执行即被退回重置',
+      sessionId: stageSession?.id ?? null,
+      deliveryId: delivery?.deliveryId ?? null,
+      artifacts: Array.isArray(delivery?.artifacts) ? delivery.artifacts.map(a => Object.assign({}, a)) : [],
+    });
+    nextStageRounds[stage.id] = prevList;
+  });
+  const message = '「' + (from.title || from.workType) + '」退回至「' + (target.title || target.workType) + '」：' + trimmedReason;
   const patch = {
     status:'backlog', executionStageId:targetId, assignee:target.assigneeId, flowAssignee:'', blockedRun:null,
     executionPlan:plan.map((stage, i) => i >= index ? {...stage, status:'pending'} : stage),
+    stageRounds: nextStageRounds,
     statusHistory:(task.statusHistory || []).concat({from:task.status,to:'backlog',authorId:tkCurrentUserId(),actorKind:'person',stageId:targetId,time,message}),
-    stageReturns:(task.stageReturns || []).concat({fromStageId:from.id,toStageId:targetId,reason:reason.trim(),authorId:tkCurrentUserId(),createdAt:time}),
+    stageReturns:(task.stageReturns || []).concat({fromStageId:from.id,toStageId:targetId,reason:trimmedReason,authorId:tkCurrentUserId(),createdAt:time}),
   };
   tkUpdateTask(task.id, patch);
   return {ok:true};

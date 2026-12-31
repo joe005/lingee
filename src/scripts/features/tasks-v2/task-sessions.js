@@ -92,6 +92,26 @@ function seedDemoSessions(task, ownerId) {
   }
   var day = task.createDate;
   var agent = taskAgentName(task);
+  var stages = taskExecutionStages(task);
+  var currentStageIndex = stages.findIndex(function (stage) { return stage.id === stageId; });
+  var doneCutoff = status === 'done' ? stages.length : Math.max(0, currentStageIndex);
+  stages.slice(0, doneCutoff).forEach(function (prevStage, prevIndex) {
+    if (prevStage.id === stageId) return;
+    var prevOwner = prevStage.assigneeId;
+    if (prevOwner ? prevOwner !== ownerId : task.assignee !== ownerId && task.createdBy !== ownerId) return;
+    createSession(task, ownerId, {
+      origin: 'start',
+      title: sessionTitle(task, 'start', prevStage.id),
+      stageId: prevStage.id,
+      status: 'ended',
+      startedAt: day + ' 09:' + pad(10 + prevIndex * 15),
+      lastAt: day + ' 09:' + pad(22 + prevIndex * 15),
+      messages: [
+        { role: 'user', text: tkTaskSessionOpeningMessage(task, 'start', prevStage.id) },
+        { role: 'agent', text: '「' + prevStage.name + '」阶段已完成，产物已归档至阶段卡片。' },
+      ],
+    });
+  });
   if (task.id % 2 === 0) createSession(task, ownerId, {
     origin: 'manual', title: '梳理任务范围与验收标准', status: 'ended', startedAt: day + ' 09:48', lastAt: day + ' 10:06',
     messages: [

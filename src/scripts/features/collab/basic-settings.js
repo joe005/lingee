@@ -108,11 +108,14 @@ function repo(p, ws) {
     repoEditing = -1;
     repoEditBackup = null;
   }
-  const count = effective.repositories.length;
-  const ordered = effective.repositories
+  const validEntries = effective.repositories
     .map((item, index) => ({ item, index }))
+    .filter(({ item }) => item && String(item.repo || '').trim());
+  const count = validEntries.length;
+  const ordered = validEntries
     .sort((a, b) => (a.item.key === effective.defaultRepo ? -1 : b.item.key === effective.defaultRepo ? 1 : a.index - b.index));
-  const rows = ordered.map(({ item, index }) => repoCard(p, ws, item, index, editable, effective.repositories, effective.defaultRepo)).join('');
+  const validList = validEntries.map(({ item }) => item);
+  const rows = ordered.map(({ item, index }) => repoCard(p, ws, item, index, editable, validList, effective.defaultRepo)).join('');
   const add = editable && count ? '<button type="button" class="ld-set-btn ld-set-btn--primary cv-settings-action cv-repo-add-btn" data-cv-repo-add>' + PLUS_ICON + '新增仓库</button>' : '';
   const emptyCard = !count
     ? '<div class="cv-repo-empty-card">'
@@ -195,7 +198,7 @@ const REPO_IDLE_STATUSES = ['backlog', 'todo', 'pending', 'planned', 'ready', 'd
 function repoInFlightTasks(p, wsId, key = '') {
   return wsTasksOf(p, wsId).filter(t => !REPO_IDLE_STATUSES.includes(t.status) && (!key || buildTaskRepoKeys(t, p).includes(key)));
 }
-/* 主仓库改地址等同于换仓库：有在途任务时不允许保存；只改基准分支不影响在途任务 */
+/* 默认仓库改地址等同于换仓库：有在途任务时不允许保存；只改基准分支不影响在途任务 */
 function repoPrimaryRepointError(p, ws) {
   if (repoEditing < 0 || !repoDraft) return '';
   const saved = buildRepoList(p, ws?.id || '');
@@ -203,19 +206,19 @@ function repoPrimaryRepointError(p, ws) {
   if (!before || !after || before.key !== saved.defaultRepo) return '';
   if (buildRepoIdentity(before.repo) === buildRepoIdentity(after.repo)) return '';
   const busy = repoInFlightTasks(p, ws?.id || '').length;
-  return busy ? '当前空间有 ' + busy + ' 个执行中或待推进的任务，请等任务完成或取消后再修改主仓库地址' : '';
+  return busy ? '当前空间有 ' + busy + ' 个执行中或待推进的任务，请等任务完成或取消后再修改默认仓库地址' : '';
 }
 function repoCard(p, ws, item, index, editable, list, defaultKey, editor = false) {
   /* 卡片操作收进右上角「···」菜单，与 Git 账号卡片一致 */
   const actions = editable && !editor ? '<div class="cv-repo-more"><button type="button" class="cv-repo-more-btn" data-cv-repo-more aria-haspopup="menu" aria-expanded="false" aria-label="'+esc(item.name || '仓库')+' 的更多操作">' + MORE_ICON + '</button>'
     + '<div class="cv-repo-menu" role="menu" hidden><button type="button" role="menuitem" data-cv-repo-edit="'+index+'">编辑</button>'
-    + (defaultKey !== item.key && list.length > 1 ? '<button type="button" role="menuitem" data-cv-repo-default="'+index+'">设为主仓库</button>' : '')
+    + (defaultKey !== item.key && list.length > 1 ? '<button type="button" role="menuitem" data-cv-repo-default="'+index+'">设为默认仓库</button>' : '')
     + (defaultKey !== item.key && list.length > 1 ? '<button type="button" role="menuitem" class="is-danger" data-cv-repo-remove="'+index+'">删除</button>' : '')
     + '</div></div>' : '';
   const headRow = '<div class="cv-repo-card-head"><div class="cv-repo-title"><strong title="'+esc(item.name)+'">'+esc(item.name || '仓库')+'</strong>'
-    + (defaultKey === item.key || list.length === 1 ? '<span class="cv-repo-default">主仓库</span>' : '')+'</div>'+actions+'</div>';
+    + (defaultKey === item.key && list.length > 1 ? '<span class="cv-repo-default">默认仓库</span>' : '')+'</div>'+actions+'</div>';
   if (!editor) {
-    const primary = defaultKey === item.key || list.length === 1;
+    const primary = defaultKey === item.key && list.length > 1;
     const perm = repoPermission(p, ws, item), st = perm.st;
     const detecting = ldIsDetectingRepo(repoTarget(p, ws, item));
     const tone = perm.fault ? 'is-warn' : perm.account ? 'is-ready' : 'is-default';
@@ -241,7 +244,7 @@ function repoCard(p, ws, item, index, editable, list, defaultKey, editor = false
       + '<div class="cv-repo-row-copy">'
       + '<div class="cv-repo-row-head">'
       + '<strong title="' + esc(item.name) + '">' + esc(item.name || '仓库') + '</strong>'
-      + (primary ? '<span class="cv-repo-default">主仓库</span>' : '')
+      + (primary ? '<span class="cv-repo-default">默认仓库</span>' : '')
       + repoProvider(item.repo)
       + desc
       + '</div>'
@@ -561,12 +564,12 @@ export function initBasicSettings(host) {
       if (action.hasAttribute('data-cv-repo-default')) {
         const key = repoDraft.repositories[Number(action.dataset.cvRepoDefault)]?.key;
         const saved = buildRepoList(context.p,context.ws?.id || '');
-        if (!saved.repositories.some(row => row.key === key)) { toast('请先保存新增仓库，再设为主仓库','warning'); return; }
+        if (!saved.repositories.some(row => row.key === key)) { toast('请先保存新增仓库，再设为默认仓库','warning'); return; }
         const busy = repoInFlightTasks(context.p, context.ws?.id || '').length;
-        if (busy) { toast('当前空间有 ' + busy + ' 个执行中或待推进的任务，请等任务完成或取消后再切换主仓库','warning'); return; }
+        if (busy) { toast('当前空间有 ' + busy + ' 个执行中或待推进的任务，请等任务完成或取消后再切换默认仓库','warning'); return; }
         const error = basicSaveRepo(context.p,context.ws,{repositories:saved.repositories,defaultRepo:key});
         if (error) { toast(error,'warning'); return; }
-        repoDraft = null; renderBasicSettings(host,'repo'); toast('已设为主仓库','success'); return;
+        repoDraft = null; renderBasicSettings(host,'repo'); toast('已设为默认仓库','success'); return;
       }
       if (action.hasAttribute('data-cv-repo-remove')) {
         const target = repoDraft.repositories[Number(action.dataset.cvRepoRemove)];

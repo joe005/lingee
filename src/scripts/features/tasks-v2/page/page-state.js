@@ -4,4 +4,6 @@ export var pageState = {
   boardDoneFilter:'all',
   listReviewPreviewPath:null,
   artifactCompareState:null,
+  stageRoundView:{},
+  stageRoundMenuKey:null,
 };

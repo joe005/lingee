@@ -184,6 +184,28 @@ export function bindDetailEvents() {
       else retryBlockedTask(sessionTask);
       return;
     }
+    var roundToggle = e.target.closest('[data-stage-round-toggle]');
+    if (roundToggle && sessionTask) {
+      var rk = roundToggle.getAttribute('data-stage-round-toggle');
+      pageState.stageRoundMenuKey = pageState.stageRoundMenuKey === rk ? null : rk;
+      openDrawer(sessionTask.id);
+      return;
+    }
+    var roundPick = e.target.closest('[data-stage-round-select]');
+    if (roundPick && sessionTask) {
+      var pickKey = roundPick.getAttribute('data-stage-round-select');
+      pageState.stageRoundView[pickKey] = Number(roundPick.getAttribute('data-round'));
+      pageState.stageRoundMenuKey = null;
+      openDrawer(sessionTask.id);
+      return;
+    }
+    var roundReset = e.target.closest('[data-stage-round-reset]');
+    if (roundReset && sessionTask) {
+      delete pageState.stageRoundView[roundReset.getAttribute('data-stage-round-reset')];
+      pageState.stageRoundMenuKey = null;
+      openDrawer(sessionTask.id);
+      return;
+    }
     var stageSession = e.target.closest('[data-stage-session-open]');
     if (stageSession && sessionTask) {
       var sessionId = Number(stageSession.getAttribute('data-stage-session-open'));
@@ -551,6 +573,10 @@ export function bindDetailEvents() {
     if (ffm && !e.target.closest('.tk-flow-field-menu') && !e.target.closest('[data-flow-prop]')) {
       ffm.remove();
     }
+    if (pageState.stageRoundMenuKey && !e.target.closest('.tk-stage-round-menu') && !e.target.closest('[data-stage-round-toggle]')) {
+      pageState.stageRoundMenuKey = null;
+      if (state.drawerTaskId) openDrawer(state.drawerTaskId);
+    }
   });
   els.tkDrawerBody.addEventListener('input', function (e) {
     if (e.target.matches('.tk-prop-assignee-input')) {
@@ -565,6 +591,12 @@ export function bindDetailEvents() {
     }
   });
   els.tkDrawerBody.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && pageState.stageRoundMenuKey) {
+      e.preventDefault();
+      pageState.stageRoundMenuKey = null;
+      if (state.drawerTaskId) openDrawer(state.drawerTaskId);
+      return;
+    }
     if (e.target.matches('.tk-label-picker') && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
       if (pageState.labelPickerMenu) closeTaskLabelPicker(); else openTaskLabelPicker(e.target);

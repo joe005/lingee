@@ -84,7 +84,7 @@ currentUser='another';assert.equal(core.ldBindingFor(envB),null);
 const setItem=localStorage.setItem;localStorage.setItem=()=>{throw new Error('quota')};
 assert.equal(repositories.buildRepoSave(p,'',{repositories:[B]}),false);
 localStorage.setItem=setItem;assert.equal(repositories.buildRepoList(p,'').repositories.length,1);
-console.log('多仓库、工作区独立配置、主仓库、兼容迁移、任务选择与实际启动、快照保护、移动限制、目录复用和保存失败回归通过');
+console.log('多仓库、工作区独立配置、默认仓库、兼容迁移、任务选择与实际启动、快照保护、移动限制、目录复用和保存失败回归通过');
 
 // Render the actual settings states without launching a browser.
 const viewSource=readFileSync(new URL('../src/scripts/features/collab/basic-settings.js',import.meta.url),'utf8');
@@ -117,7 +117,7 @@ assert.equal((host.innerHTML.match(/type="submit"/g)||[]).length,1,'the reposito
 assert.ok(!host.innerHTML.includes('data-cv-dir-mode'),'shared editing has no personal directory controls');
 assert.ok(host.innerHTML.includes('data-cv-repo-field="repo"'),'repository fields belong to the editor');
 view.setEditing(-1);view.renderBasicSettings(host,'repo');
-assert.ok(host.innerHTML.includes('主仓库'));
+assert.ok(!host.innerHTML.includes('主仓库') && !host.innerHTML.includes('默认仓库'));
 assert.ok(!host.innerHTML.includes('cv-repo-info-banner'));
 assert.ok(!host.innerHTML.includes('管理令牌'));
 assert.ok(!host.innerHTML.includes('关联应用'));
@@ -289,7 +289,7 @@ assert.equal(renderForSpace({id:'no-project',code:'T0B',project:'missing-space'}
 const singleUnstarted=renderForSpace({id:'s1',code:'T10',project:repoSpace.id,repositoryKeys:[a]});
 assert.match(singleUnstarted,/代码仓库/,'单仓未启动任务展示代码仓库');
 assert.match(singleUnstarted,/https:\/\/git\.example\.com\/Team\/Expense\.git\//,'单仓任务直接显示仓库地址');
-assert.match(singleUnstarted,/主仓/,'单仓任务标记主仓');
+assert.doesNotMatch(singleUnstarted,/>(主仓|默认仓库)</,'单仓任务不显示「主仓 / 默认仓库」标签');
 assert.doesNotMatch(singleUnstarted,/<span class="tk-task-repo-tag">默认<\/span>/,'不再使用「默认」文案');
 assert.match(singleUnstarted,/>main</,'未启动任务显示基准分支');
 assert.doesNotMatch(singleUnstarted,/kteam\//,'未启动任务不显示任务分支');
@@ -304,8 +304,8 @@ const singleFallbackTail=renderForSpace({id:'s3b',code:'T12B',project:repoSpace.
 assert.match(singleFallbackTail,/>TailOnly</,'地址与名称均缺失时回退取 repoKey 末段');
 const multiUnstarted=renderForSpace({id:'m1',code:'T20',project:repoSpace.id,repositoryKeys:[c,b,a]});
 const multiLabels=[...multiUnstarted.matchAll(/<(?:a|strong)[^>]*>([^<]+)<\/(?:a|strong)>/g)].map(m=>m[1]);
-assert.deepEqual(multiLabels,[A.repo,C.repo,B.repo],'主仓置顶，附加仓按选择顺序排列并显示完整地址');
-assert.equal((multiUnstarted.match(/>主仓</g)||[]).length,1,'多仓仅主仓显示「主仓」标签');
+assert.deepEqual(multiLabels,[A.repo,C.repo,B.repo],'默认工作仓置顶，附加仓按选择顺序排列并显示完整地址');
+assert.doesNotMatch(multiUnstarted,/>(主仓|默认仓库)</,'多仓任务也不显示「主仓 / 默认仓库」标签');
 assert.match(singleUnstarted,/<a class="tk-task-repo-link" href="https:\/\/git\.example\.com\/Team\/Expense\.git\/" target="_blank" rel="noopener noreferrer" title="https:\/\/git\.example\.com\/Team\/Expense\.git\/">https:\/\/git\.example\.com\/Team\/Expense\.git\/<\/a>/,'https 仓库地址渲染安全外链');
 const sshRepoHtml=renderForSpace({id:'s4',code:'T13',project:repoSpace.id,reposSnapshot:[{repoKey:'ssh-repo',name:'ssh-service',repo:'git@git.example.com:team/ssh-service.git',baseBranch:'main',primary:true,isDefault:true}]});
 assert.match(sshRepoHtml,/<strong title="git@git\.example\.com:team\/ssh-service\.git">git@git\.example\.com:team\/ssh-service\.git<\/strong>/,'非 http(s) 地址显示完整地址并回退只读文本');
@@ -318,9 +318,10 @@ assert.match(renderForSpace({id:'m2',code:'T21',project:repoSpace.id,status:'don
 const latestDescIdx=subtasksSource.indexOf("sidebar.append(descriptionRow);");
 const latestReposMoveIdx=subtasksSource.indexOf("if (reposRow) sidebar.append(reposRow);");
 assert.ok(latestReposMoveIdx>=0&&latestDescIdx>latestReposMoveIdx,'最新版概览将代码仓库放在描述上方');
-assert.match(singleUnstarted,/<li class="tk-task-repo"><a class="tk-task-repo-link"[\s\S]*?<\/a><span class="tk-task-repo-tag">主仓<\/span><span class="tk-task-repo-branch" title="main"><svg[\s\S]*?<\/svg><span class="tk-task-repo-branch-text">main<\/span><\/span><\/li>/,'主仓标记与带图标分支标签紧靠链接单行展示');
+assert.match(singleUnstarted,/<li class="tk-task-repo"><a class="tk-task-repo-link"[\s\S]*?<\/a><span class="tk-task-repo-branch" title="main"><svg[\s\S]*?<\/svg><span class="tk-task-repo-branch-text">main<\/span><\/span><\/li>/,'单仓不显示标签，带图标分支标签紧靠链接单行展示');
+assert.match(multiUnstarted,/<li class="tk-task-repo"><a class="tk-task-repo-link"[\s\S]*?<\/a><span class="tk-task-repo-branch" title="main"><svg[\s\S]*?<\/svg><span class="tk-task-repo-branch-text">main<\/span><\/span><\/li>/,'多仓也不显示主仓或默认仓库标签，带图标分支标签紧靠链接单行展示');
 const extraOnly=renderForSpace({id:'s1b',code:'T10B',project:repoSpace.id,repositoryKeys:[b]});
-assert.doesNotMatch(extraOnly,/>主仓</,'仅选附加仓时不显示「主仓」标签');
+assert.doesNotMatch(extraOnly,/>(主仓|默认仓库)</,'仅选附加仓时不显示「主仓 / 默认仓库」标签');
 const taskDetailCss=readFileSync(new URL('../src/styles/parts/tasks/figma-task-detail-create.css',import.meta.url),'utf8');
 assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*nowrap;/,'仓库行采用 flex 不换行单行布局');
 assert.match(taskDetailCss,/\.tk-drawer \.tk-task-repo-branch\s*\{[^}]*max-width:\s*35%;[^}]*overflow:\s*hidden;/,'分支标签限制最大宽度 35% 且超长隐藏不溢出');

@@ -386,3 +386,184 @@
 #niuCreateOverlay #niuAttachmentList:empty { display: none; }
 #niuCreateOverlay #niuAttachmentList .tk-attach-item-btn,
 #niuCreateOverlay #niuAttachmentList .tk-attach-item-size { color: var(--text-secondary); }
+
+/* 执行阶段跳转会话：同行右侧弱入口「查看会话 ›」，无气泡图标；阶段产物卡片去右箭头 */
+#tkDrawer.tk-drawer--latest .tk-feed-stage-line--clickable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% + 12px);
+  margin: 0 -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-line--clickable:hover { background: var(--brand-fill); }
+#tkDrawer.tk-drawer--latest .tk-feed-stage-line--clickable:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#tkDrawer.tk-drawer--latest .tk-feed-stage-session-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+  transition: color .15s;
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-line--clickable:hover .tk-feed-stage-name,
+#tkDrawer.tk-drawer--latest .tk-feed-stage-line--clickable:hover .tk-feed-stage-session-link { color: var(--brand); }
+#tkDrawer.tk-drawer--latest .tk-feed-stage-detail .tk-artifact {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  transition: border-color .15s, background-color .15s;
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-detail .tk-artifact:hover {
+  border-color: var(--border-focus);
+  background: var(--bg);
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-detail .tk-artifact:hover .tk-artifact-title { color: var(--brand); }
+#tkDrawer.tk-drawer--latest .tk-feed-stage-detail .tk-artifact-chevron { display: none; }
+
+/* 方案 B：一阶段一卡 + 多轮「第 N 轮」原地切换器（历史轮虚线只读，单行原因，时间与设备收进徽章悬停） */
+#tkDrawer.tk-drawer--latest .tk-feed-stage-row.is-running .tk-feed-stage-state {
+  color: var(--status-processing);
+  background: var(--status-processing-bg);
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-row.is-history {
+  border-style: dashed;
+  border-color: var(--border-hover);
+  background: var(--fill-1);
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-row.is-history .tk-feed-stage-mark {
+  border-color: var(--border-hover);
+  background: var(--bg);
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-row.is-history .tk-feed-stage-state {
+  color: var(--status-neutral);
+  background: var(--status-neutral-bg);
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-state[title] { cursor: help; }
+#tkDrawer.tk-drawer--latest .tk-feed-stage-line--multi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-line-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+#tkDrawer.tk-drawer--latest .tk-stage-round-wrap { position: relative; display: inline-flex; align-items: center; }
+#tkDrawer.tk-drawer--latest .tk-stage-round-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: var(--status-neutral-bg);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+  cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+#tkDrawer.tk-drawer--latest .tk-stage-round-trigger:hover { background: var(--hover); color: var(--text); }
+#tkDrawer.tk-drawer--latest .tk-stage-round-trigger.is-history { background: var(--brand-fill); color: var(--brand); font-weight: 500; }
+#tkDrawer.tk-drawer--latest .tk-stage-round-trigger:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#tkDrawer.tk-drawer--latest .tk-stage-round-chevron { display: block; flex: none; transition: transform .15s; }
+#tkDrawer.tk-drawer--latest .tk-stage-round-trigger[aria-expanded="true"] .tk-stage-round-chevron { transform: rotate(180deg); }
+#tkDrawer.tk-drawer--latest .tk-stage-round-back {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+  cursor: pointer;
+}
+#tkDrawer.tk-drawer--latest .tk-stage-round-back:hover { text-decoration: underline; text-underline-offset: 2px; }
+#tkDrawer.tk-drawer--latest .tk-stage-round-back:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: var(--r-xs); }
+#tkDrawer.tk-drawer--latest .tk-feed-stage-session-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+  cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+#tkDrawer.tk-drawer--latest .tk-feed-stage-session-btn:hover { background: var(--brand-fill); color: var(--brand); }
+#tkDrawer.tk-drawer--latest .tk-feed-stage-session-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+#tkDrawer.tk-drawer--latest .tk-stage-round-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 216px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  box-shadow: var(--menu-shadow);
+}
+#tkDrawer.tk-drawer--latest .tk-stage-round-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: 6px var(--space-2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+#tkDrawer.tk-drawer--latest .tk-stage-round-option:hover { background: var(--hover); }
+#tkDrawer.tk-drawer--latest .tk-stage-round-option.is-selected { background: var(--brand-fill); font-weight: 500; }
+#tkDrawer.tk-drawer--latest .tk-stage-round-option:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+#tkDrawer.tk-drawer--latest .tk-stage-round-check { display: inline-flex; width: 12px; flex: none; color: var(--brand); }
+#tkDrawer.tk-drawer--latest .tk-stage-round-opt-label { flex: none; }
+#tkDrawer.tk-drawer--latest .tk-stage-round-opt-sub { margin-left: auto; color: var(--text-secondary); font-weight: 400; white-space: nowrap; }
+#tkDrawer.tk-drawer--latest .tk-feed-stage-reason {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-12);
+  line-height: var(--line-height-12);
+}
+@media (prefers-reduced-motion: reduce) {
+  #tkDrawer.tk-drawer--latest .tk-stage-round-trigger,
+  #tkDrawer.tk-drawer--latest .tk-stage-round-chevron,
+  #tkDrawer.tk-drawer--latest .tk-feed-stage-session-btn,
+  #tkDrawer.tk-drawer--latest .tk-stage-round-option { transition: none; }
+}
