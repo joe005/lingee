@@ -93,7 +93,7 @@ function repoPolicySection(p, ws, editable) {
     + '<div class="cv-repo-section-head"><h3>分支与合并设置</h3></div>'
     + '<div class="cv-repo-policy-card">'
     + '<div class="cv-repo-policy-row">'
-    + '<div class="cv-repo-policy-meta"><div class="cv-repo-policy-title">任务完成后自动删除远端任务分支</div><p class="cv-repo-policy-desc">全部阶段完成且无未合入改动时自动清理远端分支，存在未合入改动时自动保留防止丢代码</p></div>'
+    + '<div class="cv-repo-policy-meta"><div class="cv-repo-policy-title">任务完成后自动删除远端任务分支</div><p class="cv-repo-policy-desc">核实全部业务代码合入且无新提交时，自动清理临时任务分支与隐藏引用；取消且带真实代码、未核实或人工确认时默认保留</p></div>'
     + '<button type="button" role="switch" aria-checked="' + (policy.autoDeleteBranch ? 'true' : 'false') + '" aria-label="任务完成后自动删除远端任务分支" class="cv-repo-switch' + (policy.autoDeleteBranch ? ' is-on' : '') + '" data-cv-repo-auto-delete' + dis + '><span class="cv-repo-switch-thumb" aria-hidden="true"></span></button>'
     + '</div></div></section>';
 }
