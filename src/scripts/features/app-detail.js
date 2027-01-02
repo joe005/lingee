@@ -1,5 +1,6 @@
+import { readAppChanges, saveAppChange } from './app-records.js';
 import '../../styles/parts/app-detail.css';
-import { $$ } from '../core/dom.js';
+import { $, $$ } from '../core/dom.js';
 import { toast } from '../core/toast.js';
 import { requestDeleteConfirmation } from '../core/delete-confirm.js';
 /* 应用开发：应用详情弹窗与卡片更多菜单（2026-11-25 与客户端对齐）
@@ -11,8 +12,6 @@ var ICON = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
   close: '<path d="M18 6 6 18M6 6l12 12"/>',
-  edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m14 6 4 4"/>',
-  trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>',
   start: '<path d="M6 4v16l13-8Z"/>',
   loading: '<path d="M20 12a8 8 0 1 1-8-8"/>',
   stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
@@ -202,13 +201,11 @@ function closeMenu() { if (menu) { menu.remove(); menu = null; } }
 function openMenu(button) {
   closeMenu();
   var card = button.closest('.app-card');
-  var cardSvc = getServiceState(cardInfo(card).name);
   menu = document.createElement('div');
   menu.className = 'app-card-menu';
   menu.setAttribute('role', 'menu');
-  menu.innerHTML = (canStart(cardSvc) ? '<button type="button" role="menuitem" data-app-act="start">' + svg('start', 14) + '启动服务</button>' : '')
-    + '<button type="button" role="menuitem" data-app-act="edit">' + svg('edit', 14) + '编辑</button>'
-    + '<button type="button" role="menuitem" data-app-act="delete">' + svg('trash', 14) + '删除</button>';
+  menu.innerHTML = '<button type="button" role="menuitem" data-app-act="edit"><img src="/src/assets/icons/sidebar/ui-pencil-16.svg" width="16" height="16" alt="">编辑</button>'
+    + '<button type="button" role="menuitem" data-app-act="delete"><img src="/src/assets/icons/sidebar/ui-trash-16.svg" width="16" height="16" alt="">删除</button>';
   document.body.appendChild(menu);
   var rect = button.getBoundingClientRect();
   const top = rect.bottom + 4 + menu.offsetHeight <= window.innerHeight - 8
@@ -219,9 +216,7 @@ function openMenu(button) {
     var item = event.target.closest('[data-app-act]');
     if (!item) return;
     closeMenu();
-    if (item.dataset.appAct === 'start') {
-      startService(cardInfo(card).name, cardSvc);
-    } else if (item.dataset.appAct === 'edit') editCard(card);
+    if (item.dataset.appAct === 'edit') editCard(card);
     else deleteCard(card);
   });
 }
@@ -245,6 +240,15 @@ function editCard(card) {
     event.preventDefault();
     var name = form.elements.name.value.trim();
     if (!name) { form.querySelector('.app-edit-error').hidden = false; form.elements.name.focus(); return; }
+    if (name !== info.name || form.elements.desc.value.trim() !== info.desc) {
+      const now = new Date();
+      const updatedAt = now.toLocaleDateString('sv-SE') + 'T' + now.toTimeString().slice(0, 5);
+      if (!saveAppChange('general', card.dataset.recordKey, { name, desc:form.elements.desc.value.trim(), updatedAt })) {
+        return toast('保存失败，请检查本地存储', 'error');
+      }
+      card.dataset.updatedAt = updatedAt;
+      card.dataset.updatedLabel = generalUpdateLabel(updatedAt);
+    }
     card.querySelector('.card-title').textContent = name;
     var desc = card.querySelector('.card-desc');
     const description = form.elements.desc.value.trim();
@@ -258,8 +262,6 @@ function editCard(card) {
     } else desc?.remove();
     const grid = card.closest('.apps-grid');
     if (name !== info.name || description !== info.desc) {
-      const now = new Date();
-      card.dataset.updatedAt = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
       grid.querySelector('.apps-list-head').after(card);
     }
     grid.dispatchEvent(new Event('lingee:apps-changed'));
@@ -275,23 +277,82 @@ function deleteCard(card) {
   requestDeleteConfirmation('删除后「' + name + '」将从应用列表移除。').then(function (ok) {
     if (!ok) return;
     const grid = card.closest('.apps-grid');
+    if (!saveAppChange('general', card.dataset.recordKey, null)) return toast('删除失败，请检查本地存储', 'error');
     card.remove();
     grid.dispatchEvent(new Event('lingee:apps-changed'));
     toast('删除成功', 'success');
   });
 }
 
+function generalUpdateLabel(value) {
+  if (!value) return '—';
+  const [date, time] = value.split('T');
+  const day = date === new Date().toLocaleDateString('sv-SE') ? '今天' : date.slice(5);
+  return time ? day + ' ' + time.slice(0, 5) : day;
+}
+
+function restoreGeneralApps(grid, cards, defaults) {
+  const changes = readAppChanges('general');
+  for (const card of cards) {
+    const key = card.dataset.recordKey;
+    const record = changes.has(key) ? changes.get(key) : defaults.get(card);
+    if (record === null) {
+      card.remove();
+      continue;
+    }
+    if (record) {
+      card.querySelector('.card-title').textContent = record.name;
+      let desc = card.querySelector('.card-desc');
+      if (!desc && record.desc) {
+        desc = document.createElement('div');
+        desc.className = 'card-desc';
+        card.querySelector('.card-body').appendChild(desc);
+      }
+      if (desc && record.desc) desc.textContent = record.desc;
+      else desc?.remove();
+      card.dataset.updatedAt = record.updatedAt;
+    }
+  }
+  cards.forEach(card => {
+    card.dataset.updatedLabel = generalUpdateLabel(card.dataset.updatedAt);
+  });
+  const head = grid.querySelector('.apps-list-head');
+  head.after(...cards.filter(card => changes.get(card.dataset.recordKey) !== null)
+    .sort((a,b) => Date.parse(b.dataset.updatedAt) - Date.parse(a.dataset.updatedAt)));
+  grid.dispatchEvent(new Event('lingee:apps-changed'));
+}
+
 export function initAppCardMenus() {
-  $$('#view-apps .apps-grid .app-card').forEach(function (card) {
+  const grid = $('#view-apps .apps-grid');
+  if (!grid) return;
+  const cards = $$('.app-card', grid);
+  const defaults = new Map(cards.map(card => [card, { ...cardInfo(card), updatedAt:card.dataset.updatedAt }]));
+  cards.forEach(function (card) {
+    card.dataset.recordKey = card.dataset.appId || cardInfo(card).name;
     if (card.querySelector('.app-card-more')) return;
     var more = document.createElement('button');
     more.type = 'button';
     more.className = 'app-card-more';
     more.setAttribute('aria-label', '更多操作');
     more.setAttribute('aria-haspopup', 'menu');
-    more.textContent = '···';
+    more.innerHTML = '<svg width="16" height="16" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>';
     card.appendChild(more);
   });
+  function refreshGeneral() {
+    try {
+      closeMenu();
+      restoreGeneralApps(grid, cards, defaults);
+      return true;
+    } catch {
+      toast('无法读取通用应用，请重试', 'error');
+      return false;
+    }
+  }
+  document.addEventListener('lingee:auth-changed', refreshGeneral);
+  grid.addEventListener('lingee:refresh-general', event => {
+    if (!refreshGeneral()) event.preventDefault();
+  });
+  refreshGeneral();
   document.addEventListener('click', function (event) {
     var more = event.target.closest('#view-apps .app-card-more');
     if (more) { event.stopPropagation(); event.preventDefault(); openMenu(more); return; }

@@ -304,9 +304,9 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   transition: background .15s, border-color .15s;
 }
 
-.ca-env-btn:hover {
-  border-color: var(--border-hover);
-  background: var(--bg);
+#view-apps .ca-env-btn:is(:hover, :focus, [aria-expanded="true"]),
+#view-apps .apps-search:hover {
+  border-color: var(--brand);
 }
 
 .ca-env-btn:focus-visible {
@@ -416,12 +416,13 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 
 /* 对象列表白卡 */
 .ca-layout-switch {
+  background: var(--segment-track);
   position: relative;
   isolation: isolate;
   box-sizing: border-box;
   flex: none;
-  width: 92px;
-  height: 32px;
+  width: 80px;
+  height: 36px;
   padding: 4px;
   gap: 4px;
   border-radius: 12px;
@@ -454,10 +455,10 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
 .ca-view-btn:not(.active):hover { background: var(--neutral-100); }
 .ca-view-btn > :is(svg, img) {
   filter: brightness(0);
-  opacity: .75;
+  opacity: .6;
   transition: opacity .18s;
 }
-.ca-view-btn.active > :is(svg, img) { opacity: .94; }
+.ca-view-btn.active > :is(svg, img) { opacity: 1; }
 .ca-view-btn:not(.active):hover > :is(svg, img) { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -525,20 +526,19 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   }
 }
 
-.ca-object-card .ca-tag-gray { background: var(--fill-1); padding-inline: 4px; }
 
 .ca-card-more:hover,
 .ca-card-more:has(+ :popover-open) { background: var(--hover); color: var(--text-title); }
 .ca-object-card .ca-env-opt { justify-content: flex-start; height: 32px; }
 
+.ca-object-card .cad-actions [data-obj-delete] { color: var(--danger); }
+.ca-object-card .cad-actions [data-obj-delete]:hover { background: var(--danger-bg); }
 .ca-object-card header {
   display: grid;
-  grid-template-columns: minmax(0, auto) auto minmax(28px, 1fr);
+  grid-template-columns: minmax(0, 1fr) 28px;
   gap: 4px;
 }
 @container ca-cards (width < 240px) {
-  .ca-object-card header { grid-template-columns: minmax(0, 1fr) 28px; }
-  .ca-object-card .ca-tag { grid-area: 2 / 1 / 3 / -1; justify-self: start; }
   .ca-object-card footer { flex-wrap: wrap; gap: 4px; }
 }
 #cosmicAssetsPanel .ca-object-icon {
@@ -585,7 +585,6 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   overflow-wrap: anywhere;
 }
 
-#cosmicAssetsPanel:not(.cad-collapsed) .ca-card-app { display: none; }
 
 .ca-object-card footer {
   margin-top: auto;
@@ -716,6 +715,36 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+#cosmicAssetsPanel .ca-table-card > .ca-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+#cosmicAssetsPanel .ca-table thead th:last-child {
+  right: 0;
+  z-index: 3;
+}
+
+#cosmicAssetsPanel .ca-table tbody td:has(> .ca-actions) {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+
+#cosmicAssetsPanel .ca-table-card.has-more-right :is(th:last-child, td:has(> .ca-actions))::before {
+  content: "";
+  position: absolute;
+  inset: 0 100% 0 auto;
+  width: 12px;
+  background: linear-gradient(to left, var(--neutral-100), transparent);
+  pointer-events: none;
+}
+
+#cosmicAssetsPanel .ca-table tbody tr:hover td:has(> .ca-actions) {
+  background: linear-gradient(var(--fill-1), var(--fill-1)), var(--bg);
 }
 
 .ca-table th:last-child { width: 88px; }
@@ -1753,3 +1782,16 @@ html[data-initial-view="apps"] .sidebar .sb-scroll > [data-dev-assets-nav] {
     max-height: 180px;
   }
 }
+
+#cosmicAssetsPanel .ca-row-action[aria-disabled="true"],
+#cosmicAssetsPanel .ca-env-opt[aria-disabled="true"] {
+  color: var(--text-secondary);
+  cursor: not-allowed;
+  background: transparent;
+}
+#cosmicAssetsPanel #caEnvMenu .ca-env-opt > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#cosmicAssetsPanel #caEnvMenu { overflow-y: auto; max-height: min(320px, 50vh); }
+#cosmicAssetsPanel .ca-table:has([data-env-column]:not([hidden])) { min-width: 840px; }

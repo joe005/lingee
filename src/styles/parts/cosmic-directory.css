@@ -9,14 +9,17 @@
   padding: 4px 8px 12px 12px;
 }
 .ca-groups {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   flex: none;
   margin: 0 12px;
   padding: 12px 8px;
   border-top: 1px solid var(--divider);
   color: var(--text);
+}
+.ca-groups label {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
 }
 .ca-groups input {
@@ -48,8 +51,8 @@
   grid-column: 3;
   align-content: start;
 }
-/* 列表共享一层底板，卡片视图保留独立卡片。 */
-#cosmicAssetsPanel.is-directory:has(> .ca-table-card:not([hidden]))::before {
+/* 列表和卡片视图共用目录底板。 */
+#cosmicAssetsPanel.is-directory::before {
   content: "";
   grid-area: 2 / 1 / 3 / -1;
   background: var(--bg);
@@ -58,13 +61,23 @@
   z-index: -1;
   pointer-events: none;
 }
-#cosmicAssetsPanel.is-directory:has(> .ca-table-card:not([hidden])) > .ca-directory,
+#cosmicAssetsPanel.is-directory > .ca-directory,
 #cosmicAssetsPanel.is-directory > .ca-table-card {
   box-shadow: none;
   background: transparent;
 }
 #cosmicAssetsPanel.is-directory > .ca-table-card {
   border-radius: 0 var(--r-card) var(--r-card) 0;
+}
+#cosmicAssetsPanel.is-directory > .ca-object-grid:not([hidden]) {
+  padding: 16px;
+  border-radius: var(--r-card);
+}
+#cosmicAssetsPanel.is-directory .ca-object-card {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+#cosmicAssetsPanel.is-directory .ca-object-card:is(:hover, :focus-within) {
+  box-shadow: inset 0 0 0 1px var(--border-focus), var(--card-shadow);
 }
 #cosmicAssetsPanel.is-directory .ca-table { min-width: 600px; }
 #cosmicAssetsPanel.is-directory .ca-table td { padding-block: 8px; }

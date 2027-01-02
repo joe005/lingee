@@ -1,0 +1,1 @@
+export default {"id":"154","date":"2027-01-02","iconBg":"var(--brand-fill)","iconColor":"var(--brand)","type":"功能","module":"开发资产","author":"Joe","body":"功能·开发资产：通用应用卡片新增桌面、移动和游戏预览图及缺省图，支持切换列表并记住视图，苍穹应用优化环境筛选、目录和冻结操作列。"};

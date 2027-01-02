@@ -244,6 +244,47 @@ function setPreviewBrowserMode(on){
   if(on&&previewTab&&!previewTab.classList.contains('active')) previewTab.click();
 }
 
+function initAppCover(card) {
+  let cover = card.querySelector('.app-cover');
+  if (!cover) {
+    cover = document.createElement('div');
+    cover.className = 'app-cover';
+    card.prepend(cover);
+  }
+  const image = cover.querySelector('img');
+  function showDefaultCover() {
+    cover.classList.add('is-default');
+    cover.innerHTML = `<svg aria-hidden="true" viewBox="0 0 600 240" preserveAspectRatio="xMidYMin slice" fill="currentColor">
+      <rect x="19" y="15" width="24" height="24" rx="7" opacity=".65"/>
+      <rect x="55" y="22" width="94" height="10" rx="5" opacity=".4"/>
+      <circle cx="477" cy="27" r="4"/><circle cx="501" cy="27" r="4"/>
+      <circle cx="564" cy="27" r="12" opacity=".35"/>
+      <path d="M0 54h600v186H0z" opacity=".07"/>
+      <g fill="var(--bg)">
+        <rect x="17" y="70" width="100" height="190" rx="9"/>
+        <rect x="131" y="70" width="274" height="148" rx="9"/>
+        <rect x="419" y="70" width="162" height="148" rx="9"/>
+      </g>
+      <rect x="26" y="82" width="82" height="22" rx="6" opacity=".12"/>
+      <g stroke="currentColor" stroke-width="7" stroke-linecap="round" opacity=".38">
+        <path d="M39 93h46M39 123h32M39 153h46M39 183h32M39 213h46M150 87h56M438 87h47"/>
+      </g>
+      <path d="M147 186l35-23 34 8 35-35 34 13 35-26 34 13 35-24v90H147Z" opacity=".08"/>
+      <path d="M147 186l35-23 34 8 35-35 34 13 35-26 34 13 35-24" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round" opacity=".65"/>
+      <g transform="translate(500 153) rotate(-90)" fill="none" stroke="currentColor" stroke-width="17">
+        <circle r="48" stroke-dasharray="171 302" opacity=".62"/>
+        <circle r="48" stroke-dasharray="78 302" stroke-dashoffset="-176" opacity=".35"/>
+        <circle r="48" stroke-dasharray="37 302" stroke-dashoffset="-259" opacity=".17"/>
+      </g>
+    </svg>`;
+  }
+  if (!image || !image.getAttribute('src')?.trim() || (image.complete && !image.naturalWidth)) {
+    showDefaultCover();
+  } else {
+    image.addEventListener('error', showDefaultCover, { once: true });
+  }
+}
+
 export function initApps() {
   initDevAssetTabs();
   /* ---------- 我的应用 (apps view) ---------- */
@@ -251,12 +292,15 @@ export function initApps() {
   if (generalAppsGrid) {
     $$('.app-card', generalAppsGrid)
       .sort((a, b) => (Date.parse(b.dataset.updatedAt) || 0) - (Date.parse(a.dataset.updatedAt) || 0))
-      .forEach(card => generalAppsGrid.appendChild(card));
+      .forEach(card => {
+        initAppCover(card);
+        generalAppsGrid.appendChild(card);
+      });
   }
   initAppCardMenus();
   initCosmicAssets();
   $('.btn-new:not(.apps-new-btn)') && $('.btn-new:not(.apps-new-btn)').addEventListener('click',function(){});
-  $$('#view-apps .apps-refresh,#view-agents .apps-refresh,#view-skills .apps-refresh,#view-components .apps-refresh').forEach(function(b){
+  $$('#view-agents .apps-refresh,#view-skills .apps-refresh,#view-components .apps-refresh').forEach(function(b){
     b.addEventListener('click',function(){ toast('已刷新'); });
   });
   $$('#view-skills .btn-tool,#view-components .btn-tool').forEach(function(b){

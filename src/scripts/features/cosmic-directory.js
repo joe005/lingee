@@ -90,12 +90,19 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
     } catch { /* 本次会话仍使用内存中的状态。 */ }
   }
 
-  const cloudOf = name => applications.get(name)?.[1] || '其他云';
+  const appNames = new Map();
+  const cloudOf = name => applications.get(appNames.get(name))?.[1] || '其他云';
+  let appKey;
+  let currentLabel;
+  function update(rows, env, labelForEnv = currentLabel) {
+    currentLabel = labelForEnv;
+    appKey = o => labelForEnv ? o.app + ' · ' + labelForEnv(o) : o.app;
+    appNames.clear();
+    for (const row of rows) appNames.set(appKey(row), row.app);
 
-  function update(rows, env) {
     objects = rows;
     environment = env;
-    const names = [...new Set(rows.map(o => o.app).filter(Boolean))];
+    const names = [...appNames.keys()].filter(Boolean);
     const state = expansionFor(env);
     if ((state.cloud && !names.some(name => cloudOf(name) === state.cloud)) ||
         (state.selected && !names.includes(state.selected))) {
@@ -105,7 +112,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
       saveExpansion();
     }
     if (state.selectedGroup && (!grouping.checked || !rows.some(o =>
-      o.app === state.selected && groupOf(o) === state.selectedGroup))) {
+      appKey(o) === state.selected && groupOf(o) === state.selectedGroup))) {
       state.selectedGroup = '';
       saveExpansion();
     }
@@ -139,7 +146,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
             <button type="button" class="cad-expand" aria-label="${esc(name)}功能分组" aria-expanded="false" hidden>
               ${chevron}
             </button>
-            <button class="cad-name" type="button" title="${esc(name)}">${esc(name)}</button>
+            <button class="cad-name" type="button" title="${esc(appNames.get(name))}" aria-label="${esc(name)}">${esc(appNames.get(name))}</button>
             <button type="button" class="cad-more" popovertarget="cadMore${names.indexOf(name)}" aria-label="${esc(name)}更多操作" title="更多操作">
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="4" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/></svg>
             </button>
@@ -174,7 +181,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
       expand.hidden = !grouping.checked;
       expand.setAttribute('aria-expanded', String(!children.hidden));
       if (children.hidden) return;
-      const groups = [...new Set(rows.filter(o => o.app === app).map(groupOf))];
+      const groups = [...new Set(rows.filter(o => appKey(o) === app).map(groupOf))];
       const key = JSON.stringify(groups);
       if (children.dataset.key !== key) {
         children.dataset.key = key;
@@ -188,7 +195,7 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
     });
     return {
       all: !selected,
-      matches: o => !o.isDraft && (!state.cloud || cloudOf(o.app) === state.cloud) && (!selected || o.app === selected) && (!selectedGroup || groupOf(o) === selectedGroup)
+      matches: o => !o.isDraft && (!state.cloud || cloudOf(appKey(o)) === state.cloud) && (!selected || appKey(o) === selected) && (!selectedGroup || groupOf(o) === selectedGroup)
     };
   }
 
@@ -221,13 +228,13 @@ export function initCosmicDirectory(directory, esc, openDetail, refresh) {
       return;
     }
     closeActions();
-    const rows = objects.filter(o => o.app === app);
-    const [suffix, cloud, description] = applications.get(app) || [];
+    const rows = objects.filter(o => appKey(o) === app);
+    const [suffix, cloud, description] = applications.get(rows[0]?.app) || [];
     $('#cadTitle', dialog).textContent = action === 'info' ? app + ' · 应用详情' : '菜单配置';
     const content = $('.cad-content', dialog);
     if (action === 'info') {
-      const fields = [['应用名称', app], ['应用编码', suffix && 'kdtest_' + suffix], ['业务云', cloud],
-        ['开发环境', environment], ['开发商', suffix && 'kdtest'], ['表单数量', String(rows.length)]];
+      const fields = [['应用名称', rows[0]?.app], ['应用编码', suffix && 'kdtest_' + suffix], ['业务云', cloud],
+        ['开发环境', currentLabel ? currentLabel(rows[0]) : rows[0]?.env || '—'], ['开发商', suffix && 'kdtest'], ['表单数量', String(rows.length)]];
       content.innerHTML = `<dl>${fields.map(([name,value]) =>
         `<div><dt>${name}</dt><dd>${esc(value || '—')}</dd></div>`).join('')}</dl><p>${esc(description)}</p>`;
     } else {
