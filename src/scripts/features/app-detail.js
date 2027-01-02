@@ -247,7 +247,7 @@ function editCard(card) {
         return toast('保存失败，请检查本地存储', 'error');
       }
       card.dataset.updatedAt = updatedAt;
-      card.dataset.updatedLabel = generalUpdateLabel(updatedAt);
+      renderUpdateTime(card);
     }
     card.querySelector('.card-title').textContent = name;
     var desc = card.querySelector('.card-desc');
@@ -284,11 +284,29 @@ function deleteCard(card) {
   });
 }
 
-function generalUpdateLabel(value) {
-  if (!value) return '—';
+function renderUpdateTime(card) {
+  const stamp = card.querySelector('.app-update-time');
+  const value = card.dataset.updatedAt;
+  if (!value || Number.isNaN(Date.parse(value))) {
+    stamp.textContent = '—';
+    stamp.removeAttribute('datetime');
+    stamp.removeAttribute('title');
+    return;
+  }
   const [date, time] = value.split('T');
-  const day = date === new Date().toLocaleDateString('sv-SE') ? '今天' : date.slice(5);
-  return time ? day + ' ' + time.slice(0, 5) : day;
+  const now = new Date();
+  const today = now.toLocaleDateString('sv-SE');
+  now.setDate(now.getDate() - 1);
+  const yesterday = now.toLocaleDateString('sv-SE');
+  const [year, month, day] = date.split('-');
+  let label = year === today.slice(0, 4) ? Number(month) + ' 月 ' + Number(day) + ' 日' : date;
+  if (date === today || date === yesterday) {
+    label = date === today ? '今天' : '昨天';
+    if (time) label += ' ' + time.slice(0, 5);
+  }
+  stamp.dateTime = value;
+  stamp.title = value.replace('T', ' ');
+  stamp.textContent = label;
 }
 
 function restoreGeneralApps(grid, cards, defaults) {
@@ -314,7 +332,7 @@ function restoreGeneralApps(grid, cards, defaults) {
     }
   }
   cards.forEach(card => {
-    card.dataset.updatedLabel = generalUpdateLabel(card.dataset.updatedAt);
+    renderUpdateTime(card);
   });
   const head = grid.querySelector('.apps-list-head');
   head.after(...cards.filter(card => changes.get(card.dataset.recordKey) !== null)
@@ -329,6 +347,11 @@ export function initAppCardMenus() {
   const defaults = new Map(cards.map(card => [card, { ...cardInfo(card), updatedAt:card.dataset.updatedAt }]));
   cards.forEach(function (card) {
     card.dataset.recordKey = card.dataset.appId || cardInfo(card).name;
+    if (!card.querySelector('.app-update-time')) {
+      const stamp = document.createElement('time');
+      stamp.className = 'app-update-time';
+      card.appendChild(stamp);
+    }
     if (card.querySelector('.app-card-more')) return;
     var more = document.createElement('button');
     more.type = 'button';

@@ -66,7 +66,13 @@
 
 #view-apps .app-card{position:relative}
 #view-apps .app-card-more{position:absolute;top:14px;right:14px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--text-secondary);cursor:pointer}
+#view-apps > .apps-grid:not(.is-list) .card-title {
+  padding-inline-end: 32px;
+}
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  #view-apps > .apps-grid:not(.is-list) .app-card:not(:hover,:focus-within) .card-title {
+    padding-inline-end: 0;
+  }
   #view-apps .apps-grid:not(.is-list) .app-card:not(:hover,:focus-within) .app-card-more {
     opacity: 0;
     pointer-events: none;

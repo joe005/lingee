@@ -290,12 +290,14 @@ export function initApps() {
   /* ---------- 我的应用 (apps view) ---------- */
   var generalAppsGrid = $('#view-apps .apps-grid');
   if (generalAppsGrid) {
-    $$('.app-card', generalAppsGrid)
-      .sort((a, b) => (Date.parse(b.dataset.updatedAt) || 0) - (Date.parse(a.dataset.updatedAt) || 0))
-      .forEach(card => {
-        initAppCover(card);
-        generalAppsGrid.appendChild(card);
-      });
+    const now = Date.now();
+    $$('.app-card', generalAppsGrid).forEach(card => {
+      if (card.dataset.minutesAgo) {
+        const date = new Date(now - Number(card.dataset.minutesAgo) * 60000);
+        card.dataset.updatedAt = date.toLocaleDateString('sv-SE') + 'T' + date.toTimeString().slice(0, 5);
+      }
+      initAppCover(card);
+    });
   }
   initAppCardMenus();
   initCosmicAssets();

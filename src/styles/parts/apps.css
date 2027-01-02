@@ -200,12 +200,9 @@
 #view-apps > .apps-grid .card-title {
   margin-block: 0;
 }
-#view-apps > .apps-grid:not(.is-list) .card-title {
-  padding-inline-end: 32px;
-}
 #view-apps > .apps-grid:not(.is-list) .app-card {
   grid-template-columns: 28px minmax(0, 1fr);
-  grid-template-rows: 28px 108px 18px;
+  grid-template-rows: 28px auto 18px;
   gap: 12px 10px;
   padding: 16px;
   border-radius: var(--r-card);
@@ -229,8 +226,20 @@
 #view-apps > .apps-grid:not(.is-list) .card-desc {
   display: none;
 }
-#view-apps .apps-grid:not(.is-list) .app-card[data-updated-at]::after {
-  content: attr(data-updated-label);
+#view-apps .card-icon-app.app-icon-green {
+  color: var(--success);
+  background: var(--success-bg);
+}
+#view-apps .card-icon-app.app-icon-purple {
+  color: var(--dot-purple);
+  background: var(--purple-bg);
+}
+#view-apps .card-icon-app.app-icon-orange {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+#view-apps .apps-grid:not(.is-list) .app-update-time {
+  justify-self: start;
   grid-area: 3 / 1 / 4 / -1;
   color: var(--text-secondary);
   font-size: var(--font-size-12);
@@ -307,9 +316,8 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-#view-apps .is-list .app-card::after {
+#view-apps .is-list .app-update-time {
   grid-area: 1 / 3;
-  content: attr(data-updated-label);
   color: var(--text-secondary);
 }
 #view-apps .is-list .app-card .app-card-more {
@@ -324,7 +332,7 @@
     gap: 0 8px;
   }
   #view-apps .is-list .apps-list-head span:is(:nth-child(2),:nth-child(3)),
-  #view-apps .is-list .app-card::after { display: none; }
+  #view-apps .is-list .app-update-time { display: none; }
   #view-apps .is-list .app-card { padding-block: 8px; }
   #view-apps .is-list .card-icon-app { grid-row: 1 / 3; }
   #view-apps .is-list .card-desc { grid-area: 2 / 1; margin-left: 40px; }
@@ -336,13 +344,16 @@
 }
 
 #view-apps > .apps-grid:not(.is-list) .app-cover {
-  outline: 1px solid var(--divider);
-  outline-offset: -1px;
   display: flex;
   grid-column: 1 / -1;
   justify-content: center;
   align-items: flex-start;
   grid-row: 2;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 2.4;
+  min-height: 108px;
+  max-height: 144px;
   overflow: hidden;
   margin: 0;
   border-radius: 12px;
@@ -350,7 +361,18 @@
   pointer-events: none;
 }
 
+#view-apps .app-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--divider);
+}
+
 #view-apps .app-cover :is(img, svg) {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
