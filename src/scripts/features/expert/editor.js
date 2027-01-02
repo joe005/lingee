@@ -102,13 +102,13 @@ function skillRow(skill,action){
 function renderSkillEditor(d){
   var list=$('#xeSkillList'),count=$('#xeSkillCount');if(!list||!d)return;
   var kw=xeSkillKw.trim().toLocaleLowerCase();
-  var rows=(d.skills||[]).map(function(id){return {id,...skillInfo(id)};}).filter(function(skill){return !kw||(skill.name+skill.desc+skill.id).toLocaleLowerCase().includes(kw);});
+  var rows=(d.skills||[]).map(function(id){return {id,...skillInfo(id)};}).filter(function(skill){return !kw||(skill.name+skill.id).toLocaleLowerCase().includes(kw);});
   count.textContent='已关联 '+(d.skills||[]).length+' 项';
   list.innerHTML=rows.map(function(skill){return skillRow(skill,'<button type="button" class="xe-skill-remove" data-xe-skill-remove="'+xesc(skill.id)+'" aria-label="移除 '+xesc(skill.name)+'"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button>');}).join('')||'<div class="x-skill-empty">'+(kw?'没有匹配的技能':'尚未添加技能')+'</div>';
 }
 function renderSkillPicker(){
   var kw=$('#xeSkillPickerSearch').value.trim().toLocaleLowerCase();
-  var rows=skillCatalog().filter(function(skill){return !kw||(skill.name+skill.desc+skill.id).toLocaleLowerCase().includes(kw);});
+  var rows=skillCatalog().filter(function(skill){return !kw||(skill.name+skill.id).toLocaleLowerCase().includes(kw);});
   $('#xeSkillPickerList').innerHTML=rows.map(function(skill){return '<label class="xe-skill-choice">'+skillRow(skill,'<input type="checkbox" data-xe-skill-choice="'+xesc(skill.id)+'" '+(xeSkillSelection.has(skill.id)?'checked':'')+' aria-label="选择 '+xesc(skill.name)+'">')+'</label>';}).join('')||'<div class="x-skill-empty">没有匹配的技能</div>';
   $('#xeSkillPickerCount').textContent='已选 '+xeSkillSelection.size+' 项';
 }
